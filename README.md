@@ -17,7 +17,7 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 
 **Keyboard:** S / ↓ pull up · W / ↑ push down · A D / ← → bank · Shift afterburner · Space airbrake (tighter turns) · F focus (slow time) · 1 2 3 pick an upgrade · P pause · M mute · I swap pitch direction
 
-**Phone:** drag anywhere to steer. Let go and the plane levels out and lines up with the street. A hard turn brakes by itself, and a guardian slows time and steers you away from walls and helicopters. BOOST and BRAKE sit under the left thumb. Choose "Tilt phone" on the start screen to steer by tilting; on iPhone, Safari asks for motion access when you tap Take off.
+**Phone:** drag anywhere to steer. Let go and the plane levels out and lines up with the street. A hard turn brakes by itself, and a guardian slows time and steers you away from walls and helicopters. BOOST and BRAKE sit under the left thumb. Choose "Tilt phone" on the start screen to steer by tilting; on iPhone, Safari asks for motion access when you tap Fly.
 
 ## Files
 
