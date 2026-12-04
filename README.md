@@ -19,4 +19,20 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 
 **Phone:** drag anywhere to steer. Let go and the plane levels out and lines up with the street. A hard turn brakes by itself, and a guardian slows time and steers you away from walls and helicopters. BOOST and BRAKE sit under the left thumb. Choose "Tilt phone" on the start screen to steer by tilting; on iPhone, Safari asks for motion access when you tap Take off.
 
-Everything is in `index.html`; it loads three.js r128 from cdnjs. Progress is saved in the browser's local storage.
+## Files
+
+- `index.html`: the page and its markup. It loads three.js r128 from cdnjs.
+- `style.css`: all styles.
+- `game.js`: the game.
+
+Progress is saved in the browser's local storage. A first visit opens straight into a dive; open the game in a private window to see it again.
+
+## Testing switches
+
+Add these to the address, for example `index.html?debug`:
+
+- `?debug`: an overlay with frame rate, slowest frames, load time, render size and graphics chip, plus a Copy report button.
+- `?menu`: skip the opening dive and show the menu.
+- `?fps=N`: frame-rate cap. Touch screens default to 60; `?fps=0` removes the cap.
+
+Each run has a seed that rebuilds the same route, gates and events on any device, and the whole flight is recorded for ghosts and replays (see the implementation plan).
