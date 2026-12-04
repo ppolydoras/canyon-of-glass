@@ -1980,8 +1980,9 @@ function frame(now){
       if(r0.visible){
         rel.copy(pos).sub(G);const sd=rel.dot(gN),dist=rel.length();
         const catchR=24*(1+.2*lv('wide'))*(ASSIST?1.15:1),perfR=7+2*lv('wide')+(ASSIST?2:0);let grade=-1;
-        if(S.gSd<0&&sd>=0){const lat=Math.sqrt(Math.max(0,dist*dist-sd*sd));grade=lat<=perfR?3:lat<=catchR?2:lat<=catchR+22?1:lat<=95?0:-1;}
-        else if(dist<catchR*.8)grade=dist<=perfR?3:2;
+        /* graded only where you actually cross the gate's plane, from either side (a wrong-side pass never counts as a miss) */
+        const fwdX=S.gSd<0&&sd>=0,backX=S.gSd>0&&sd<=0;
+        if(fwdX||backX){const lat=Math.sqrt(Math.max(0,dist*dist-sd*sd));grade=lat<=perfR?3:lat<=catchR?2:lat<=catchR+22?1:(fwdX&&lat<=95)?0:-1;}
         S.gSd=sd;
         if(grade>=0)passGate(grade);
       }
