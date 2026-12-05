@@ -20,18 +20,20 @@ const HOOKS = [
 ];
 const TAGS = '#indiegame #browsergame #flightgame #dailychallenge';
 
-function captions(day) {
+function captions(day, date) {
   const hook = HOOKS[(day - 1) % HOOKS.length];
+  // Saturday posts join #ScreenshotSaturday, a feed many players and developers follow
+  const sat = (date || new Date()).getDay() === 6 ? ' #ScreenshotSaturday' : '';
   const link = (ref) => URL + '?ref=' + ref;
   return {
     day,
     hook,
     title: 'Daily Run #' + day,
-    tiktok: { text: `${hook} Daily Run #${day} of Canyon of Glass, free in your browser. Link in bio. ${TAGS} #gaming`, bioLink: link('tiktok') },
+    tiktok: { text: `${hook} Daily Run #${day} of Canyon of Glass, free in your browser. Link in bio. ${TAGS} #gaming${sat}`, bioLink: link('tiktok') },
     instagram: { text: `${hook}\n\nDaily Run #${day} of Canyon of Glass: the same route for everyone today. Free, in your browser. Link in bio.\n\n${TAGS} #gamedev`, bioLink: link('ig') },
     youtube: { title: `Daily Run #${day} · Canyon of Glass #shorts`, description: `${hook} Fly today’s route free in your browser: ${link('yt')}\n\n${TAGS}` },
-    bluesky: { text: `${hook} Daily Run #${day} is live: ${link('bsky')}`, link: link('bsky') },
-    mastodon: { text: `${hook} Daily Run #${day} is live, free in your browser: ${link('masto')}\n\n#IndieGame #BrowserGame #GameDev` },
+    bluesky: { text: `${hook} Daily Run #${day} is live: ${link('bsky')}${sat}`, link: link('bsky') },
+    mastodon: { text: `${hook} Daily Run #${day} is live, free in your browser: ${link('masto')}\n\n#IndieGame #BrowserGame #GameDev${sat}` },
     discord: { text: `**Daily Run #${day}** is live. ${hook}\n${link('discord')}` },
     telegram: { text: `Daily Run #${day} is live. ${hook}\n${link('tg')}` },
   };

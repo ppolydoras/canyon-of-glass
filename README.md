@@ -30,6 +30,8 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 - `stats.html`: the play statistics page (totals only), at https://ppolydoras.github.io/canyon-of-glass/stats.html
 - `manifest.webmanifest`, `icon.svg`, `icon-*.png`: install to home screen.
 - `og.jpg`: the picture shown when a link to the game is shared.
+- `presskit.html` and `press/`: the press kit (facts, trailer, screenshots, key art) at https://ppolydoras.github.io/canyon-of-glass/presskit.html
+- `tools/portal-zip.sh`: builds the zip to upload to itch.io, Newgrounds and Game Jolt (players there are credited to the portal on the stats page).
 - `kit.html`: today's post kit (video and captions), made by the Daily content workflow.
 - `tools/factory/`: the scripts that film the Daily Run, post it, and write the weekly report.
 - `supabase/schema.sql`: the database for leagues, ghosts and statistics. Run it in the Supabase SQL Editor; running it again is safe.

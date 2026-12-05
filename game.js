@@ -1790,7 +1790,10 @@ window.addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('clipUI').hidden)
 const VERSION='0.3';
 const STAT=load('cog-stat',{consent:'',device:'',ref:'',q:[]});
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,()=>(Math.random()*16|0).toString(16));
-const SESSION=uuid(),REF=(()=>{const r=(QS.get('ref')||'').toLowerCase();return /^[a-z0-9-]{1,32}$/.test(r)?r:'';})();
+const SESSION=uuid(),REF=(()=>{const r=(QS.get('ref')||'').toLowerCase();if(/^[a-z0-9-]{1,32}$/.test(r))return r;
+  /* played inside a game portal: credit the portal (the page itself, or the page that framed it) */
+  const w=location.hostname+' '+(document.referrer||'');
+  return /itch\.(zone|io)/.test(w)?'itch':/ungrounded\.net|newgrounds\.com|ngfiles\.com/.test(w)?'newgrounds':/gamejolt\.(net|com)/.test(w)?'gamejolt':'';})();
 const FIRST_VISIT=!STAT.device;
 if(!STAT.device)STAT.device=uuid();
 if(REF&&!STAT.ref)STAT.ref=REF;   // the channel that first brought this device
