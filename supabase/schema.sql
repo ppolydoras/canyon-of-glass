@@ -20,12 +20,15 @@ create table if not exists public.daily_runs (
   sector int not null check (sector between 0 and 999),
   gates int not null check (gates between 0 and 9999),
   perf int not null,
-  grid text not null check (grid ~ '^[0-3]{0,2000}$'),
+  grid text not null,
   ghost text check (char_length(ghost) <= 200000),
   created_at timestamptz not null default now(),
   primary key (player, day),
   check (perf between 0 and gates)
 );
+-- one digit per gate, at most 2000 (a Postgres pattern cannot count past 255, so the length is checked separately)
+alter table public.daily_runs drop constraint if exists daily_runs_grid_check;
+alter table public.daily_runs add constraint daily_runs_grid_check check (grid ~ '^[0-3]*$' and char_length(grid) <= 2000);
 create index if not exists daily_runs_day_score on public.daily_runs (day, score desc);
 
 -- Friend groups, joined through a link that carries the group's code.

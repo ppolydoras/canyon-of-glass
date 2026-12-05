@@ -1619,12 +1619,12 @@ async function joinGroup(code){
 async function flushPending(){
   const p=NET.pending;if(!p||!NET.nick||!p.ghost)return;await ensurePlayer();
   try{await sb('/rest/v1/daily_runs',{method:'POST',body:Object.assign({player:NET.uid},p),prefer:'return=minimal'});}
-  catch(e){if(!(e.status>=400&&e.status<500))throw e;}   // already saved, or refused for good (an old day): drop it
+  catch(e){if(!(e.status===409||e.status===403))throw e;}   // 409 already saved, 403 refused for good (an old day): drop it; anything else retries later
   NET.pending=null;store('cog-net',NET);
 }
 const frBody=$('frBody'),FR={busy:false,board:null,err:'',at:0,code:''};
 function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
-function netMsg(e){return e&&e.status===404?'The online leaderboard is not set up yet.':e&&e.status===409?'Something with that name exists already. Try again.':'Can’t reach the leaderboard right now.';}
+function netMsg(e){return e&&e.status===404?'The online leaderboard is not set up yet.':e&&e.status===400?'The leaderboard could not save that yet. It will try again later.':e&&e.status===409?'Something with that name exists already. Try again.':'Can’t reach the leaderboard right now.';}
 async function netDo(fn){if(FR.busy)return;FR.busy=true;FR.err='';renderFriends();try{await fn();}catch(e){FR.err=netMsg(e);}FR.busy=false;renderFriends();}
 function renderFriends(){
   frBody.textContent='';$('frInvite').hidden=!(NET.nick&&NET.group);
