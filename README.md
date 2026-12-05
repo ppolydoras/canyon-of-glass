@@ -11,6 +11,7 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 - **Loot caches and gold rings.** Grab them and a reel rolls a reward: Common, Rare, Epic or Legendary.
 - **Upgrades.** Between sectors you pick 1 of 3 (Magnet, Razor Edge, Golden Eye, Second Chance and more). They last for the run.
 - **Crashes rewind time**, at the cost of a few seconds. Run out of clock and you get a 5-second **last gasp**: make the next gate and you are back in.
+- **Daily Run:** one route a day, the same for everyone, changing at your own midnight. Your first attempt is the official one; share it as a grid of gates (◆ Perfect, ● gate, ○ clipped, ✕ missed).
 - **Between runs:** XP and ranks unlock new upgrades, paints and wingtip trails. Three daily contracts keep a streak going.
 
 ## Controls

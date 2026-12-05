@@ -728,7 +728,7 @@ function nodePos(n,v){return v.set(n.k*CELL-HALF,n.y,n.l*CELL-HALF);}
 function genNode(p,idx){
   const sec=Math.floor(idx/GPS),gi=idx%GPS,mMin=4,mMax=Math.min(9,5+Math.floor(idx/5));
   const ev=(gi>=4&&sec===S.sector)?S.evNext||S.ev:null;
-  const yLo=Math.max(30,74-sec*8)+Math.max(0,-S.skill)*45,yHi=Math.max(140,230-sec*12);
+  const yLo=Math.max(30,74-sec*8)+(S.daily?0:Math.max(0,-S.skill)*45),yHi=Math.max(140,230-sec*12);
   let best=null,bs=-1e9;
   for(let t=0;t<40;t++){
     const dk=Math.round((RNG.course()-.5)*2*mMax),dl=Math.round((RNG.course()-.5)*2*mMax),m=Math.abs(dk)+Math.abs(dl);
@@ -1115,11 +1115,14 @@ function nextEvent(){
   S.lastEv=e;return e;
 }
 function startRun(opts){
-  opts=opts||{};seedRun(opts.seed!=null?opts.seed:Math.floor(Math.random()*4294967296));
-  const s0=S.startSector;envGo(ENVS[s0%ENVS.length],true);
+  opts=opts||{};const daily=opts.daily||0;
+  seedRun(opts.seed!=null?opts.seed:daily?dailySeed(daily):Math.floor(Math.random()*4294967296));
+  const s0=daily?0:S.startSector;envGo(ENVS[s0%ENVS.length],true);
   Object.assign(S,{sector:s0,gates:s0*GPS,time:60,score:0,mult:1,maxMult:1,combo:0,boost:1,focus:.6,focusLock:false,armed:false,minNear:99,razorFired:false,lock:false,beep:99,chain:0,chainT:0,maxChain:0,fever:0,feverOn:false,feverT:0,feverDur:10,flown:0,ft:0,hAcc:0,missionN:0,missionWait:0,missionKind:'',
     ot:0,shield:false,bMag:0,bX2:0,ev:null,evDeck:[],lastEv:null,perf:0,streak:0,maxStreak:0,motif:0,golds:0,caches:0,razors:0,shaves:0,skill:0,parK:1.08,duel:null,inv:0,slowT:0,reflexT:0,razorT:0,punch:0,rwStack:0,lastGateFT:0,lastRwFT:-99,
     xpB:0,cDone:0,bestRazor:99,bestRazorV:0,crashes:0,duelW:0,draft:false,lastNear:99,paused:false});
+  S.daily=daily;S.dailyOfficial=!!daily&&!(DR.day===daily&&DR.started);S.grades=[];
+  if(S.dailyOfficial){DR.day=daily;DR.started=true;DR.done=false;DR.res=null;store('cog-dr',DR);}
   S.seed=RNG.seed;S.rAcc=0;S.rankShown=rankOf(META.xp);P={};H.length=0;recReset();REELQ.length=0;REEL.on=false;REEL.show=0;reelEl.hidden=true;chipStr='';chipsEl.textContent='';
   /* the first rush of a run is always a friendly one */
   S.evNext=['gold','storm','over'][Math.floor(RNG.course()*3)];S.lastEv=S.evNext;
@@ -1133,7 +1136,8 @@ function startRun(opts){
   layoutLeg();spawn();S.inv=.5;newMission();boltNext=4+Math.random()*4;fwQueue=0;coachClear();
   if(S.introFly){const G=ringM[0].position;S.introFly.h=Math.atan2(-gN.x,-gN.z);placePlane(G.x-gN.x*640,360,G.z-gN.z*640,S.introFly.h,-.42,150);S.inv=6;
     banner('Canyon of Glass','');coach('perfect','Fly through the glowing centre of a gate for a Perfect.');hint.style.opacity=0;return;}
-  banner('Sector '+(S.sector+1)+' · '+ENVS[S.sector%ENVS.length].name,META.runs<2?'Follow the sparks. Dead centre of a gate is a Perfect.':'Rush event after gate 4: '+EVENTS[S.evNext].n);
+  if(S.daily)banner('Daily Run #'+S.daily,S.dailyOfficial?'Your first attempt today counts. Same route for everyone.':'Practice run. Your official score stays.');
+  else banner('Sector '+(S.sector+1)+' · '+ENVS[S.sector%ENVS.length].name,META.runs<2?'Follow the sparks. Dead centre of a gate is a Perfect.':'Rush event after gate 4: '+EVENTS[S.evNext].n);
   hint.style.opacity=1;clearTimeout(startRun.t);startRun.t=setTimeout(()=>{hint.style.opacity=0;},10000);
 }
 const keys={};
@@ -1237,14 +1241,14 @@ $('levelBtn').addEventListener('click',()=>{TILT.needCal=true;pop('Level set','f
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
 window.addEventListener('keydown',e=>{if(e.code==='KeyP'||e.code==='Escape'){if(S.paused)resume();else pause();}});
 document.addEventListener('gesturestart',e=>e.preventDefault());
-function begin(){
+function begin(opts){
   if(S.mode==='fly'||S.mode==='crash'||S.mode==='rewind')return;
   if(S.mode==='over'&&performance.now()-S.overAt<700)return;
   initAudio();if(A.ctx&&A.ctx.state==='suspended')A.ctx.resume();
   TILT.on=false;if(COARSE){goFull();if(steerMode()==='tilt')tiltStart();}
-  startRun();
+  startRun(opts);
 }
-$('start').addEventListener('click',begin);
+$('start').addEventListener('click',()=>begin());
 window.addEventListener('keydown',e=>{if(e.code==='Enter'&&!intro.hidden&&(S.mode==='intro'||S.mode==='over')&&!(e.target&&e.target.closest&&e.target.closest('button,summary'))){e.preventDefault();begin();}});
 
 /* ---------- feedback: pops, banners, the loot reel ---------- */
@@ -1409,7 +1413,7 @@ function passGate(grade){
   if(S.duel){
     if(!S.duel.done){duelWon=true;tb+=2;const p=Math.round(2000*S.mult*fx/10)*10;S.score+=p;S.duelW++;S.xpB+=12;S.parK=Math.min(1.7,S.parK+.05);duelTxt='Beat the pacer +'+fmt(p)+' · +2 s';}
     else{S.parK=Math.max(.85,S.parK-.04);duelTxt='The pacer won by '+(S.ft-S.duel.doneT).toFixed(1)+' s';}}
-  S.last=course.shift();S.gates++;S.lastGateFT=S.ft;course.push(genNode(course[course.length-1],S.gates+1));
+  S.grades.push(grade);S.last=course.shift();S.gates++;S.lastGateFT=S.ft;course.push(genNode(course[course.length-1],S.gates+1));
   const pts=Math.round([0,150,500,1000][grade]*S.mult*fx);
   S.score+=pts;S.time=Math.min(TCAP,S.time+tb);
   if(grade>=1){S.boost=Math.min(1,S.boost+.3);S.focus=Math.min(1,S.focus+.15);S.fever=Math.min(1,S.fever+.1*feverK());S.xpB+=10;}
@@ -1448,9 +1452,9 @@ function goldHit(){
 
 /* ---------- upgrade draft between sectors ---------- */
 function draftChoices(){
-  const rk=rankOf(META.xp+runXP()),pool=Object.keys(PERKS).filter(id=>PERKS[id].r<=rk&&lv(id)<3),out=[];
+  const rk=rankOf(META.xp+runXP()),pool=Object.keys(PERKS).filter(id=>(S.daily||PERKS[id].r<=rk)&&lv(id)<3),out=[];
   while(out.length<3&&pool.length){
-    const w=pool.map(id=>(META.seen.includes(id)?1:1.7)*(lv(id)?1.25:1));let r=RNG.perk()*w.reduce((a,b)=>a+b,0),i=0;
+    const w=pool.map(id=>S.daily?1:(META.seen.includes(id)?1:1.7)*(lv(id)?1.25:1));let r=RNG.perk()*w.reduce((a,b)=>a+b,0),i=0;
     for(;i<pool.length-1;i++){r-=w[i];if(r<=0)break;}
     out.push(pool.splice(i,1)[0]);}
   return out;
@@ -1514,11 +1518,41 @@ function renderHangar(){
   mk($('paints'),PAINTS,META.paint,id=>{META.paint=id;applyPaint();},d=>'#'+d.c.toString(16).padStart(6,'0'));
   mk($('trails'),TRAILS,META.trail,id=>{META.trail=id;},d=>d.rainbow?'linear-gradient(90deg,#ff5f5f,#ffd75f,#5fff8a,#5fcfff,#b06bff)':'linear-gradient(90deg,'+rgb(d.c[0])+','+rgb(d.c[1]||d.c[0])+')');
 }
-function renderMenu(){renderRank(META.xp);renderDaily();renderHangar();buildLevels();renderGo();}
+/* ---------- the Daily Run: one route a day for everyone, changing at each player's own midnight ----------
+   Day N is the same route everywhere: its seed comes from N, it starts at sector 1, gate heights ignore skill and
+   every upgrade screen offers the same cards. The first attempt of the day is the official one, from the moment it
+   starts, so quitting cannot re-roll it; later attempts are practice. */
+const DR0=Date.UTC(2026,11,5);
+function dailyNum(d){d=d||new Date();return Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-DR0)/864e5)+1;}
+function dailySeed(n){let h=Math.imul(n,0x9E3779B1)>>>0;h^=h>>>15;h=Math.imul(h,0x2C1B3C6D)>>>0;h^=h>>>12;return h>>>0;}
+const DR=load('cog-dr',{day:0,started:false,done:false,res:null,streak:0,last:0});
+const GSYM=['✕','○','●','◆'],SHARE_URL='https://ppolydoras.github.io/canyon-of-glass/';
+function dailyGrid(g){const rows=[];for(let i=0;i<g.length;i+=GPS)rows.push(g.slice(i,i+GPS).map(x=>GSYM[x]).join(''));return rows.join('\n');}
+function dailyText(){const r=DR.res;return 'Canyon of Glass · Daily #'+DR.day+'\n'+fmt(r.score)+' · sector '+(r.sector+1)+' · '+r.gates+' gates, '+r.perf+' perfect\n'+dailyGrid(r.grid)+'\n'+SHARE_URL;}
+function untilMidnight(){const n=new Date(),m=new Date(n.getFullYear(),n.getMonth(),n.getDate()+1),t=m-n,h=Math.floor(t/36e5),mi=Math.floor(t%36e5/6e4);return (h?h+' h ':'')+mi+' min';}
+function renderDR(){
+  const n=dailyNum(),today=DR.day===n,done=today&&DR.done&&DR.res,cut=today&&DR.started&&!DR.done;
+  const live=DR.streak>0&&(DR.last===n||DR.last===n-1);
+  $('drName').textContent='Daily Run #'+n;
+  $('drMeta').textContent=(live?DR.streak+(DR.streak===1?' day':' days')+' in a row · ':'')+'new route in '+untilMidnight();
+  $('drText').textContent=done?'Official: '+fmt(DR.res.score)+' · sector '+(DR.res.sector+1)+' · '+DR.res.gates+' gates, '+DR.res.perf+' perfect'
+    :cut?'Your attempt today ended early. Practise the route, or come back tomorrow.':'Same route for everyone today. Only your first attempt counts.';
+  $('drGrid').hidden=!done;$('drGrid').textContent=done?dailyGrid(DR.res.grid):'';
+  $('drFly').textContent=today&&DR.started?'Practise':'Fly the daily';$('drFly').className=today&&DR.started?'ghost':'';
+  $('drShare').hidden=!done;
+}
+async function shareDaily(){
+  if(!(DR.res&&DR.done))return;const t=dailyText(),b=$('drShare');
+  try{if(navigator.share){await navigator.share({text:t});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  try{await navigator.clipboard.writeText(t);b.textContent='Copied';setTimeout(()=>{b.textContent='Share';},1600);}catch(e){window.prompt('Copy your result',t);}
+}
+$('drShare').addEventListener('click',shareDaily);
+$('drFly').addEventListener('click',()=>begin({daily:dailyNum()}));
+function renderMenu(){renderRank(META.xp);renderDaily();renderHangar();buildLevels();renderGo();renderDR();}
 function renderGo(){
   document.documentElement.classList.toggle('returning',META.runs>0);
-  const done=DAILY.c.filter(c=>c.done).length,live=DAILY.lastDone===dayKey()||DAILY.lastDone===yesterday(),st=live&&DAILY.streak>0?DAILY.streak:0;
-  $('goInfo').textContent=(st?st+'-day streak · ':'')+done+' of '+DAILY.c.length+' contracts done today';
+  const done=DAILY.c.filter(c=>c.done).length;
+  $('goInfo').textContent=done+' of '+DAILY.c.length+' contracts done today';
 }
 function endRun(kick){
   if(S.mode==='over'||S.mode==='intro')return;
@@ -1528,13 +1562,16 @@ function endRun(kick){
   const sc=Math.round(S.score),prevBest=PROG.best,nb=sc>prevBest&&sc>0;
   if(nb)PROG.best=sc;PROG.sector=Math.max(PROG.sector,Math.min(ENVS.length-1,S.sector));PROG.gates=Math.max(PROG.gates,S.gates);saveProg();
   cAdd('score',sc,true);cAdd('sector',S.sector+1,true);
+  if(S.daily&&S.dailyOfficial){DR.done=true;DR.res={score:sc,sector:S.sector,gates:S.gates,perf:S.perf,grid:S.grades.slice()};
+    if(DR.last!==S.daily){DR.streak=DR.last===S.daily-1?DR.streak+1:1;DR.last=S.daily;}store('cog-dr',DR);}
   const gain=runXP(),xp0=META.xp;META.xp+=gain;META.runs++;store('cog-meta',META);store('cog-daily',DAILY);
   hud.hidden=true;marker.hidden=true;bb.hidden=true;kb.hidden=true;mapEl.hidden=true;$('pauseBtn').hidden=true;$('levelBtn').hidden=true;stickEnd();S.paused=false;$('paused').hidden=true;
   vig.style.opacity=0;tint.style.opacity=0;otEl.style.opacity=0;document.body.classList.remove('focus','fever');sMat.opacity=RAIN*.3;
-  $('welcome').hidden=true;$('dbf').hidden=false;$('dKick').textContent=kick||'Out of time';
+  $('welcome').hidden=true;$('dbf').hidden=false;$('dKick').textContent=(S.daily?'Daily Run #'+S.daily+(S.dailyOfficial?'':' practice')+' \u00b7 ':'')+(kick||'Out of time');
   countUp($('dScore'),sc,1.2);
   $('dBest').textContent=nb?(prevBest>0?'New personal best, '+fmt(sc-prevBest)+' over the old one':'Your first score on the board'):'Best '+fmt(prevBest)+'. '+fmt(prevBest-sc)+' more would have beaten it.';
-  $('dBest').className='best'+(nb?' nb':'');
+  if(S.daily)$('dBest').textContent=S.dailyOfficial?'Your official score for today. Share it from the Daily Run box.':'Practice run. Your official score today: '+(DR.res?fmt(DR.res.score):'none')+'.';
+  $('dBest').className='best'+(nb||S.dailyOfficial?' nb':'');
   const mins=Math.floor(S.flown/60),secs=Math.floor(S.flown%60);
   const st=[['Reached','Sector '+(S.sector+1)+' · '+ENVS[S.sector%ENVS.length].name],['Gates',(S.gates-S.startSector*GPS)+', '+S.perf+' perfect'],['Best perfect streak','×'+S.maxStreak],
     ['Close shaves',S.shaves+(S.razors?', '+S.razors+' razor':'')],['Loot',S.caches+(S.caches===1?' cache, ':' caches, ')+S.golds+(S.golds===1?' gold ring':' gold rings')],['Top multiplier','×'+S.maxMult],['Flight time',mins+':'+String(secs).padStart(2,'0')]];
@@ -1543,7 +1580,7 @@ function endRun(kick){
   const build=Object.keys(P).map(id=>PERKS[id].n+(P[id]>1?' '+ROMAN[P[id]]:'')).join(', ');if(build)st.push(['Build',build]);
   const ul=$('dStats');ul.textContent='';st.forEach(([k,v])=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('b');a.textContent=k;b.textContent=v;li.appendChild(a);li.appendChild(b);ul.appendChild(li);});
   $('rGain').textContent='+'+fmt(gain)+' XP';renderRank(xp0);animateRank(xp0,META.xp);
-  renderDaily();renderHangar();
+  renderDaily();renderHangar();renderDR();
   $('start').textContent='Fly again';renderGo();tone(440,.5,.25,'triangle',110);
   $('iKeys').hidden=true;S.startSector=Math.min(S.startSector,PROG.sector);buildLevels();intro.hidden=false;S.overAt=performance.now();
   try{intro.querySelector('.box').scrollTop=0;}catch(_){}
@@ -1768,7 +1805,7 @@ function frame(now){
       bCombo.style.transform='scaleX('+S.combo.toFixed(3)+')';
       bMission.style.transform='scaleX('+(S.mission?Math.min(1,S.mission.prog/S.mission.goal):1).toFixed(3)+')';
       clock.classList.toggle('low',S.time<8);document.body.classList.toggle('fever',S.feverOn);
-      let c='';
+      let c=S.daily?'<span class="chip">Daily #'+S.daily+(S.dailyOfficial?'':' practice')+'</span>':'';
       if(S.ev){const left=GPS-S.gates%GPS;c+='<span class="chip ev">'+EVENTS[S.ev].n+' · '+left+(left===1?' gate':' gates')+'</span>';}
       if(S.ot>0)c+='<span class="chip warn">Last gasp '+S.ot.toFixed(1)+' s</span>';
       if(S.shield)c+='<span class="chip sh">Shield</span>';

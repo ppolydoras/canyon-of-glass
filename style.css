@@ -278,3 +278,14 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   :root{--panel:rgba(11,14,23,.74)}
   .gauge,.mission,.chip,.tbtn,#brakeBtn,#boost,#reel,#coach{backdrop-filter:none;-webkit-backdrop-filter:none}
 }
+/* the Daily Run card: one route a day for everyone */
+.dailyrun{order:4;margin:0 0 14px;border:1px solid rgba(95,255,215,.45);background:rgba(95,255,215,.05);padding:9px 10px 10px}
+.dailyrun .dt{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--ring)}
+.dailyrun .dt span:last-child{color:var(--dim);letter-spacing:.02em;text-transform:none;font:500 12px var(--data)}
+#intro #drText{margin:6px 0 8px;font:400 12px/1.5 var(--data);color:var(--ink);max-width:none}
+#drGrid{margin:0 0 9px;font:400 16px/1.3 var(--data);letter-spacing:.14em;color:var(--ring)}
+.dailyrun .row{display:flex;gap:8px;flex-wrap:wrap}
+.dailyrun button{pointer-events:auto;font:700 16px var(--display);letter-spacing:.12em;text-transform:uppercase;border:0;padding:9px 18px;cursor:pointer;background:var(--ring);color:var(--night)}
+.dailyrun button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.dailyrun button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+@media (pointer:coarse) and (max-height:500px){.dailyrun{margin-bottom:10px;padding:7px 9px 8px}#drGrid{font-size:14px}.dailyrun button{font-size:14px;padding:7px 14px}}
