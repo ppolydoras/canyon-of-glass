@@ -1,0 +1,53 @@
+name: Daily content
+
+# Films today's Daily Run, publishes the post kit as a release (shown on kit.html) and posts it to the
+# game's own accounts whose secrets are set. Runs every morning, or by hand from the Actions tab.
+on:
+  schedule:
+    - cron: '17 5 * * *'   # 05:17 UTC: the new route has started in Europe
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to create the day's release
+
+concurrency: daily-content
+
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install the browser and ffmpeg
+        run: |
+          cd tools/factory && npm ci && npx playwright install --with-deps chromium
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Film today's Daily Run
+        run: node tools/factory/make-daily.js --out out --seconds 15
+
+      - name: Publish the post kit as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DAY=$(node -p "require('./out/latest.json').day")
+          gh release delete "daily-$DAY" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "daily-$DAY" "out/daily-$DAY.mp4" "out/daily-$DAY.jpg" --title "Daily Run #$DAY" --notes-file "out/daily-$DAY.md"
+          # keep the newest 30 days of kits
+          gh release list --limit 200 --json tagName -q '.[].tagName' | grep '^daily-' | tail -n +31 | xargs -r -I{} gh release delete {} --yes --cleanup-tag
+
+      - name: Post to the game's own accounts
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MASTODON_URL: ${{ secrets.MASTODON_URL }}
+          MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
+          BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+        run: node tools/factory/publish.js out

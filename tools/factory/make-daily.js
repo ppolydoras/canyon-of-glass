@@ -1,0 +1,79 @@
+#!/usr/bin/env node
+// Films today's Daily Run on autopilot and writes a post kit: a 9:16 MP4, a thumbnail, captions and notes.
+// The game's film mode (?film) lets this script step time one frame at a time, so the video is smooth even
+// when the machine renders slowly (no graphics card is needed).
+//
+// usage: node tools/factory/make-daily.js [--out out] [--seconds 15] [--day N] [--three path/to/three.min.js] [--offline]
+//   --three, --offline: for machines that cannot reach the CDN (load three.js from a file, block other requests)
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { dailyNum, captions } = require('./captions');
+
+const arg = {};
+for (let i = 2; i < process.argv.length; i++) {
+  const k = process.argv[i].replace(/^--/, '');
+  const v = process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[++i] : true;
+  arg[k] = v;
+}
+const ROOT = path.resolve(__dirname, '../..');
+const FPS = 30;
+const SECS = Number(arg.seconds) || 15;
+const FRAMES = Math.round(FPS * SECS);
+const day = Number(arg.day) || dailyNum(new Date());
+const out = path.resolve(arg.out || 'out');
+const frames = path.join(out, 'frames');
+const base = 'daily-' + day;
+
+(async () => {
+  fs.rmSync(frames, { recursive: true, force: true });
+  fs.mkdirSync(frames, { recursive: true });
+  const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  // a phone-shaped touch screen: the game's touch flight assist flies the autopilot smoothly
+  const ctx = await browser.newContext({ viewport: { width: 720, height: 1280 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { window.__noAdapt = true; });
+  page.on('pageerror', (e) => console.error('page error:', e.message));
+  await page.route('**/*', (r) => {
+    const u = r.request().url();
+    if (arg.three && u.includes('three.min.js')) return r.fulfill({ body: fs.readFileSync(arg.three), contentType: 'text/javascript' });
+    if (arg.offline && !u.startsWith('file:')) return r.abort();
+    return r.continue();
+  });
+  await page.goto('file://' + ROOT + '/index.html?film&menu');
+  await page.waitForFunction(() => window.__film, null, { timeout: 60000 });
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate((d) => window.__film.start(d), day);
+
+  const shots = [];
+  const t0 = Date.now();
+  for (let i = 0; i < FRAMES; i++) {
+    const info = await page.evaluate(([ms, t, total]) => { window.__film.step(ms, t, total); return window.__film.info(); }, [1000 / FPS, i / FPS, SECS]);
+    if (info.shot) shots.push(i);
+    fs.writeFileSync(path.join(frames, String(i).padStart(5, '0') + '.jpg'), await page.screenshot({ type: 'jpeg', quality: 90 }));
+    if (i % 30 === 0) console.log(`frame ${i}/${FRAMES} · ${Math.round((Date.now() - t0) / 1000)} s · ${JSON.stringify(info)}`);
+  }
+  await browser.close();
+
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(frames, '%05d.jpg'),
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, base + '.mp4')]);
+  // the thumbnail: the middle of a head-on gate shot if there was one, else the middle of the clip
+  const pick = shots.length ? shots[Math.floor(shots.length / 2)] : Math.floor(FRAMES * 0.45);
+  fs.copyFileSync(path.join(frames, String(pick).padStart(5, '0') + '.jpg'), path.join(out, base + '.jpg'));
+
+  const cap = captions(day);
+  fs.writeFileSync(path.join(out, base + '.json'), JSON.stringify(cap, null, 2));
+  fs.writeFileSync(path.join(out, 'latest.json'), JSON.stringify({ day, base }));
+  fs.writeFileSync(path.join(out, base + '.md'), [
+    `Post kit for Daily Run #${day}: the video, a thumbnail and a caption for each platform.`,
+    '',
+    `TikTok (bio link ${cap.tiktok.bioLink}):`, '', cap.tiktok.text, '',
+    `Instagram (bio link ${cap.instagram.bioLink}):`, '', cap.instagram.text, '',
+    'YouTube Shorts title:', '', cap.youtube.title, '', 'YouTube Shorts description:', '', cap.youtube.description, '',
+    '```json', JSON.stringify(cap), '```', '',
+  ].join('\n'));
+  if (!arg['keep-frames']) fs.rmSync(frames, { recursive: true, force: true });
+  const mb = (fs.statSync(path.join(out, base + '.mp4')).size / 1048576).toFixed(1);
+  console.log(`done: ${base}.mp4 (${mb} MB, ${SECS} s), ${base}.jpg, captions, in ${Math.round((Date.now() - t0) / 1000)} s`);
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -329,3 +329,12 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .consent button{pointer-events:auto;font:700 15px var(--display);letter-spacing:.12em;text-transform:uppercase;border:0;padding:8px 16px;cursor:pointer;background:var(--ink);color:var(--night)}
 .consent button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .consent button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+/* film mode (?film): what the content factory records */
+.filmcard{display:none}
+.film .filmcard{display:block;position:fixed;left:0;right:0;z-index:20;text-align:center;pointer-events:none;color:var(--ink);text-shadow:0 2px 18px rgba(0,0,0,.65);opacity:0}
+.film #filmTitle{top:9%}
+.film #filmEnd{top:36%;padding:28px 16px;background:rgba(11,14,23,.62)}
+.filmcard b{display:block;font:700 clamp(44px,13vw,96px)/.95 var(--display);text-transform:uppercase;letter-spacing:.02em}
+.filmcard span{display:block;margin-top:12px;font:500 clamp(18px,5vw,30px)/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase}
+.filmcard em{display:block;margin-top:14px;font:500 clamp(14px,3.6vw,22px)/1.2 var(--data);font-style:normal;color:var(--ring)}
+.film #hud,.film #map,.film #marker,.film #coach,.film #banner,.film #pops,.film #pauseBtn,.film #levelBtn,.film #boost,.film #brakeBtn,.film #stick,.film #reel,.film #draft,.film #dbg{display:none!important}

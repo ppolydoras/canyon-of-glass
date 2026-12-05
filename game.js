@@ -1139,7 +1139,7 @@ function startRun(opts){
     ot:0,shield:false,bMag:0,bX2:0,ev:null,evDeck:[],lastEv:null,perf:0,streak:0,maxStreak:0,motif:0,golds:0,caches:0,razors:0,shaves:0,skill:0,parK:1.08,duel:null,inv:0,slowT:0,reflexT:0,razorT:0,punch:0,rwStack:0,lastGateFT:0,lastRwFT:-99,
     xpB:0,cDone:0,bestRazor:99,bestRazorV:0,crashes:0,duelW:0,draft:false,lastNear:99,paused:false});
   S.moments=[];S.gateLog=[];$('clipUI').hidden=true;if(CLIP.cv)CLIP.cv.hidden=true;
-  S.daily=daily;S.dailyOfficial=!!daily&&!(DR.day===daily&&DR.started);S.grades=[];
+  S.daily=daily;S.dailyOfficial=!!daily&&!opts.film&&!(DR.day===daily&&DR.started);S.grades=[];
   S.rival=opts.rival?Object.assign({i:0,over:false},opts.rival):null;rival.visible=false;if(S.rival)setRivalName(S.rival.nick);
   if(S.dailyOfficial){DR.day=daily;DR.started=true;DR.done=false;DR.res=null;store('cog-dr',DR);}
   S.seed=RNG.seed;S.rAcc=0;S.rankShown=rankOf(META.xp);P={};H.length=0;recReset();REELQ.length=0;REEL.on=false;REEL.show=0;reelEl.hidden=true;chipStr='';chipsEl.textContent='';
@@ -1905,7 +1905,8 @@ function chaseCam(rdt,boosting,close,gust){
   camera.fov+=(fovFor(64)+(S.speed-120)*.16-(focusing?7:0)+(S.ev==='over'?6:0)+S.punch*7-camera.fov)*(1-Math.exp(-rdt*5));camera.updateProjectionMatrix();
 }
 function frame(now){
-  requestAnimationFrame(frame);
+  if(FILM&&!FILM.stepping)return;   // in film mode the factory steps time itself
+  if(!FILM)requestAnimationFrame(frame);
   if(DBG)DBG.ticks.push(now);
   /* on 90 and 120 Hz phone screens, hold 60 fps: steadier pacing and less heat over a long run */
   if(FCAP){if(now<due-1)return;due=Math.max(due+1000/FCAP,now+500/FCAP);}
@@ -2156,6 +2157,7 @@ function frame(now){
   bcMat.opacity=(.35+.65*Math.pow(.5+.5*Math.sin(T*3.2),4))*(.3+.7*Math.max(U.night.value,U.lamp.value));
   U.camPos.value.copy(camera.position);U.time.value=GT;
   U.camCell.value.set(Math.round((camera.position.x+HALF)/CELL),Math.round((camera.position.z+HALF)/CELL));
+  if(FILM&&S.mode==='fly')filmCam(rdt);
   if(!window.__noRender)renderer.render(scene,camera);
   if(CLIP.on)clipDraw();
   if(DBG)dbgFrame(now,raw);
@@ -2173,6 +2175,45 @@ if(document.documentElement.classList.contains('first')&&!QS.has('menu')){
 }
 document.documentElement.classList.remove('first');
 initNet();
+/* ---------- film mode (?film): the content factory flies today's Daily Run on autopilot and films it ----------
+   The factory steps time one video frame at a time, so the clip is smooth however slowly the machine renders.
+   A chase camera, a head-on shot through each gate as the plane threads it, a title card and an end card. */
+const FILM=QS.has('film')?{t:0,stepping:false,day:0,shot:null,hold:0,camP:new V3()}:null;
+function filmStart(day){
+  const de=document.documentElement;de.classList.add('film');de.classList.remove('first');
+  FILM.day=day||dailyNum();startRun({daily:FILM.day,film:true});S.inv=1e9;coachClear();FILM.t=performance.now();FILM.shot=null;
+  $('filmDay').textContent='Daily Run #'+FILM.day;$('filmTitle').style.opacity=1;$('filmEnd').style.opacity=0;
+}
+/* the autopilot follows the route 150 m ahead, like a careful player; the touch flight assist does the rest */
+function filmPilot(){
+  const R=route;if(!R||R.length<2)return;let bs=0,bd=1e9,acc=0;const segs=[];
+  for(let i=1;i<R.length;i++){const A=R[i-1],B=R[i],L=Math.hypot(B.x-A.x,B.z-A.z)||1;
+    let f=((pos.x-A.x)*(B.x-A.x)+(pos.z-A.z)*(B.z-A.z))/(L*L);f=Math.max(0,Math.min(1,f));
+    const d=Math.hypot(A.x+(B.x-A.x)*f-pos.x,A.z+(B.z-A.z)*f-pos.z);if(d<bd){bd=d;bs=acc+f*L;}segs.push([A,B,L,acc]);acc+=L;}
+  const G=ringM[0].position,s=Math.min(acc,bs+150);let tx=G.x,tz=G.z;
+  for(const [A,B,L,a0] of segs){if(s<=a0+L+1e-6){const f=(s-a0)/L;tx=A.x+(B.x-A.x)*f;tz=A.z+(B.z-A.z)*f;break;}}
+  const u=Math.min(1,s/acc),ty=R[0].y+(G.y-R[0].y)*u*u*(3-2*u),e=wrapA(Math.atan2(-(tx-pos.x),-(tz-pos.z))-S.heading);
+  stick.x=Math.max(-1,Math.min(1,-e*1.8));stick.y=Math.max(-1,Math.min(1,(ty-pos.y)/50));
+}
+function filmStep(ms,t,total){
+  S.time=Math.max(S.time,40);S.inv=1e9;
+  if(S.draft){const c=document.querySelector('#draft .card');if(c){$('draft').classList.add('ready');c.click();}}
+  if(S.mode==='fly')filmPilot();
+  $('filmTitle').style.opacity=t<3.2?1:Math.max(0,1-(t-3.2)/.5);
+  $('filmEnd').style.opacity=t>total-2.6?Math.min(1,(t-(total-2.6))/.4):0;
+  FILM.t+=ms;FILM.stepping=true;try{frame(FILM.t);}finally{FILM.stepping=false;}
+}
+/* head-on through the gate: the camera waits beyond the ring and the plane comes at it */
+function filmCam(rdt){
+  const G=ringM[0].position,dx=pos.x-G.x,dy=pos.y-G.y,dz=pos.z-G.z,sd=dx*gN.x+dy*gN.y+dz*gN.z,lat=Math.sqrt(Math.max(0,dx*dx+dy*dy+dz*dz-sd*sd));
+  if(!FILM.shot&&sd>-110&&sd<-30&&lat<30){const c=FILM.camP.copy(G).addScaledVector(gN,38);c.y+=5;
+    if(boxDist(c.x,c.y,c.z)>5)FILM.shot={gate:S.gates,hold:0};}
+  if(!FILM.shot)return;
+  if(S.gates>FILM.shot.gate){FILM.shot.hold+=rdt;if(FILM.shot.hold>.8){FILM.shot=null;return;}}
+  camera.position.copy(FILM.camP);camera.up.set(0,1,0);camera.lookAt(pos);camera.fov=fovFor(52);camera.updateProjectionMatrix();
+}
+if(FILM)window.__film={start:filmStart,step:filmStep,info:()=>({day:FILM.day,mode:S.mode,gates:S.gates,perf:S.perf,shot:!!FILM.shot,y:Math.round(pos.y)})};
+
 /* ---------- debug overlay: add ?debug to the address for frame rate, load time and device details ---------- */
 const GPU=(()=>{try{const gl=renderer.getContext(),x=gl.getExtension('WEBGL_debug_renderer_info');return x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch(e){return '?';}})();
 if(DBG){

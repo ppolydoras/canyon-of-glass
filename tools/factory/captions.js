@@ -1,0 +1,40 @@
+// Captions for each platform, by Daily Run number. Every link carries a channel tag (?ref=) for the stats page.
+// Public posts never name players.
+const URL = 'https://ppolydoras.github.io/canyon-of-glass/';
+const EPOCH = Date.UTC(2026, 11, 5); // Daily Run #1
+
+// Day N is the date (in the time zone of the machine running this) minus 5 Dec 2026, plus 1, as in the game.
+function dailyNum(d) {
+  d = d || new Date();
+  return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - EPOCH) / 864e5) + 1;
+}
+
+const HOOKS = [
+  'One route. Everyone flies the same one today.',
+  'Thread the gates. Shave the glass.',
+  'Dead centre of the gate is a Perfect. Can you hold it?',
+  'A new canyon of glass every day.',
+  'How close can you fly to the towers?',
+  'Today’s route has a corner that eats beginners.',
+  'Fly it once for real. Practise as much as you like.',
+];
+const TAGS = '#indiegame #browsergame #flightgame #dailychallenge';
+
+function captions(day) {
+  const hook = HOOKS[(day - 1) % HOOKS.length];
+  const link = (ref) => URL + '?ref=' + ref;
+  return {
+    day,
+    hook,
+    title: 'Daily Run #' + day,
+    tiktok: { text: `${hook} Daily Run #${day} of Canyon of Glass, free in your browser. Link in bio. ${TAGS} #gaming`, bioLink: link('tiktok') },
+    instagram: { text: `${hook}\n\nDaily Run #${day} of Canyon of Glass: the same route for everyone today. Free, in your browser. Link in bio.\n\n${TAGS} #gamedev`, bioLink: link('ig') },
+    youtube: { title: `Daily Run #${day} · Canyon of Glass #shorts`, description: `${hook} Fly today’s route free in your browser: ${link('yt')}\n\n${TAGS}` },
+    bluesky: { text: `${hook} Daily Run #${day} is live: ${link('bsky')}`, link: link('bsky') },
+    mastodon: { text: `${hook} Daily Run #${day} is live, free in your browser: ${link('masto')}\n\n#IndieGame #BrowserGame #GameDev` },
+    discord: { text: `**Daily Run #${day}** is live. ${hook}\n${link('discord')}` },
+    telegram: { text: `Daily Run #${day} is live. ${hook}\n${link('tg')}` },
+  };
+}
+
+module.exports = { URL, dailyNum, captions };

@@ -1,0 +1,9 @@
+{
+  "name": "canyon-of-glass-factory",
+  "private": true,
+  "description": "Films the Daily Run and posts it to the game's own accounts",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "playwright": "1.49.1"
+  }
+}

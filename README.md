@@ -30,6 +30,8 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 - `stats.html`: the play statistics page (totals only), at https://ppolydoras.github.io/canyon-of-glass/stats.html
 - `manifest.webmanifest`, `icon.svg`, `icon-*.png`: install to home screen.
 - `og.jpg`: the picture shown when a link to the game is shared.
+- `kit.html`: today's post kit (video and captions), made by the Daily content workflow.
+- `tools/factory/`: the scripts that film the Daily Run, post it, and write the weekly report.
 - `supabase/schema.sql`: the database for leagues, ghosts and statistics. Run it in the Supabase SQL Editor; running it again is safe.
 
 Progress is saved in the browser's local storage. A first visit opens straight into a dive; open the game in a private window to see it again.
@@ -42,6 +44,23 @@ Add these to the address, for example `index.html?debug`:
 - `?menu`: skip the opening dive and show the menu.
 - `?fps=N`: frame-rate cap. Touch screens default to 60; `?fps=0` removes the cap.
 - `?ref=NAME`: tags where a visitor came from (for example `?ref=reddit`), shown on the stats page. The game's own share links tag themselves (`daily`, `invite`, `clip`), and the installed app opens with `?ref=app`.
+
+## Automated distribution
+
+Every morning the **Daily content** workflow (`.github/workflows/daily-content.yml`) films today's Daily Run on autopilot (`tools/factory/make-daily.js`, using the game's `?film` mode), publishes the video, a thumbnail and captions as a release, and posts them to the game's own accounts. The newest kit, with a Copy button per caption, is at https://ppolydoras.github.io/canyon-of-glass/kit.html, for the platforms that are posted by hand (TikTok, Instagram, YouTube). Run it any time from the repository's **Actions** tab: **Daily content → Run workflow**.
+
+Each channel switches on when its secrets exist (repository **Settings → Secrets and variables → Actions → New repository secret**):
+
+| Channel | Secrets | Where to get them |
+|---|---|---|
+| Discord | `DISCORD_WEBHOOK_URL` | Server Settings → Integrations → Webhooks → New Webhook, pick the channel, Copy Webhook URL |
+| Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | @BotFather → /newbot gives the token; add the bot to the channel as an admin; the chat id is `@channelname` |
+| Mastodon | `MASTODON_URL`, `MASTODON_TOKEN` | Preferences → Development → New application with `write:media` and `write:statuses`; the URL is the server, e.g. `https://mastodon.social`. Mark the profile as an automated account |
+| Bluesky | `BLUESKY_HANDLE`, `BLUESKY_APP_PASSWORD` | Settings → Privacy and security → App passwords. Say in the bio that posts are automated |
+
+The **Weekly report** workflow sends last week's statistics privately to the owner on Mondays: `DISCORD_REPORT_WEBHOOK_URL` (a webhook of a private channel) and/or `TELEGRAM_REPORT_CHAT_ID` (your own chat with the bot; send it a message, then find the id at `https://api.telegram.org/bot<token>/getUpdates`).
+
+Posting into communities (Reddit, Hacker News, Product Hunt) is never automated: their rules forbid it.
 
 ## Privacy
 
