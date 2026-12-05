@@ -42,6 +42,15 @@ create table if not exists public.group_members (
   primary key (code, player)
 );
 
+-- Table access for signed-in players (newer Supabase projects do not grant this automatically).
+-- What each player may actually touch is narrowed further by the row rules below.
+grant usage on schema public to authenticated;
+grant select on public.players, public.daily_runs, public.groups, public.group_members to authenticated;
+grant insert, update on public.players to authenticated;
+grant insert on public.daily_runs to authenticated;
+grant insert on public.groups to authenticated;
+grant insert, delete on public.group_members to authenticated;
+
 alter table public.players enable row level security;
 alter table public.daily_runs enable row level security;
 alter table public.groups enable row level security;
@@ -91,3 +100,4 @@ as $$
   order by r.score desc
   limit 100;
 $$;
+grant execute on function public.group_board(text, int) to authenticated;
