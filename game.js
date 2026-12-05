@@ -1817,7 +1817,7 @@ function flushStats(keep){
 function setConsent(v){STAT.consent=v;if(v==='yes'){OUT.push(...STAT.q);STAT.q=[];flushStats();}else STAT.q=[];store('cog-stat',STAT);renderStat();}
 function renderStat(){
   $('statBox').hidden=STAT.consent!=='';
-  const t=$('statToggle');t.textContent=STAT.consent==='yes'?'Anonymous statistics on · turn off':navigator.globalPrivacyControl?'Anonymous statistics off (your browser asks sites not to collect data) · turn on':'Anonymous statistics off · turn on';t.setAttribute('aria-pressed',STAT.consent==='yes'?'true':'false');
+  const t=$('statToggle');t.textContent=STAT.consent==='yes'?'✓ Sharing anonymous statistics. Tap to stop':navigator.globalPrivacyControl?'Not sharing statistics (your browser asks sites not to collect data). Tap to share':'Not sharing statistics. Tap to share anonymously';t.setAttribute('aria-pressed',STAT.consent==='yes'?'true':'false');
 }
 $('statYes').addEventListener('click',()=>setConsent('yes'));
 $('statNo').addEventListener('click',()=>setConsent('no'));

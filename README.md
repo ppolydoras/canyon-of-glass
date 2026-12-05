@@ -66,6 +66,6 @@ Posting into communities (Reddit, Hacker News, Product Hunt) is never automated:
 
 ## Privacy
 
-Play statistics are anonymous and opt-in: the game asks once, and a browser's Global Privacy Control counts as a no. With a yes, it sends a random id for the device (not the sign-in id), a session id, the channel tag, and events such as runs started and finished, shares, installs and where a session ended. No names or locations. Until the player answers, events stay on the device; a no deletes them. Players can switch statistics off in the hangar.
+Play statistics are anonymous and opt-in: the game asks once, and a browser's Global Privacy Control counts as a no. With a yes, it sends a random id for the device (not the sign-in id), a session id, the channel tag, and events such as runs started and finished, shares, installs and where a session ended. No names or locations. Until the player answers, events stay on the device; a no deletes them. Players can switch statistics on or off in the hangar.
 
 Each run has a seed that rebuilds the same route, gates and events on any device, and the whole flight is recorded for ghosts and replays (see the implementation plan).
