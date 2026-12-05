@@ -1784,28 +1784,32 @@ $('clipBtn').addEventListener('click',clipStart);$('clipShare').addEventListener
 window.addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('clipUI').hidden)clipBack();});
 
 /* ---------- launch: channel tags, install button, anonymous play statistics ----------
-   Statistics are anonymous and opt-in. A random id per device (not the sign-in id), a session id, and a few events:
-   visits, runs, shares, installs and where a session ends. Until the player answers, events wait on the device;
-   a no, or the browser's Global Privacy Control, discards them and nothing is sent. */
-const VERSION='0.3';
-const STAT=load('cog-stat',{consent:'',device:'',ref:'',q:[]});
+   Two kinds, both anonymous. Daily totals: counters (a visit from this channel, a run finished in this length band)
+   with no ID, sent by every player who has not said no; nothing for them is stored on the device. Detailed statistics,
+   only after a yes: a random id per device (not the sign-in id), a session id, and events such as visits, runs, shares,
+   installs and where a session ends. Before a yes, nothing about statistics is kept on the device except the answer and
+   how many times the question was shown; a no, or the browser's Global Privacy Control, stops both kinds. */
+const VERSION='0.4';
+const STAT=load('cog-stat',{consent:'',device:'',ref:'',q:[],asked:0});
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,()=>(Math.random()*16|0).toString(16));
 const SESSION=uuid(),REF=(()=>{const r=(QS.get('ref')||'').toLowerCase();if(/^[a-z0-9-]{1,32}$/.test(r))return r;
   /* played inside a game portal: credit the portal (the page itself, or the page that framed it) */
   const w=location.hostname+' '+(document.referrer||'');
   return /itch\.(zone|io)/.test(w)?'itch':/ungrounded\.net|newgrounds\.com|ngfiles\.com/.test(w)?'newgrounds':/gamejolt\.(net|com)/.test(w)?'gamejolt':'';})();
-const FIRST_VISIT=!STAT.device;
-if(!STAT.device)STAT.device=uuid();
-if(REF&&!STAT.ref)STAT.ref=REF;   // the channel that first brought this device
-if(navigator.globalPrivacyControl&&STAT.consent!=='yes'){STAT.consent='no';STAT.q=[];}
+const FIRST_VISIT=!META.runs;
+/* older versions created the device id and kept waiting events on the device before an answer: remove them */
+if(STAT.consent!=='yes'){STAT.device='';STAT.ref='';}
+STAT.q=[];STAT.asked=STAT.asked||0;
+if(navigator.globalPrivacyControl&&STAT.consent!=='yes')STAT.consent='no';
 store('cog-stat',STAT);
-const OUT=[];let outT=0;
-const SENT={ok:0,fail:0,last:''};   // shown in the ?debug overlay: what happened to the statistics this session
+const OUT=[],WAIT=[];let outT=0;   // WAIT: this session's events before an answer, in memory only
+const SENT={ok:0,fail:0,last:'',tally:0,tfail:0};   // shown in the ?debug overlay: what happened to the statistics this session
 function track(kind,data){
   if(STAT.consent==='no')return;
+  tallyOf(kind,data||{});
   const e={kind,device:STAT.device,session:SESSION,ref:REF,first_ref:STAT.ref||'',day:dailyNum(),data:data||{},v:VERSION};
   if(STAT.consent==='yes'){OUT.push(e);clearTimeout(outT);outT=setTimeout(flushStats,4000);}
-  else{STAT.q.push(e);if(STAT.q.length>80)STAT.q.shift();store('cog-stat',STAT);}
+  else{WAIT.push(e);if(WAIT.length>80)WAIT.shift();}
 }
 function flushStats(keep){
   if(STAT.consent!=='yes'||!OUT.length)return;const batch=OUT.splice(0,50);
@@ -1814,9 +1818,37 @@ function flushStats(keep){
     .catch(e=>{SENT.fail+=batch.length;SENT.last='request blocked or offline ('+(e&&e.message||'no answer')+'), for example by an ad or privacy blocker';if(OUT.length<200)OUT.unshift(...batch);});
   if(OUT.length&&!keep)outT=setTimeout(flushStats,1000);
 }
-function setConsent(v){STAT.consent=v;if(v==='yes'){OUT.push(...STAT.q);STAT.q=[];flushStats();}else STAT.q=[];store('cog-stat',STAT);renderStat();}
+/* daily totals: what each event adds to the counters (clips and leagues are not counted) */
+const TQ=[];let tqT=0;
+function tallyOf(kind,d){
+  const it={kind,ref:REF},band=s=>s<30?'0-30s':s<60?'30-60s':s<120?'1-2m':s<300?'2-5m':s<600?'5-10m':'10m+';
+  if(kind==='visit')it.mode=COARSE?'phone':'computer';
+  else if(kind==='run_start'||kind==='leave')it.mode=d.mode;
+  else if(kind==='run_end'){it.mode=d.mode;it.bucket=band(d.secs||0);const sec=(d.sector||0)+1;TQ.push({kind:'run_sector',ref:REF,mode:d.mode,bucket:sec>=10?'10+':String(sec)});}
+  else if(kind==='share')it.mode=d.what;
+  else if(kind!=='install')return;
+  TQ.push(it);clearTimeout(tqT);tqT=setTimeout(flushTally,3000);
+}
+function flushTally(keep){
+  if(STAT.consent==='no'){TQ.length=0;return;}if(!TQ.length)return;const items=TQ.splice(0,20);
+  fetch(SB_URL+'/rest/v1/rpc/tally',{method:'POST',keepalive:!!keep,headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_items:items})})
+    .then(r=>{if(r.ok)SENT.tally+=items.length;else{SENT.tfail+=items.length;r.text().then(t=>{SENT.last='totals: HTTP '+r.status+' '+t.slice(0,140);},()=>{});}})
+    .catch(()=>{SENT.tfail+=items.length;SENT.last='totals: request blocked or offline, for example by an ad or privacy blocker';});
+  if(TQ.length&&!keep)tqT=setTimeout(flushTally,1000);
+}
+function setConsent(v){
+  STAT.consent=v;
+  if(v==='yes'){if(!STAT.device)STAT.device=uuid();if(!STAT.ref)STAT.ref=REF;   // the id exists only from a yes; the channel that brought them
+    OUT.push(...WAIT.splice(0).map(e=>({...e,device:STAT.device,first_ref:STAT.ref})));flushStats();}
+  else{WAIT.length=0;TQ.length=0;STAT.device='';STAT.ref='';}
+  store('cog-stat',STAT);renderStat();
+}
+/* the question: at the top of the menu and end screen, on up to three visits; after that only the hangar switch */
+let askedNow=false;
 function renderStat(){
-  $('statBox').hidden=STAT.consent!=='';
+  const ask=STAT.consent===''&&(askedNow||STAT.asked<3);
+  if(ask&&!askedNow){askedNow=true;STAT.asked++;store('cog-stat',STAT);}
+  $('statBox').hidden=!ask;
   const t=$('statToggle');t.textContent=STAT.consent==='yes'?'✓ Sharing anonymous statistics. Tap to stop':navigator.globalPrivacyControl?'Not sharing statistics (your browser asks sites not to collect data). Tap to share':'Not sharing statistics. Tap to share anonymously';t.setAttribute('aria-pressed',STAT.consent==='yes'?'true':'false');
 }
 $('statYes').addEventListener('click',()=>setConsent('yes'));
@@ -1826,7 +1858,7 @@ function runMode(){return S.introFly?'intro':S.rival?'race':S.daily?(S.dailyOffi
 /* where a session ends: the screen or the run the player was in when they left */
 let leftAt=0;
 function leaveEvent(){if(performance.now()-leftAt<5000)return;leftAt=performance.now();
-  track('leave',{mode:S.mode==='fly'||S.mode==='crash'||S.mode==='rewind'?(S.draft?'upgrade screen':runMode()):S.mode==='over'?'end screen':S.mode==='replay'?'replay':'menu',sector:S.sector||0,gates:S.gates||0,secs:Math.round(S.flown||0)});flushStats(true);}
+  track('leave',{mode:S.mode==='fly'||S.mode==='crash'||S.mode==='rewind'?(S.draft?'upgrade screen':runMode()):S.mode==='over'?'end screen':S.mode==='replay'?'replay':'menu',sector:S.sector||0,gates:S.gates||0,secs:Math.round(S.flown||0)});flushStats(true);flushTally(true);}
 window.addEventListener('pagehide',leaveEvent);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')leaveEvent();});
 /* install to home screen, where the browser offers it */
@@ -2248,7 +2280,7 @@ function dbgFrame(now,raw){
     'gpu '+GPU,
     'cpu '+(navigator.hardwareConcurrency||'?')+' cores · memory '+(navigator.deviceMemory||'?')+' GB · css '+innerWidth+'×'+innerHeight+' · dpr '+(devicePixelRatio||1),
     'mode '+S.mode+' · sector '+(S.sector||0)+' · seed '+(S.seed||0),
-    'statistics: '+(STAT.consent||'not answered')+' · privacy signal '+(navigator.globalPrivacyControl?'on':'off')+' · waiting '+(STAT.q.length+OUT.length)+' · sent '+SENT.ok+(SENT.fail?' · failed '+SENT.fail:'')+(SENT.last?'\nlast statistics error: '+SENT.last:'')].join('\n');
+    'statistics: '+(STAT.consent||'not answered')+' · privacy signal '+(navigator.globalPrivacyControl?'on':'off')+' · waiting '+(WAIT.length+OUT.length)+' · sent '+SENT.ok+(SENT.fail?' · failed '+SENT.fail:'')+' · totals sent '+SENT.tally+(SENT.tfail?' · failed '+SENT.tfail:'')+(SENT.last?'\nlast statistics error: '+SENT.last:'')].join('\n');
   DBG.el.firstElementChild.textContent=DBG.txt;
 }
 

@@ -66,6 +66,11 @@ Posting into communities (Reddit, Hacker News, Product Hunt) is never automated:
 
 ## Privacy
 
-Play statistics are anonymous and opt-in: the game asks once, and a browser's Global Privacy Control counts as a no. With a yes, it sends a random id for the device (not the sign-in id), a session id, the channel tag, and events such as runs started and finished, shares, installs and where a session ended. No names or locations. Until the player answers, events stay on the device; a no deletes them. Players can switch statistics on or off in the hangar.
+The game collects two kinds of anonymous play statistics. Both stop if the player says no, and a browser's Global Privacy Control counts as a no.
+
+- **Daily totals, from every player who has not said no.** Counters only, added up per day: visits (by channel tag, phone or computer), runs started (by kind), runs finished (by length band and the sector reached), shares, installs, and where sessions ended. They carry no ID of any kind, nothing is stored on the device for them, and no visit is ever stored as a row of its own: each one only adds 1 to a total for the day.
+- **Detailed statistics, only after a yes.** A random id for the device (not the sign-in id), a session id, the channel tag, and events such as runs started and finished, shares, installs and where a session ended. This is what shows how many players come back. The device id is created only when the player says yes, and deleted when they turn statistics off.
+
+No names, no locations, no ads, no tracking across sites. Before an answer, nothing about statistics is kept on the device except the answer itself and how many times the question was shown. The question appears at the top of the menu on up to three visits; after that it stays in the hangar, where players can switch statistics on or off at any time. The stats page and the weekly report show totals only.
 
 Each run has a seed that rebuilds the same route, gates and events on any device, and the whole flight is recorded for ghosts and replays (see the implementation plan).

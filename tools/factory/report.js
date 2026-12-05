@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The weekly report: totals from the game's anonymous statistics, sent privately to the owner, never to the public
+// The weekly report: the game's anonymous statistics (daily totals, and details from players who said yes), sent privately to the owner, never to the public
 // channels: DISCORD_REPORT_WEBHOOK_URL (a webhook of a private Discord channel) and/or TELEGRAM_BOT_TOKEN with
 // TELEGRAM_REPORT_CHAT_ID (the owner's chat with the bot). Printed when neither is set.
 //
@@ -20,13 +20,20 @@ const sum = (rows, k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
   const days = s.days || [], co = s.cohorts || [], last = days[days.length - 1];
   const done = co.filter((c) => c.day < last.day);   // cohorts with a full next day
   const med = s.run_seconds_median;
+  const T = s.totals, td = (T && T.days) || [];
+  const everyone = T ? [
+    `Everyone (daily totals, no IDs): ${sum(td, 'visits')} visits · ${sum(td, 'runs')} runs finished · ${sum(td, 'shares')} shares`,
+    `Visits by channel: ${(T.channels || []).slice(0, 5).map((c) => `${c.channel} ${c.visits}`).join(', ') || 'none yet'}`,
+    `Where sessions end: ${(T.session_ends || []).slice(0, 3).map((e) => `${e.place} ${e.sessions}`).join(', ') || 'none yet'}`,
+  ] : ['Everyone: the daily totals need the updated supabase/schema.sql'];
   const lines = [
     `Canyon of Glass, last ${DAYS} days (to ${last.day}, UTC)`,
+    ...everyone,
+    'Players who share statistics:',
     `Players on an average day: ${Math.round(sum(days, 'players') / days.length)} · new players: ${sum(days, 'new_players')}`,
     `Came back the next day: ${pct(sum(done, 'next_day'), sum(done, 'new_players'))} · within 7 days: ${pct(sum(co, 'within_week'), sum(co, 'new_players'))}`,
     `Runs: ${sum(days, 'runs')} · median run: ${med == null ? 'n/a' : Math.floor(med / 60) + ':' + String(Math.round(med % 60)).padStart(2, '0')} · shares: ${sum(days, 'shares')}`,
     `Top channels: ${(s.channels || []).slice(0, 4).map((c) => `${c.channel} ${c.players} (${pct(c.returned, c.players)} back)`).join(', ') || 'none yet'}`,
-    `Where sessions end: ${(s.session_ends || []).slice(0, 3).map((e) => `${e.place} ${e.sessions}`).join(', ') || 'none yet'}`,
     'Full page: https://ppolydoras.github.io/canyon-of-glass/stats.html',
   ];
   const text = lines.join('\n');

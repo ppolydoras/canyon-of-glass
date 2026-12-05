@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-/* Totals from players who opted in to anonymous statistics. Days are UTC. */
+/* Daily totals from every player who has not said no, and details from players who said yes. Days are UTC. */
 :root{
   color-scheme:light;
   --surface:#ffffff;--surface-2:#f5f5f4;--text:#191919;--text-2:#666666;--rule:#e3e3e1;--grid:#ececea;
@@ -50,6 +50,10 @@ td.n,th.n{text-align:right}
 .bars em{font-style:normal}
 .bars b{font-weight:500;text-align:right;font-variant-numeric:tabular-nums}
 details summary{cursor:pointer;color:var(--text-2);font-size:13px;margin:8px 0}
+.part{border-top:1px solid var(--rule);padding-top:18px;margin-top:8px}
+.part>h2{font-size:19px;margin:0 0 2px}
+.part>.note{margin:0 0 16px}
+.warn{color:var(--text-2);background:var(--surface-2);border-radius:8px;padding:10px 12px}
 #msg{color:var(--text-2)}
 </style>
 </head>
@@ -61,74 +65,123 @@ details summary{cursor:pointer;color:var(--text-2);font-size:13px;margin:8px 0}
     <button type="button" data-days="7">7 days</button><button type="button" data-days="30" aria-pressed="true">30 days</button><button type="button" data-days="90">90 days</button>
   </div>
   <p id="msg"></p>
-  <div class="tiles" id="tiles"></div>
-  <section>
-    <h2>Players per day</h2>
-    <p class="note">Returning players had already played on an earlier day.</p>
-    <div class="legend"><span><i style="background:var(--series-1)"></i>Returning</span><span><i style="background:var(--series-2)"></i>New</span></div>
-    <div class="chart" id="chart"><div class="tip" id="tip"></div></div>
-    <details><summary>Daily numbers as a table</summary><table id="dayTable"></table></details>
-  </section>
-  <div class="two">
-    <section><h2>Channels</h2><p class="note">Where each player first came from, and how many came back on another day.</p><table id="chTable"></table></section>
-    <section><h2>How far new players get</h2><p class="note">Players in the period by runs finished.</p><div class="bars" id="funnel"></div></section>
+
+  <div class="part">
+    <h2>Everyone</h2>
+    <p class="note">Daily totals from every player who has not said no to statistics. Counters only: no IDs, so a player who visits twice counts as two visits.</p>
+    <p class="warn" id="tWarn" hidden>Daily totals need the updated database: run supabase/schema.sql again in the Supabase SQL Editor.</p>
+    <div id="tBody">
+      <div class="tiles" id="tTiles"></div>
+      <section>
+        <h2>Visits per day</h2>
+        <p class="note">Each time the game is opened.</p>
+        <div class="chart" id="tChart"><div class="tip" id="tTip"></div></div>
+        <details><summary>Daily numbers as a table</summary><table id="tDayTable"></table></details>
+      </section>
+      <div class="two">
+        <section><h2>Where visits come from</h2><p class="note">The channel tag of the link that opened the game.</p><table id="tChTable"></table></section>
+        <section><h2>Run length</h2><p class="note">Finished runs by how long they lasted.</p><div class="bars" id="tLen"></div></section>
+      </div>
+      <div class="two">
+        <section><h2>How far runs get</h2><p class="note">Finished runs by the sector they ended in.</p><div class="bars" id="tSec"></div></section>
+        <section><h2>Where sessions end</h2><p class="note">What the player was doing when they left the game.</p><table id="tEndTable"></table></section>
+      </div>
+      <div class="two">
+        <section><h2>Runs by kind</h2><p class="note">Runs started: free flight, the Daily Run (official or practice), ghost races, and the opening dive.</p><table id="tModeTable"></table></section>
+        <section><h2>Phone or computer</h2><p class="note">Visits by device.</p><table id="tDevTable"></table></section>
+      </div>
+    </div>
   </div>
-  <div class="two">
-    <section><h2>Where sessions end</h2><p class="note">What the player was doing when they left the game.</p><table id="endTable"></table></section>
+
+  <div class="part">
+    <h2>Players who share statistics</h2>
+    <p class="note">Only players who said yes. A random ID per device shows who comes back.</p>
+    <div class="tiles" id="tiles"></div>
+    <section>
+      <h2>Players per day</h2>
+      <p class="note">Returning players had already played on an earlier day.</p>
+      <div class="legend"><span><i style="background:var(--series-1)"></i>Returning</span><span><i style="background:var(--series-2)"></i>New</span></div>
+      <div class="chart" id="chart"><div class="tip" id="tip"></div></div>
+      <details><summary>Daily numbers as a table</summary><table id="dayTable"></table></details>
+    </section>
+    <div class="two">
+      <section><h2>Channels</h2><p class="note">Where each player first came from, and how many came back on another day.</p><table id="chTable"></table></section>
+      <section><h2>How far new players get</h2><p class="note">Players in the period by runs finished.</p><div class="bars" id="funnel"></div></section>
+    </div>
     <section><h2>Coming back</h2><p class="note">New players by first day, and how many returned.</p><table id="coTable"></table></section>
   </div>
 </main>
 <script>
 (function(){
 const URL_='https://wcdeouxeprnudotqxqsz.supabase.co/rest/v1/rpc/game_stats',KEY='sb_publishable_mSd0W2HIVhnnPQgvWUyY-Q_7Sy6qZeD';
-const $=id=>document.getElementById(id),fmt=n=>Number(n||0).toLocaleString('en-US'),pct=(a,b)=>b?Math.round(100*a/b)+'%':'–';
+const $=id=>document.getElementById(id),fmt=n=>Number(n||0).toLocaleString('en-US'),pct=(a,b)=>b?Math.round(100*a/b)+'%':'–',sum=(a,k)=>a.reduce((t,x)=>t+Number(x[k]||0),0);
 const day=s=>{const d=new Date(s+'T00:00:00Z');return d.toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});};
 const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
+const MODES={normal:'Free flight',daily:'Daily Run (official)',practice:'Daily Run (practice)',race:'Ghost race',intro:'Opening dive'};
+const PLACES={normal:'Mid-run, free flight',daily:'Mid-run, Daily Run',practice:'Mid-run, practice',race:'Mid-run, ghost race',intro:'Opening dive','end screen':'End screen',menu:'Menu','upgrade screen':'Choosing an upgrade',replay:'Watching a replay'};
+const BANDS=['0-30s','30-60s','1-2m','2-5m','5-10m','10m+'],BAND_NAME={'0-30s':'under 30 s','30-60s':'30 s to 1 min','1-2m':'1 to 2 min','2-5m':'2 to 5 min','5-10m':'5 to 10 min','10m+':'over 10 min'};
 function table(id,head,rows){const t=$(id);t.textContent='';const tr=el('tr');head.forEach(([h,n])=>tr.appendChild(el('th',h,n?'n':'')));t.appendChild(tr);
   rows.forEach(r=>{const tr=el('tr');r.forEach((v,i)=>tr.appendChild(el('td',v,head[i][1]?'n':'')));t.appendChild(tr);});
   if(!rows.length){const tr=el('tr'),td=el('td','No data yet');td.colSpan=head.length;tr.appendChild(td);t.appendChild(tr);}}
-function tiles(s){const d=s.days||[],today=d[d.length-1]||{},co=(s.cohorts||[]),done1=co.filter(c=>c.day<d[d.length-1].day),
-    n1=done1.reduce((a,c)=>a+c.new_players,0),r1=done1.reduce((a,c)=>a+c.next_day,0),nw=co.reduce((a,c)=>a+c.new_players,0),rw=co.reduce((a,c)=>a+c.within_week,0),
-    sh=d.reduce((a,x)=>a+x.shares,0),med=s.run_seconds_median;
-  const T=[[fmt(today.players),'players today'],[fmt(today.new_players),'new players today'],[pct(r1,n1),'came back the next day'],[pct(rw,nw),'came back within 7 days'],
-    [med==null?'–':Math.floor(med/60)+':'+String(Math.round(med%60)).padStart(2,'0'),'median run length'],[fmt(sh),'shares in the period']];
-  const w=$('tiles');w.textContent='';T.forEach(([b,t])=>{const x=el('div',null,'tile');x.appendChild(el('b',b));x.appendChild(el('span',t));w.appendChild(x);});}
-function chart(days){
-  const W=Math.max(320,Math.min(720,$('chart').clientWidth||720)),H=240,L=32,R=74,Tp=10,B=26,pw=W-L-R,ph=H-Tp-B,n=days.length,max=Math.max(4,...days.map(d=>d.players));
-  const step=[1,2,5,10,20,50,100,200,500,1000,2000,5000].find(s=>max/s<=4),top=Math.ceil(max/step)*step,y=v=>Tp+ph-ph*v/top,bw=Math.max(2,Math.min(22,pw/n-3)),x=i=>L+(i+.5)*pw/n;
+function bars(id,rows,total){const w=$(id);w.textContent='';const max=total!=null?total:Math.max(0,...rows.map(r=>r[1]));
+  rows.forEach(([t,v])=>{const r=el('div');r.appendChild(el('em',t));const bar=el('span');bar.style.width=(max?100*(v||0)/max:0)+'%';if(!v)bar.className='zero';r.appendChild(bar);r.appendChild(el('b',fmt(v)));w.appendChild(r);});}
+function tileRow(id,T){const w=$(id);w.textContent='';T.forEach(([b,t])=>{const x=el('div',null,'tile');x.appendChild(el('b',b));x.appendChild(el('span',t));w.appendChild(x);});}
+const mmss=s=>s==null?'–':Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0');
+/* stacked bars per day; series: [{v:row=>number, color, label}] */
+function chart(box,tipEl,days,series,aria,tipText){
+  const W=Math.max(320,Math.min(720,box.clientWidth||720)),H=240,L=32,R=series.length>1?74:16,Tp=10,B=26,pw=W-L-R,ph=H-Tp-B,n=days.length;
+  const tot=d=>series.reduce((a,s)=>a+s.v(d),0),max=Math.max(4,...days.map(tot));
+  const step=[1,2,5,10,20,50,100,200,500,1000,2000,5000,10000,20000,50000].find(s=>max/s<=4)||100000,top=Math.ceil(max/step)*step,y=v=>Tp+ph-ph*v/top,bw=Math.max(2,Math.min(22,pw/n-3)),x=i=>L+(i+.5)*pw/n;
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),mk=(t,a)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);return e;};
-  svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('role','img');svg.setAttribute('aria-label','Players per day, returning and new');
+  svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('role','img');svg.setAttribute('aria-label',aria);
   for(let v=0;v<=top;v+=step){svg.appendChild(mk('line',{x1:L,x2:L+pw,y1:y(v),y2:y(v),stroke:'var(--grid)','stroke-width':1}));
     const t=mk('text',{x:L-6,y:y(v)+4,'text-anchor':'end','font-size':11,fill:'var(--text-2)'});t.textContent=v;svg.appendChild(t);}
   const every=Math.ceil(n/Math.max(2,Math.floor(pw/64)));
-  days.forEach((d,i)=>{const ret=d.players-d.new_players,cx=x(i),x0=cx-bw/2;
+  days.forEach((d,i)=>{const cx=x(i),x0=cx-bw/2;let base=0;const vals=series.map(s=>s.v(d)),lastNZ=vals.reduce((a,v,k)=>v>0?k:a,-1);
     const seg=(v0,v1,color,isTop)=>{if(v1<=v0)return;const y0=y(v0)-(v0>0?2:0),y1=y(v1),h=y0-y1;if(h<=0)return;const r=isTop?Math.min(4,bw/2,h):0;
       svg.appendChild(mk('path',{d:'M'+x0+' '+y0+'V'+(y1+r)+'Q'+x0+' '+y1+' '+(x0+r)+' '+y1+'H'+(x0+bw-r)+'Q'+(x0+bw)+' '+y1+' '+(x0+bw)+' '+(y1+r)+'V'+y0+'Z',fill:color}));};
-    seg(0,ret,'var(--series-1)',d.new_players===0);seg(ret,d.players,'var(--series-2)',true);
+    series.forEach((s,k)=>{seg(base,base+vals[k],s.color,k===lastNZ);base+=vals[k];});
     if((n-1-i)%every===0){   /* counted from the last day, so it is always labelled and never crowded */const t=mk('text',{x:cx,y:H-8,'text-anchor':'middle','font-size':11,fill:'var(--text-2)'});t.textContent=day(d.day);svg.appendChild(t);}
     const hit=mk('rect',{x:L+i*pw/n,y:Tp,width:pw/n,height:ph,fill:'transparent'});hit.dataset.i=i;svg.appendChild(hit);});
-  /* direct labels at the last day */
-  const last=days[n-1],lr=last.players-last.new_players;
-  const lab=(v,txt)=>{const t=mk('text',{x:x(n-1)+bw/2+6,y:y(v)+4,'font-size':11,fill:'var(--text)'});t.textContent=txt;svg.appendChild(t);};
-  if(last.players>0){if(lr>0)lab(lr/2,'Returning');if(last.new_players>0)lab(lr+last.new_players/2,'New');}
+  if(series.length>1){   /* direct labels at the last day */
+    const last=days[n-1];let base=0;series.forEach(s=>{const v=s.v(last);if(v>0){const t=mk('text',{x:x(n-1)+bw/2+6,y:y(base+v/2)+4,'font-size':11,fill:'var(--text)'});t.textContent=s.label;svg.appendChild(t);}base+=v;});}
   svg.appendChild(mk('line',{x1:L,x2:L+pw,y1:y(0),y2:y(0),stroke:'var(--text-2)','stroke-width':1}));
-  const c=$('chart'),tip=$('tip');c.querySelectorAll('svg').forEach(s=>s.remove());c.insertBefore(svg,tip);
-  const show=e=>{const i=e.target.dataset&&e.target.dataset.i;if(i==null){tip.style.opacity=0;return;}const d=days[i];
-    tip.textContent=day(d.day)+': '+d.players+' players ('+d.new_players+' new) · '+d.runs+' runs · '+d.shares+' shares';
-    const r=c.getBoundingClientRect(),bx=r.width*x(+i)/W;tip.style.left=Math.max(0,Math.min(r.width-tip.offsetWidth,bx-tip.offsetWidth/2))+'px';tip.style.top='0px';tip.style.opacity=1;};
-  svg.addEventListener('pointermove',show);svg.addEventListener('pointerdown',show);svg.addEventListener('pointerleave',()=>{tip.style.opacity=0;});
+  box.querySelectorAll('svg').forEach(s=>s.remove());box.insertBefore(svg,tipEl);
+  const show=e=>{const i=e.target.dataset&&e.target.dataset.i;if(i==null){tipEl.style.opacity=0;return;}
+    tipEl.textContent=tipText(days[i]);const r=box.getBoundingClientRect(),bx=r.width*x(+i)/W;tipEl.style.left=Math.max(0,Math.min(r.width-tipEl.offsetWidth,bx-tipEl.offsetWidth/2))+'px';tipEl.style.top='0px';tipEl.style.opacity=1;};
+  svg.addEventListener('pointermove',show);svg.addEventListener('pointerdown',show);svg.addEventListener('pointerleave',()=>{tipEl.style.opacity=0;});
 }
-let lastDays=null;
-window.addEventListener('resize',()=>{clearTimeout(window.__rz);window.__rz=setTimeout(()=>{if(lastDays)chart(lastDays);},150);});
-function render(s){
-  const d=s.days||[];$('sub').textContent='Last '+d.length+' days (UTC) · updated '+new Date(s.updated).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})+'. Only from players who agreed to anonymous statistics.';
-  tiles(s);lastDays=d;chart(d);
+let charts=[];
+window.addEventListener('resize',()=>{clearTimeout(window.__rz);window.__rz=setTimeout(()=>charts.forEach(f=>f()),150);});
+function renderTotals(T){
+  const d=T.days||[],today=d[d.length-1]||{},dev=T.devices||[],visits=sum(d,'visits'),phone=sum(dev.filter(x=>x.device==='phone'),'visits');
+  tileRow('tTiles',[[fmt(today.visits),'visits today'],[fmt(today.runs),'runs finished today'],[fmt(visits),'visits in the period'],[fmt(sum(d,'runs')),'runs finished in the period'],
+    [pct(phone,sum(dev,'visits')),'of visits on phones'],[fmt(sum(d,'shares')),'shares in the period']]);
+  charts.push(()=>chart($('tChart'),$('tTip'),d,[{v:x=>Number(x.visits),color:'var(--series-1)',label:'Visits'}],'Visits per day',x=>day(x.day)+': '+fmt(x.visits)+' visits · '+fmt(x.runs)+' runs finished · '+fmt(x.shares)+' shares'));
+  table('tDayTable',[['Day'],['Visits',1],['Runs started',1],['Runs finished',1],['Shares',1],['Installs',1]],d.slice().reverse().map(x=>[day(x.day),fmt(x.visits),fmt(x.runs_started),fmt(x.runs),fmt(x.shares),fmt(x.installs)]));
+  table('tChTable',[['Channel'],['Visits',1],['Share',1]],(T.channels||[]).map(c=>[c.channel,fmt(c.visits),pct(c.visits,visits)]));
+  const L=Object.fromEntries((T.lengths||[]).map(x=>[x.band,Number(x.runs)]));bars('tLen',BANDS.map(b=>[BAND_NAME[b],L[b]||0]));
+  const sec=(T.sectors||[]).map(x=>[x.sector,Number(x.runs)]).sort((a,b)=>(parseInt(a[0])||99)-(parseInt(b[0])||99));bars('tSec',sec.map(([k,v])=>['Sector '+k,v]));
+  if(!sec.length)bars('tSec',[['No data yet',0]]);
+  table('tEndTable',[['Last screen'],['Sessions',1]],(T.session_ends||[]).map(e=>[PLACES[e.place]||e.place,fmt(e.sessions)]));
+  table('tModeTable',[['Kind'],['Runs',1]],(T.modes||[]).map(m=>[MODES[m.mode]||m.mode||'other',fmt(m.runs)]));
+  table('tDevTable',[['Device'],['Visits',1],['Share',1]],dev.map(x=>[x.device==='phone'?'Phone or tablet':x.device==='computer'?'Computer':x.device||'other',fmt(x.visits),pct(x.visits,sum(dev,'visits'))]));
+}
+function renderDetails(s){
+  const d=s.days||[],today=d[d.length-1]||{},co=s.cohorts||[],done1=co.filter(c=>c.day<today.day),
+    n1=sum(done1,'new_players'),r1=sum(done1,'next_day'),nw=sum(co,'new_players'),rw=sum(co,'within_week');
+  tileRow('tiles',[[fmt(today.players),'players today'],[fmt(today.new_players),'new players today'],[pct(r1,n1),'came back the next day'],[pct(rw,nw),'came back within 7 days'],[mmss(s.run_seconds_median),'median run length']]);
+  charts.push(()=>chart($('chart'),$('tip'),d,[{v:x=>x.players-x.new_players,color:'var(--series-1)',label:'Returning'},{v:x=>x.new_players,color:'var(--series-2)',label:'New'}],'Players per day, returning and new',
+    x=>day(x.day)+': '+x.players+' players ('+x.new_players+' new) · '+x.runs+' runs · '+x.shares+' shares'));
   table('dayTable',[['Day'],['Players',1],['New',1],['Runs',1],['Shares',1]],d.slice().reverse().map(x=>[day(x.day),fmt(x.players),fmt(x.new_players),fmt(x.runs),fmt(x.shares)]));
   table('chTable',[['Channel'],['Players',1],['Came back',1]],(s.channels||[]).map(c=>[c.channel,fmt(c.players),pct(c.returned,c.players)]));
-  table('endTable',[['Last screen'],['Sessions',1]],(s.session_ends||[]).map(e=>[e.place,fmt(e.sessions)]));
-  table('coTable',[['First day'],['New',1],['Next day',1],['Within 7 days',1]],(s.cohorts||[]).slice().reverse().map(c=>[day(c.day),fmt(c.new_players),pct(c.next_day,c.new_players),pct(c.within_week,c.new_players)]));
-  const f=s.funnel||{},rows=[['Played the game',f.players],['Finished a run',f.one_run],['Finished 2 runs',f.two_runs],['Finished 5 runs',f.five_runs]],w=$('funnel');w.textContent='';
-  rows.forEach(([t,v])=>{const r=el('div');r.appendChild(el('em',t));const bar=el('span');bar.style.width=(f.players?100*(v||0)/f.players:0)+'%';if(!v)bar.className='zero';r.appendChild(bar);r.appendChild(el('b',fmt(v)));w.appendChild(r);});
+  const f=s.funnel||{};bars('funnel',[['Played the game',f.players],['Finished a run',f.one_run],['Finished 2 runs',f.two_runs],['Finished 5 runs',f.five_runs]],f.players||0);
+  table('coTable',[['First day'],['New',1],['Next day',1],['Within 7 days',1]],co.slice().reverse().map(c=>[day(c.day),fmt(c.new_players),pct(c.next_day,c.new_players),pct(c.within_week,c.new_players)]));
+}
+function render(s){
+  const d=s.days||[];$('sub').textContent='Last '+d.length+' days (UTC) · updated '+new Date(s.updated).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'})+'.';
+  charts=[];$('tWarn').hidden=!!s.totals;$('tBody').hidden=!s.totals;
+  if(s.totals)renderTotals(s.totals);renderDetails(s);charts.forEach(f=>f());
 }
 async function load(days){
   $('msg').textContent='';document.querySelectorAll('.filters button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.days===days)));

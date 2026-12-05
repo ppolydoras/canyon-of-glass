@@ -106,7 +106,7 @@ $$;
 grant execute on function public.group_board(text, int) to authenticated;
 
 -- ---------------------------------------------------------------------------------------------------------------
--- Anonymous play statistics (plan phase 5). Only from players who said yes in the game. A random id per device,
+-- Detailed play statistics (plan phase 5). Only from players who said yes in the game. A random id per device,
 -- not the sign-in id; no names. Anyone can add events; nobody can read them back except through game_stats below,
 -- which returns totals only.
 create table if not exists public.events (
@@ -128,6 +128,44 @@ revoke all on public.events from anon, authenticated;
 grant insert (device, session, kind, ref, first_ref, day, data, v) on public.events to anon, authenticated;
 drop policy if exists "add events" on public.events;
 create policy "add events" on public.events for insert to anon, authenticated with check (true);
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Daily totals, from every player who has not said no: counters only. No ID of any kind, no row per visit; each call
+-- adds 1 to a counter for today (UTC). The game sends: visits (by channel, phone or computer), runs started (by mode),
+-- runs finished (by mode and length band), sector reached, shares, installs, and where sessions ended.
+create table if not exists public.tallies (
+  day date not null,
+  kind text not null,
+  ref text not null default '',
+  mode text not null default '',
+  bucket text not null default '',
+  n bigint not null default 0,
+  primary key (day, kind, ref, mode, bucket)
+);
+alter table public.tallies enable row level security;
+revoke all on public.tallies from anon, authenticated;
+
+create or replace function public.tally(p_items jsonb)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+declare it jsonb; k text; r text; m text; b text; c int := 0; d date := (now() at time zone 'utc')::date;
+begin
+  if p_items is null or jsonb_typeof(p_items) <> 'array' then return; end if;
+  for it in select value from jsonb_array_elements(p_items) loop
+    c := c + 1;
+    exit when c > 20;
+    continue when jsonb_typeof(it) <> 'object';
+    k := it->>'kind'; r := coalesce(it->>'ref', ''); m := coalesce(it->>'mode', ''); b := coalesce(it->>'bucket', '');
+    continue when k is null or k not in ('visit', 'run_start', 'run_end', 'run_sector', 'share', 'install', 'leave');
+    continue when r !~ '^[a-z0-9-]{0,32}$' or m !~ '^[a-z ]{0,16}$' or b !~ '^[a-z0-9+-]{0,8}$';
+    insert into tallies (day, kind, ref, mode, bucket, n) values (d, k, r, m, b, 1)
+      on conflict (day, kind, ref, mode, bucket) do update set n = tallies.n + 1;
+  end loop;
+end;
+$$;
+revoke all on function public.tally(jsonb) from public;
+grant execute on function public.tally(jsonb) to anon, authenticated;
 
 -- Totals for the stats page (stats.html): players per day, returning players, channels, run length, where sessions end.
 -- Days are UTC. Returns numbers only, never individual events.
@@ -173,6 +211,17 @@ as $$
   ),
   runs as (
     select (data->>'secs')::numeric as secs, (data->>'sector')::int as sector from ev where kind = 'run_end'
+  ),
+  tl as (select t.* from tallies t where t.day >= (select min(day) from days)),
+  t_days as (
+    select d.day,
+      coalesce(sum(t.n) filter (where t.kind = 'visit'), 0) as visits,
+      coalesce(sum(t.n) filter (where t.kind = 'run_start'), 0) as runs_started,
+      coalesce(sum(t.n) filter (where t.kind = 'run_end'), 0) as runs,
+      coalesce(sum(t.n) filter (where t.kind = 'share'), 0) as shares,
+      coalesce(sum(t.n) filter (where t.kind = 'install'), 0) as installs
+    from days d left join tl t on t.day = d.day
+    group by d.day
   )
   select jsonb_build_object(
     'days', (select jsonb_agg(to_jsonb(p) order by p.day) from per_day p),
@@ -184,6 +233,21 @@ as $$
     'run_seconds_median', (select percentile_cont(.5) within group (order by secs) from runs),
     'sectors', (select coalesce(jsonb_agg(jsonb_build_object('sector', sector + 1, 'runs', n) order by sector), '[]'::jsonb)
                 from (select sector, count(*) as n from runs where sector is not null group by sector) s),
+    'totals', jsonb_build_object(
+      'days', (select jsonb_agg(to_jsonb(t) order by t.day) from t_days t),
+      'channels', (select coalesce(jsonb_agg(jsonb_build_object('channel', channel, 'visits', n) order by n desc), '[]'::jsonb)
+                   from (select coalesce(nullif(ref, ''), 'direct') as channel, sum(n) as n from tl where kind = 'visit' group by 1 order by 2 desc limit 15) x),
+      'devices', (select coalesce(jsonb_agg(jsonb_build_object('device', mode, 'visits', n) order by n desc), '[]'::jsonb)
+                  from (select mode, sum(n) as n from tl where kind = 'visit' group by 1) x),
+      'modes', (select coalesce(jsonb_agg(jsonb_build_object('mode', mode, 'runs', n) order by n desc), '[]'::jsonb)
+                from (select mode, sum(n) as n from tl where kind = 'run_start' group by 1) x),
+      'lengths', (select coalesce(jsonb_agg(jsonb_build_object('band', bucket, 'runs', n)), '[]'::jsonb)
+                  from (select bucket, sum(n) as n from tl where kind = 'run_end' group by 1) x),
+      'sectors', (select coalesce(jsonb_agg(jsonb_build_object('sector', bucket, 'runs', n)), '[]'::jsonb)
+                  from (select bucket, sum(n) as n from tl where kind = 'run_sector' group by 1) x),
+      'session_ends', (select coalesce(jsonb_agg(jsonb_build_object('place', mode, 'sessions', n) order by n desc), '[]'::jsonb)
+                       from (select mode, sum(n) as n from tl where kind = 'leave' group by 1 order by 2 desc limit 12) x)
+    ),
     'updated', now()
   );
 $$;
