@@ -56,8 +56,9 @@ const base = 'daily-' + day;
   }
   await browser.close();
 
+  // capped at 3.5 Mbit/s: about 6 MB for 15 s, under Discord's 10 MB limit for webhooks
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(frames, '%05d.jpg'),
-    '-c:v', 'libx264', '-preset', 'medium', '-crf', '21', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, base + '.mp4')]);
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-maxrate', '3500k', '-bufsize', '7000k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, base + '.mp4')]);
   // the thumbnail: the middle of a head-on gate shot if there was one, else the middle of the clip
   const pick = shots.length ? shots[Math.floor(shots.length / 2)] : Math.floor(FRAMES * 0.45);
   fs.copyFileSync(path.join(frames, String(pick).padStart(5, '0') + '.jpg'), path.join(out, base + '.jpg'));
