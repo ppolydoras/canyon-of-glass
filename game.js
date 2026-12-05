@@ -2205,6 +2205,7 @@ function filmStep(ms,t,total){
 }
 /* head-on through the gate: the camera waits beyond the ring and the plane comes at it */
 function filmCam(rdt){
+  beam.visible=beamX.visible=ghost.visible=false;   // the guide-light pillar and see-through ring help players, not trailers
   const G=ringM[0].position,dx=pos.x-G.x,dy=pos.y-G.y,dz=pos.z-G.z,sd=dx*gN.x+dy*gN.y+dz*gN.z,lat=Math.sqrt(Math.max(0,dx*dx+dy*dy+dz*dz-sd*sd));
   if(!FILM.shot&&sd>-110&&sd<-30&&lat<30){const c=FILM.camP.copy(G).addScaledVector(gN,38);c.y+=5;
     if(boxDist(c.x,c.y,c.z)>5)FILM.shot={gate:S.gates,hold:0};}
