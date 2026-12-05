@@ -1800,6 +1800,7 @@ if(REF&&!STAT.ref)STAT.ref=REF;   // the channel that first brought this device
 if(navigator.globalPrivacyControl&&STAT.consent!=='yes'){STAT.consent='no';STAT.q=[];}
 store('cog-stat',STAT);
 const OUT=[];let outT=0;
+const SENT={ok:0,fail:0,last:''};   // shown in the ?debug overlay: what happened to the statistics this session
 function track(kind,data){
   if(STAT.consent==='no')return;
   const e={kind,device:STAT.device,session:SESSION,ref:REF,first_ref:STAT.ref||'',day:dailyNum(),data:data||{},v:VERSION};
@@ -1809,13 +1810,14 @@ function track(kind,data){
 function flushStats(keep){
   if(STAT.consent!=='yes'||!OUT.length)return;const batch=OUT.splice(0,50);
   fetch(SB_URL+'/rest/v1/events',{method:'POST',keepalive:!!keep,headers:{apikey:SB_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(batch)})
-    .then(r=>{if(!r.ok&&r.status>=500)OUT.unshift(...batch);}).catch(()=>{if(OUT.length<200)OUT.unshift(...batch);});
+    .then(r=>{if(r.ok){SENT.ok+=batch.length;return;}SENT.fail+=batch.length;r.text().then(t=>{SENT.last='HTTP '+r.status+' '+t.slice(0,140);},()=>{SENT.last='HTTP '+r.status;});if(r.status>=500)OUT.unshift(...batch);})
+    .catch(e=>{SENT.fail+=batch.length;SENT.last='request blocked or offline ('+(e&&e.message||'no answer')+'), for example by an ad or privacy blocker';if(OUT.length<200)OUT.unshift(...batch);});
   if(OUT.length&&!keep)outT=setTimeout(flushStats,1000);
 }
 function setConsent(v){STAT.consent=v;if(v==='yes'){OUT.push(...STAT.q);STAT.q=[];flushStats();}else STAT.q=[];store('cog-stat',STAT);renderStat();}
 function renderStat(){
   $('statBox').hidden=STAT.consent!=='';
-  const t=$('statToggle');t.textContent=STAT.consent==='yes'?'Anonymous statistics on · turn off':'Anonymous statistics off · turn on';t.setAttribute('aria-pressed',STAT.consent==='yes'?'true':'false');
+  const t=$('statToggle');t.textContent=STAT.consent==='yes'?'Anonymous statistics on · turn off':navigator.globalPrivacyControl?'Anonymous statistics off (your browser asks sites not to collect data) · turn on':'Anonymous statistics off · turn on';t.setAttribute('aria-pressed',STAT.consent==='yes'?'true':'false');
 }
 $('statYes').addEventListener('click',()=>setConsent('yes'));
 $('statNo').addEventListener('click',()=>setConsent('no'));
@@ -2245,7 +2247,8 @@ function dbgFrame(now,raw){
     'resolution changes: '+DBG.rc+' · minute '+Math.floor(performance.now()/60000),
     'gpu '+GPU,
     'cpu '+(navigator.hardwareConcurrency||'?')+' cores · memory '+(navigator.deviceMemory||'?')+' GB · css '+innerWidth+'×'+innerHeight+' · dpr '+(devicePixelRatio||1),
-    'mode '+S.mode+' · sector '+(S.sector||0)+' · seed '+(S.seed||0)].join('\n');
+    'mode '+S.mode+' · sector '+(S.sector||0)+' · seed '+(S.seed||0),
+    'statistics: '+(STAT.consent||'not answered')+' · privacy signal '+(navigator.globalPrivacyControl?'on':'off')+' · waiting '+(STAT.q.length+OUT.length)+' · sent '+SENT.ok+(SENT.fail?' · failed '+SENT.fail:'')+(SENT.last?'\nlast statistics error: '+SENT.last:'')].join('\n');
   DBG.el.firstElementChild.textContent=DBG.txt;
 }
 
