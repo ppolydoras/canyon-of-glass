@@ -104,3 +104,88 @@ as $$
   limit 100;
 $$;
 grant execute on function public.group_board(text, int) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------
+-- Anonymous play statistics (plan phase 5). Only from players who said yes in the game. A random id per device,
+-- not the sign-in id; no names. Anyone can add events; nobody can read them back except through game_stats below,
+-- which returns totals only.
+create table if not exists public.events (
+  id uuid primary key default gen_random_uuid(),
+  at timestamptz not null default now(),
+  device uuid not null,
+  session uuid not null,
+  kind text not null check (kind in ('visit','run_start','run_end','share','clip','league','install','leave')),
+  ref text not null default '' check (char_length(ref) <= 32),
+  first_ref text not null default '' check (char_length(first_ref) <= 32),
+  day int,
+  data jsonb not null default '{}'::jsonb check (pg_column_size(data) <= 2000),
+  v text not null default '' check (char_length(v) <= 16)
+);
+create index if not exists events_at on public.events (at);
+create index if not exists events_device_at on public.events (device, at);
+alter table public.events enable row level security;
+revoke all on public.events from anon, authenticated;
+grant insert (device, session, kind, ref, first_ref, day, data, v) on public.events to anon, authenticated;
+drop policy if exists "add events" on public.events;
+create policy "add events" on public.events for insert to anon, authenticated with check (true);
+
+-- Totals for the stats page (stats.html): players per day, returning players, channels, run length, where sessions end.
+-- Days are UTC. Returns numbers only, never individual events.
+create or replace function public.game_stats(p_days int default 30)
+returns jsonb
+language sql stable security definer set search_path = public
+as $$
+  with span as (select least(greatest(coalesce(p_days, 30), 1), 120) as n),
+  days as (
+    select generate_series((now() at time zone 'utc')::date - (n - 1), (now() at time zone 'utc')::date, interval '1 day')::date as day from span
+  ),
+  ev as (
+    select e.*, (e.at at time zone 'utc')::date as dday from events e, span where e.at >= now() - make_interval(days => n + 8)
+  ),
+  firsts as (select device, min((at at time zone 'utc')::date) as first_day from events group by device),
+  per_day as (
+    select d.day,
+      count(distinct e.device) as players,
+      count(distinct e.device) filter (where f.first_day = d.day) as new_players,
+      count(*) filter (where e.kind = 'run_end') as runs,
+      count(*) filter (where e.kind = 'share') as shares
+    from days d left join ev e on e.dday = d.day left join firsts f on f.device = e.device
+    group by d.day
+  ),
+  cohorts as (
+    select f.first_day as day, count(*) as new_players,
+      count(*) filter (where exists (select 1 from events x where x.device = f.device and (x.at at time zone 'utc')::date = f.first_day + 1)) as next_day,
+      count(*) filter (where exists (select 1 from events x where x.device = f.device and (x.at at time zone 'utc')::date between f.first_day + 1 and f.first_day + 7)) as within_week
+    from firsts f where f.first_day >= (select min(day) from days) group by f.first_day
+  ),
+  devices as (
+    select device,
+      coalesce(nullif((array_agg(first_ref order by at))[1], ''), 'direct') as channel,
+      count(distinct dday) > 1 as returned,
+      count(*) filter (where kind = 'run_end') as runs
+    from ev group by device
+  ),
+  channels as (
+    select channel, count(*) as players, count(*) filter (where returned) as returned from devices group by channel order by 2 desc limit 15
+  ),
+  ends as (
+    select coalesce(data->>'mode', '?') as place, count(*) as sessions from ev where kind = 'leave' group by 1 order by 2 desc limit 12
+  ),
+  runs as (
+    select (data->>'secs')::numeric as secs, (data->>'sector')::int as sector from ev where kind = 'run_end'
+  )
+  select jsonb_build_object(
+    'days', (select jsonb_agg(to_jsonb(p) order by p.day) from per_day p),
+    'cohorts', (select coalesce(jsonb_agg(to_jsonb(c) order by c.day), '[]'::jsonb) from cohorts c),
+    'channels', (select coalesce(jsonb_agg(to_jsonb(c)), '[]'::jsonb) from channels c),
+    'session_ends', (select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) from ends s),
+    'funnel', (select jsonb_build_object('players', count(*), 'one_run', count(*) filter (where runs >= 1),
+                 'two_runs', count(*) filter (where runs >= 2), 'five_runs', count(*) filter (where runs >= 5)) from devices),
+    'run_seconds_median', (select percentile_cont(.5) within group (order by secs) from runs),
+    'sectors', (select coalesce(jsonb_agg(jsonb_build_object('sector', sector + 1, 'runs', n) order by sector), '[]'::jsonb)
+                from (select sector, count(*) as n from runs where sector is not null group by sector) s),
+    'updated', now()
+  );
+$$;
+revoke all on function public.game_stats(int) from public;
+grant execute on function public.game_stats(int) to anon, authenticated;

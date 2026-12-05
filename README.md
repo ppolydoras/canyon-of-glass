@@ -27,6 +27,10 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 - `index.html`: the page and its markup. It loads three.js r128 from cdnjs.
 - `style.css`: all styles.
 - `game.js`: the game.
+- `stats.html`: the play statistics page (totals only), at https://ppolydoras.github.io/canyon-of-glass/stats.html
+- `manifest.webmanifest`, `icon.svg`, `icon-*.png`: install to home screen.
+- `og.jpg`: the picture shown when a link to the game is shared.
+- `supabase/schema.sql`: the database for leagues, ghosts and statistics. Run it in the Supabase SQL Editor; running it again is safe.
 
 Progress is saved in the browser's local storage. A first visit opens straight into a dive; open the game in a private window to see it again.
 
@@ -37,5 +41,10 @@ Add these to the address, for example `index.html?debug`:
 - `?debug`: an overlay with frame rate, slowest frames, load time, render size and graphics chip, plus a Copy report button.
 - `?menu`: skip the opening dive and show the menu.
 - `?fps=N`: frame-rate cap. Touch screens default to 60; `?fps=0` removes the cap.
+- `?ref=NAME`: tags where a visitor came from (for example `?ref=reddit`), shown on the stats page. The game's own share links tag themselves (`daily`, `invite`, `clip`), and the installed app opens with `?ref=app`.
+
+## Privacy
+
+Play statistics are anonymous and opt-in: the game asks once, and a browser's Global Privacy Control counts as a no. With a yes, it sends a random id for the device (not the sign-in id), a session id, the channel tag, and events such as runs started and finished, shares, installs and where a session ended. No names or locations. Until the player answers, events stay on the device; a no deletes them. Players can switch statistics off in the hangar.
 
 Each run has a seed that rebuilds the same route, gates and events on any device, and the whole flight is recorded for ghosts and replays (see the implementation plan).

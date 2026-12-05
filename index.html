@@ -4,6 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Canyon of Glass</title>
+<meta name="description" content="Fly a jet through a city of glass. Thread gates, shave past towers and race your friends on a new route every day. Free, in your browser.">
+<meta name="theme-color" content="#0b0e17">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Canyon of Glass">
+<meta property="og:title" content="Canyon of Glass">
+<meta property="og:description" content="Fly a jet through a city of glass. A new route every day; race your friends. Free, in your browser.">
+<meta property="og:url" content="https://ppolydoras.github.io/canyon-of-glass/">
+<meta property="og:image" content="https://ppolydoras.github.io/canyon-of-glass/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A jet diving between glass skyscrapers toward a glowing gate">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -86,11 +102,16 @@
         <div id="frBody"></div>
       </div>
     </div>
+    <div class="consent" id="statBox" hidden>
+      <p id="statText">Help improve the game? Share anonymous play statistics: how long runs last and where people stop. No names, no ads, no tracking across sites.</p>
+      <div class="row"><button id="statYes" type="button">Yes, share</button><button id="statNo" type="button" class="ghost">No thanks</button></div>
+    </div>
     <div class="daily"><div class="dt"><span>Today’s contracts</span><span id="streak"></span></div><ul id="cList"></ul></div>
     <details id="hangar"><summary>Hangar · start sector, paint, trail</summary>
       <div class="levels" id="levels"></div>
       <span class="olbl">Paint</span><div class="sw" id="paints"></div>
       <span class="olbl">Wingtip trail</span><div class="sw" id="trails"></div>
+      <span class="olbl">Play statistics</span><div class="sw"><button class="swb" id="statToggle" type="button"></button></div>
     </details>
     <div class="opts" id="opts" hidden>
       <span class="olbl">Steering</span>
@@ -108,7 +129,7 @@
       <dt>I · M · P</dt><dd>swap pitch · mute · pause</dd>
     </dl>
     </details>
-    <div class="go"><button id="start" type="button">Fly</button><span id="goInfo"></span></div>
+    <div class="go"><button id="start" type="button">Fly</button><span id="goInfo"></span><button id="installBtn" type="button" hidden>Install</button></div>
   </div>
 </div>
 <div id="clipUI" hidden>

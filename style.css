@@ -320,3 +320,12 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #clipUI button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 #clipUI button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){#clipMsg.rec::before{animation:none}}
+#installBtn{pointer-events:auto;flex:none;font:700 14px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--ink);background:transparent;border:1px solid var(--line);padding:8px 12px;cursor:pointer}
+#installBtn:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+/* the one-time statistics question */
+.consent{order:4;margin:0 0 14px;border:1px solid var(--line);padding:9px 10px 10px}
+#intro #statText{margin:0 0 8px;max-width:none;font:400 12px/1.5 var(--data);color:var(--ink)}
+.consent .row{display:flex;gap:8px;flex-wrap:wrap}
+.consent button{pointer-events:auto;font:700 15px var(--display);letter-spacing:.12em;text-transform:uppercase;border:0;padding:8px 16px;cursor:pointer;background:var(--ink);color:var(--night)}
+.consent button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.consent button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}

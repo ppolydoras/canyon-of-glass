@@ -1152,6 +1152,7 @@ function startRun(opts){
   course=[S.introFly?{k:START.k,l:START.l-5,y:105,xFirst:false,ax:1,sg:-1}:genNode(S.last,S.gates)];course.push(genNode(course[0],S.gates+1));
   intro.hidden=true;hud.hidden=false;marker.hidden=false;bb.hidden=false;kb.hidden=false;mapEl.hidden=false;
   $('paused').hidden=true;$('draft').hidden=true;$('rw').hidden=true;$('pauseBtn').hidden=false;$('levelBtn').hidden=false;$('levelBtn').classList.toggle('on',TILT.on);setHint();
+  track('run_start',{mode:runMode(),sector:S.sector});
   layoutLeg();spawn();S.inv=.5;newMission();boltNext=4+Math.random()*4;fwQueue=0;coachClear();
   if(S.introFly){const G=ringM[0].position;S.introFly.h=Math.atan2(-gN.x,-gN.z);placePlane(G.x-gN.x*640,360,G.z-gN.z*640,S.introFly.h,-.42,150);S.inv=6;
     banner('Canyon of Glass','');coach('perfect','Fly through the glowing centre of a gate for a Perfect.');hint.style.opacity=0;return;}
@@ -1552,7 +1553,7 @@ function dailySeed(n){let h=Math.imul(n,0x9E3779B1)>>>0;h^=h>>>15;h=Math.imul(h,
 const DR=load('cog-dr',{day:0,started:false,done:false,res:null,streak:0,last:0});
 const GSYM=['✕','○','●','◆'],SHARE_URL='https://ppolydoras.github.io/canyon-of-glass/';
 function dailyGrid(g){const rows=[];for(let i=0;i<g.length;i+=GPS)rows.push(g.slice(i,i+GPS).map(x=>GSYM[x]).join(''));return rows.join('\n');}
-function dailyText(){const r=DR.res;return 'Canyon of Glass · Daily #'+DR.day+'\n'+fmt(r.score)+' · sector '+(r.sector+1)+' · '+r.gates+' gates, '+r.perf+' perfect\n'+dailyGrid(r.grid)+'\n'+SHARE_URL+(NET.group?'?join='+NET.group:'');}
+function dailyText(){const r=DR.res;return 'Canyon of Glass · Daily #'+DR.day+'\n'+fmt(r.score)+' · sector '+(r.sector+1)+' · '+r.gates+' gates, '+r.perf+' perfect\n'+dailyGrid(r.grid)+'\n'+SHARE_URL+'?ref=daily'+(NET.group?'&join='+NET.group:'');}
 function untilMidnight(){const n=new Date(),m=new Date(n.getFullYear(),n.getMonth(),n.getDate()+1),t=m-n,h=Math.floor(t/36e5),mi=Math.floor(t%36e5/6e4);return (h?h+' h ':'')+mi+' min';}
 function renderDR(){
   const n=dailyNum(),today=DR.day===n,done=today&&DR.done&&DR.res,cut=today&&DR.started&&!DR.done;
@@ -1567,8 +1568,8 @@ function renderDR(){
 }
 async function shareDaily(){
   if(!(DR.res&&DR.done))return;const t=dailyText(),b=$('drShare');
-  try{if(navigator.share){await navigator.share({text:t});return;}}catch(e){if(e&&e.name==='AbortError')return;}
-  try{await navigator.clipboard.writeText(t);b.textContent='Copied';setTimeout(()=>{b.textContent='Share';},1600);}catch(e){window.prompt('Copy your result',t);}
+  try{if(navigator.share){await navigator.share({text:t});track('share',{what:'daily',how:'sheet'});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  try{await navigator.clipboard.writeText(t);track('share',{what:'daily',how:'copy'});b.textContent='Copied';setTimeout(()=>{b.textContent='Share';},1600);}catch(e){window.prompt('Copy your result',t);}
 }
 $('drShare').addEventListener('click',shareDaily);
 
@@ -1611,13 +1612,13 @@ async function createGroup(){
   await ensurePlayer();const code=newCode(),name=(NET.nick+'’s league').slice(0,32);
   await sb('/rest/v1/groups',{method:'POST',body:{code,name,owner:NET.uid},prefer:'return=minimal'});
   await sb('/rest/v1/group_members',{method:'POST',body:{code,player:NET.uid},prefer:'return=minimal'});
-  addGroup(code,name);
+  addGroup(code,name);track('league',{what:'create'});
 }
 async function joinGroup(code){
   await ensurePlayer();const g=await sb('/rest/v1/groups?code=eq.'+code+'&select=code,name');NET.join='';store('cog-net',NET);
   if(!g||!g.length){FR.err='That invite link is wrong or the league is gone.';return;}
   await sb('/rest/v1/group_members?on_conflict=code,player',{method:'POST',body:{code,player:NET.uid},prefer:'resolution=ignore-duplicates,return=minimal'});
-  addGroup(code,g[0].name);
+  addGroup(code,g[0].name);track('league',{what:'join'});
 }
 /* the official run waits here until it is on the server: no nickname yet, or no network */
 async function flushPending(){
@@ -1681,9 +1682,9 @@ async function raceFriend(r){
     begin({daily:dailyNum(),rival:{nick:r.nick,score:g[0].score,rec}});});
 }
 $('frInvite').addEventListener('click',async()=>{
-  const url=SHARE_URL+'?join='+NET.group,t='Fly today’s route in Canyon of Glass and join my league: '+url,b=$('frInvite');
-  try{if(navigator.share){await navigator.share({text:t});return;}}catch(e){if(e&&e.name==='AbortError')return;}
-  try{await navigator.clipboard.writeText(t);b.textContent='Link copied';setTimeout(()=>{b.textContent='Invite friends';},1600);}catch(e){window.prompt('Copy the invite link',url);}
+  const url=SHARE_URL+'?ref=invite&join='+NET.group,t='Fly today’s route in Canyon of Glass and join my league: '+url,b=$('frInvite');
+  try{if(navigator.share){await navigator.share({text:t});track('share',{what:'invite',how:'sheet'});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  try{await navigator.clipboard.writeText(t);track('share',{what:'invite',how:'copy'});b.textContent='Link copied';setTimeout(()=>{b.textContent='Invite friends';},1600);}catch(e){window.prompt('Copy the invite link',url);}
 });
 
 /* ---------- replay clips: the run's best moment, replayed from the flight recording and recorded to video ----------
@@ -1708,7 +1709,7 @@ function recAt(t,o){
 function clipPose(t){const o=recAt(t,CLIP.o);pos.set(o.x,o.y,o.z);S.heading=o.h;S.pitch=o.p;S.roll=o.r;S.speed=o.v;
   plane.rotation.set(S.pitch,S.heading,-S.roll,'YXZ');plane.position.copy(pos);fwd.set(0,0,-1).applyQuaternion(plane.quaternion);}
 function clipStart(){
-  const m=CLIP.m;if(!m||CLIP.on)return;
+  const m=CLIP.m;if(!m||CLIP.on)return;track('clip',{kind:m.kind});
   CLIP.t0=Math.max(REC.t[0],m.t-3.2);CLIP.t1=Math.min(REC.t.at(-1),m.t+2.4);CLIP.t=CLIP.t0;CLIP.o={i:0};CLIP.spd=1;CLIP.blob=null;CLIP.chunks=[];
   CLIP.prevEnv=envT;envGo(ENVS[m.sector%ENVS.length],true);
   /* the side camera sits on the open side of the street, a little ahead, and only if it is clear of buildings */
@@ -1774,15 +1775,63 @@ function clipUI(state){
 }
 async function clipShare(){
   if(!CLIP.blob)return;const f=clipFile();
-  try{await navigator.share({files:[f],text:'Canyon of Glass: '+CLIP.m.title+'. '+SHARE_URL});return;}catch(e){if(e&&e.name==='AbortError')return;}
+  try{await navigator.share({files:[f],text:'Canyon of Glass: '+CLIP.m.title+'. '+SHARE_URL+'?ref=clip'});track('share',{what:'clip',how:'sheet'});return;}catch(e){if(e&&e.name==='AbortError')return;}
   clipSave();
 }
-function clipSave(){if(!CLIP.blob)return;const u=URL.createObjectURL(CLIP.blob),a=document.createElement('a');a.href=u;a.download=clipName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);}
+function clipSave(){if(!CLIP.blob)return;track('share',{what:'clip',how:'save'});const u=URL.createObjectURL(CLIP.blob),a=document.createElement('a');a.href=u;a.download=clipName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);}
 function clipBack(){if(CLIP.on){CLIP.t=CLIP.t1+.9;clipStop();return;}$('clipUI').hidden=true;if(CLIP.cv)CLIP.cv.hidden=true;intro.hidden=false;}
 $('clipBtn').addEventListener('click',clipStart);$('clipShare').addEventListener('click',clipShare);$('clipSave').addEventListener('click',clipSave);$('clipBack').addEventListener('click',clipBack);
 window.addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('clipUI').hidden)clipBack();});
 
+/* ---------- launch: channel tags, install button, anonymous play statistics ----------
+   Statistics are anonymous and opt-in. A random id per device (not the sign-in id), a session id, and a few events:
+   visits, runs, shares, installs and where a session ends. Until the player answers, events wait on the device;
+   a no, or the browser's Global Privacy Control, discards them and nothing is sent. */
+const VERSION='0.3';
+const STAT=load('cog-stat',{consent:'',device:'',ref:'',q:[]});
+const uuid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,()=>(Math.random()*16|0).toString(16));
+const SESSION=uuid(),REF=(()=>{const r=(QS.get('ref')||'').toLowerCase();return /^[a-z0-9-]{1,32}$/.test(r)?r:'';})();
+const FIRST_VISIT=!STAT.device;
+if(!STAT.device)STAT.device=uuid();
+if(REF&&!STAT.ref)STAT.ref=REF;   // the channel that first brought this device
+if(navigator.globalPrivacyControl&&STAT.consent!=='yes'){STAT.consent='no';STAT.q=[];}
+store('cog-stat',STAT);
+const OUT=[];let outT=0;
+function track(kind,data){
+  if(STAT.consent==='no')return;
+  const e={kind,device:STAT.device,session:SESSION,ref:REF,first_ref:STAT.ref||'',day:dailyNum(),data:data||{},v:VERSION};
+  if(STAT.consent==='yes'){OUT.push(e);clearTimeout(outT);outT=setTimeout(flushStats,4000);}
+  else{STAT.q.push(e);if(STAT.q.length>80)STAT.q.shift();store('cog-stat',STAT);}
+}
+function flushStats(keep){
+  if(STAT.consent!=='yes'||!OUT.length)return;const batch=OUT.splice(0,50);
+  fetch(SB_URL+'/rest/v1/events',{method:'POST',keepalive:!!keep,headers:{apikey:SB_KEY,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(batch)})
+    .then(r=>{if(!r.ok&&r.status>=500)OUT.unshift(...batch);}).catch(()=>{if(OUT.length<200)OUT.unshift(...batch);});
+  if(OUT.length&&!keep)outT=setTimeout(flushStats,1000);
+}
+function setConsent(v){STAT.consent=v;if(v==='yes'){OUT.push(...STAT.q);STAT.q=[];flushStats();}else STAT.q=[];store('cog-stat',STAT);renderStat();}
+function renderStat(){
+  $('statBox').hidden=STAT.consent!=='';
+  const t=$('statToggle');t.textContent=STAT.consent==='yes'?'Anonymous statistics on · turn off':'Anonymous statistics off · turn on';t.setAttribute('aria-pressed',STAT.consent==='yes'?'true':'false');
+}
+$('statYes').addEventListener('click',()=>setConsent('yes'));
+$('statNo').addEventListener('click',()=>setConsent('no'));
+$('statToggle').addEventListener('click',()=>setConsent(STAT.consent==='yes'?'no':'yes'));
+function runMode(){return S.introFly?'intro':S.rival?'race':S.daily?(S.dailyOfficial?'daily':'practice'):'normal';}
+/* where a session ends: the screen or the run the player was in when they left */
+let leftAt=0;
+function leaveEvent(){if(performance.now()-leftAt<5000)return;leftAt=performance.now();
+  track('leave',{mode:S.mode==='fly'||S.mode==='crash'||S.mode==='rewind'?(S.draft?'upgrade screen':runMode()):S.mode==='over'?'end screen':S.mode==='replay'?'replay':'menu',sector:S.sector||0,gates:S.gates||0,secs:Math.round(S.flown||0)});flushStats(true);}
+window.addEventListener('pagehide',leaveEvent);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')leaveEvent();});
+/* install to home screen, where the browser offers it */
+let installEv=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;$('installBtn').hidden=false;});
+$('installBtn').addEventListener('click',async()=>{if(!installEv)return;installEv.prompt();try{await installEv.userChoice;}catch(e){}installEv=null;$('installBtn').hidden=true;});
+window.addEventListener('appinstalled',()=>{$('installBtn').hidden=true;track('install',{});});
+
 function initNet(){
+  track('visit',{first:FIRST_VISIT,installed:matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches,touch:COARSE,lang:(navigator.language||'').slice(0,2),w:innerWidth,h:innerHeight});
   const jc=QS.get('join');
   if(jc&&/^[a-z0-9]{8}$/.test(jc)){if(NET.groups.includes(jc))NET.group=jc;else NET.join=jc;store('cog-net',NET);
     try{history.replaceState(null,'',location.pathname+(QS.has('debug')?'?debug':''));}catch(e){}}
@@ -1791,7 +1840,7 @@ function initNet(){
 }
 
 $('drFly').addEventListener('click',()=>begin({daily:dailyNum()}));
-function renderMenu(){renderRank(META.xp);renderDaily();renderHangar();buildLevels();renderGo();renderDR();refreshFriends();}
+function renderMenu(){renderStat();renderRank(META.xp);renderDaily();renderHangar();buildLevels();renderGo();renderDR();refreshFriends();}
 function renderGo(){
   document.documentElement.classList.toggle('returning',META.runs>0);
   const done=DAILY.c.filter(c=>c.done).length;
@@ -1810,6 +1859,7 @@ function endRun(kick){
     const raw=recEncode();NET.pending={day:S.daily,score:sc,sector:S.sector,gates:S.gates,perf:S.perf,grid:S.grades.join(''),ghost:''};store('cog-net',NET);
     packGhost(raw).then(gh=>{if(NET.pending&&NET.pending.day===DR.day){NET.pending.ghost=gh;store('cog-net',NET);}return flushPending();})
       .then(()=>refreshFriends(true)).catch(e=>{FR.err=netMsg(e);renderFriends();});}
+  track('run_end',{mode:runMode(),score:sc,sector:S.sector,gates:S.gates,perf:S.perf,crashes:S.crashes,secs:Math.round(S.flown),reason:kick||'Out of time'});
   const gain=runXP(),xp0=META.xp;META.xp+=gain;META.runs++;store('cog-meta',META);store('cog-daily',DAILY);
   hud.hidden=true;marker.hidden=true;bb.hidden=true;kb.hidden=true;mapEl.hidden=true;$('pauseBtn').hidden=true;$('levelBtn').hidden=true;stickEnd();S.paused=false;$('paused').hidden=true;
   vig.style.opacity=0;tint.style.opacity=0;otEl.style.opacity=0;document.body.classList.remove('focus','fever');sMat.opacity=RAIN*.3;
@@ -2156,5 +2206,5 @@ function dbgFrame(now,raw){
 
 requestAnimationFrame(frame);
 window.__game={TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
-  META,DAILY,get P(){return P;},setP:o=>{P=o;},openDraft,pickPerk,passGate,rollCache,crash,endRun,H,REELQ,goldR,caches,layoutLeg,rankOf,gN,boxDist,helis,RNG,seedRun,course:()=>course,rec:{REC,encode:recEncode,decode:recDecode},CLIP,clipStart,bestMoment};
+  META,DAILY,get P(){return P;},setP:o=>{P=o;},openDraft,pickPerk,passGate,rollCache,crash,endRun,H,REELQ,goldR,caches,layoutLeg,rankOf,gN,boxDist,helis,RNG,seedRun,course:()=>course,rec:{REC,encode:recEncode,decode:recDecode},CLIP,clipStart,bestMoment,STAT,track};
 })();
