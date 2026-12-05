@@ -559,6 +559,12 @@ const burn=plane.getObjectByName('burn');
 /* the pacer: a ghost of your own plane that races you during a Pacer Duel */
 const pacerMat=new THREE.MeshBasicMaterial({color:0x5fffd7,transparent:true,opacity:.42,blending:THREE.AdditiveBlending,depthWrite:false});
 const pacer=plane.clone();pacer.traverse(o=>{if(o.isMesh)o.material=pacerMat;});pacer.visible=false;scene.add(pacer);
+/* a friend's ghost: their recorded flight of the same daily route, with their name above it */
+const rivalMat=new THREE.MeshBasicMaterial({color:0xffb347,transparent:true,opacity:.72,blending:THREE.AdditiveBlending,depthWrite:false});
+const rival=plane.clone();rival.traverse(o=>{if(o.isMesh)o.material=rivalMat;});rival.visible=false;scene.add(rival);
+const tagCv=document.createElement('canvas');tagCv.width=256;tagCv.height=64;
+const rivalTag=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(tagCv),transparent:true,depthTest:false,depthWrite:false}));rivalTag.scale.set(26,6.5,1);rivalTag.position.set(0,8,0);rivalTag.renderOrder=7;rival.add(rivalTag);
+function setRivalName(n){const c=tagCv.getContext('2d');c.clearRect(0,0,256,64);c.font='700 38px "Barlow Condensed",Arial,sans-serif';c.textAlign='center';c.lineWidth=6;c.strokeStyle='rgba(11,14,23,.85)';c.strokeText(n,128,46);c.fillStyle='#ffc97a';c.fillText(n,128,46);rivalTag.material.map.needsUpdate=true;}
 
 /* ---------- hangar: paints and wingtip trails, unlocked by rank ---------- */
 const PAINTS={arctic:{n:'Arctic',r:1,c:0xe6e9ee,m:.15,ro:.42},ember:{n:'Ember',r:2,c:0xff6a3a,m:.2,ro:.38},midnight:{n:'Midnight',r:5,c:0x243152,m:.45,ro:.3},
@@ -1064,6 +1070,17 @@ function recEncode(){
   let bin='';for(const c of out)bin+=String.fromCharCode(c);
   return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
+function b64u(bytes){let s='';for(let i=0;i<bytes.length;i++)s+=String.fromCharCode(bytes[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function unb64u(str){const b=atob(str.replace(/-/g,'+').replace(/_/g,'/'));const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
+async function packGhost(raw){
+  if(!window.CompressionStream)return 'r1.'+raw;
+  try{const z=new Blob([unb64u(raw)]).stream().pipeThrough(new CompressionStream('gzip'));return 'z1.'+b64u(new Uint8Array(await new Response(z).arrayBuffer()));}catch(e){return 'r1.'+raw;}
+}
+async function unpackGhost(str){
+  if(str.startsWith('r1.'))return recDecode(str.slice(3));
+  const z=new Blob([unb64u(str.slice(3))]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return recDecode(b64u(new Uint8Array(await new Response(z).arrayBuffer())));
+}
 function recDecode(str){
   const bin=atob(str.replace(/-/g,'+').replace(/_/g,'/'));let i=1;
   const vu=()=>{let v=0,sh=0,c;do{c=bin.charCodeAt(i++);v+=(c&127)*Math.pow(2,sh);sh+=7;}while(c&128);return v;},vs=()=>{const u=vu();return u%2?-(u+1)/2:u/2;};
@@ -1122,6 +1139,7 @@ function startRun(opts){
     ot:0,shield:false,bMag:0,bX2:0,ev:null,evDeck:[],lastEv:null,perf:0,streak:0,maxStreak:0,motif:0,golds:0,caches:0,razors:0,shaves:0,skill:0,parK:1.08,duel:null,inv:0,slowT:0,reflexT:0,razorT:0,punch:0,rwStack:0,lastGateFT:0,lastRwFT:-99,
     xpB:0,cDone:0,bestRazor:99,bestRazorV:0,crashes:0,duelW:0,draft:false,lastNear:99,paused:false});
   S.daily=daily;S.dailyOfficial=!!daily&&!(DR.day===daily&&DR.started);S.grades=[];
+  S.rival=opts.rival?Object.assign({i:0,over:false},opts.rival):null;rival.visible=false;if(S.rival)setRivalName(S.rival.nick);
   if(S.dailyOfficial){DR.day=daily;DR.started=true;DR.done=false;DR.res=null;store('cog-dr',DR);}
   S.seed=RNG.seed;S.rAcc=0;S.rankShown=rankOf(META.xp);P={};H.length=0;recReset();REELQ.length=0;REEL.on=false;REEL.show=0;reelEl.hidden=true;chipStr='';chipsEl.textContent='';
   /* the first rush of a run is always a friendly one */
@@ -1136,12 +1154,14 @@ function startRun(opts){
   layoutLeg();spawn();S.inv=.5;newMission();boltNext=4+Math.random()*4;fwQueue=0;coachClear();
   if(S.introFly){const G=ringM[0].position;S.introFly.h=Math.atan2(-gN.x,-gN.z);placePlane(G.x-gN.x*640,360,G.z-gN.z*640,S.introFly.h,-.42,150);S.inv=6;
     banner('Canyon of Glass','');coach('perfect','Fly through the glowing centre of a gate for a Perfect.');hint.style.opacity=0;return;}
-  if(S.daily)banner('Daily Run #'+S.daily,S.dailyOfficial?'Your first attempt today counts. Same route for everyone.':'Practice run. Your official score stays.');
+  if(S.rival)banner('Racing '+S.rival.nick,'Daily Run #'+S.daily+' · their score '+fmt(S.rival.score)+(S.dailyOfficial?' · your official attempt':' · practice'));
+  else if(S.daily)banner('Daily Run #'+S.daily,S.dailyOfficial?'Your first attempt today counts. Same route for everyone.':'Practice run. Your official score stays.');
   else banner('Sector '+(S.sector+1)+' · '+ENVS[S.sector%ENVS.length].name,META.runs<2?'Follow the sparks. Dead centre of a gate is a Perfect.':'Rush event after gate 4: '+EVENTS[S.evNext].n);
   hint.style.opacity=1;clearTimeout(startRun.t);startRun.t=setTimeout(()=>{hint.style.opacity=0;},10000);
 }
 const keys={};
-window.addEventListener('keydown',e=>{keys[e.code]=true;
+const typing=e=>!!(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT'));
+window.addEventListener('keydown',e=>{if(typing(e))return;keys[e.code]=true;
   if(e.code==='KeyI')S.invert=!S.invert;
   if(e.code==='KeyM'){A.muted=!A.muted;if(A.master)A.master.gain.value=A.muted?0:.55;}
   if(S.draft){const m=/^(?:Digit|Numpad)([123])$/.exec(e.code);if(m){const c=$('cards').children[+m[1]-1];if(c)c.click();e.preventDefault();}}
@@ -1239,7 +1259,7 @@ $('resumeBtn').addEventListener('click',resume);
 $('quitBtn').addEventListener('click',()=>{S.paused=false;$('paused').hidden=true;endRun('Run ended');});
 $('levelBtn').addEventListener('click',()=>{TILT.needCal=true;pop('Level set','foc');});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
-window.addEventListener('keydown',e=>{if(e.code==='KeyP'||e.code==='Escape'){if(S.paused)resume();else pause();}});
+window.addEventListener('keydown',e=>{if(typing(e))return;if(e.code==='KeyP'||e.code==='Escape'){if(S.paused)resume();else pause();}});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 function begin(opts){
   if(S.mode==='fly'||S.mode==='crash'||S.mode==='rewind')return;
@@ -1249,7 +1269,7 @@ function begin(opts){
   startRun(opts);
 }
 $('start').addEventListener('click',()=>begin());
-window.addEventListener('keydown',e=>{if(e.code==='Enter'&&!intro.hidden&&(S.mode==='intro'||S.mode==='over')&&!(e.target&&e.target.closest&&e.target.closest('button,summary'))){e.preventDefault();begin();}});
+window.addEventListener('keydown',e=>{if(typing(e))return;if(e.code==='Enter'&&!intro.hidden&&(S.mode==='intro'||S.mode==='over')&&!(e.target&&e.target.closest&&e.target.closest('button,summary'))){e.preventDefault();begin();}});
 
 /* ---------- feedback: pops, banners, the loot reel ---------- */
 let popN=0;
@@ -1528,7 +1548,7 @@ function dailySeed(n){let h=Math.imul(n,0x9E3779B1)>>>0;h^=h>>>15;h=Math.imul(h,
 const DR=load('cog-dr',{day:0,started:false,done:false,res:null,streak:0,last:0});
 const GSYM=['✕','○','●','◆'],SHARE_URL='https://ppolydoras.github.io/canyon-of-glass/';
 function dailyGrid(g){const rows=[];for(let i=0;i<g.length;i+=GPS)rows.push(g.slice(i,i+GPS).map(x=>GSYM[x]).join(''));return rows.join('\n');}
-function dailyText(){const r=DR.res;return 'Canyon of Glass · Daily #'+DR.day+'\n'+fmt(r.score)+' · sector '+(r.sector+1)+' · '+r.gates+' gates, '+r.perf+' perfect\n'+dailyGrid(r.grid)+'\n'+SHARE_URL;}
+function dailyText(){const r=DR.res;return 'Canyon of Glass · Daily #'+DR.day+'\n'+fmt(r.score)+' · sector '+(r.sector+1)+' · '+r.gates+' gates, '+r.perf+' perfect\n'+dailyGrid(r.grid)+'\n'+SHARE_URL+(NET.group?'?join='+NET.group:'');}
 function untilMidnight(){const n=new Date(),m=new Date(n.getFullYear(),n.getMonth(),n.getDate()+1),t=m-n,h=Math.floor(t/36e5),mi=Math.floor(t%36e5/6e4);return (h?h+' h ':'')+mi+' min';}
 function renderDR(){
   const n=dailyNum(),today=DR.day===n,done=today&&DR.done&&DR.res,cut=today&&DR.started&&!DR.done;
@@ -1547,8 +1567,130 @@ async function shareDaily(){
   try{await navigator.clipboard.writeText(t);b.textContent='Copied';setTimeout(()=>{b.textContent='Share';},1600);}catch(e){window.prompt('Copy your result',t);}
 }
 $('drShare').addEventListener('click',shareDaily);
+
+/* ---------- online: friend leagues and ghost races on Supabase ----------
+   No accounts: each device signs in anonymously and keeps its session in local storage. All of it is optional:
+   when the network or the server is down, the game plays on and the friends panel says so. */
+const SB_URL='https://wcdeouxeprnudotqxqsz.supabase.co',SB_KEY='sb_publishable_mSd0W2HIVhnnPQgvWUyY-Q_7Sy6qZeD';
+const NET=load('cog-net',{access:'',refresh:'',exp:0,uid:'',nick:'',pid:'',pnick:'',groups:[],gnames:{},group:'',pending:null,join:''});
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let authP=null;
+function sbSession(j){NET.access=j.access_token;NET.refresh=j.refresh_token;NET.exp=j.expires_at||Math.floor(Date.now()/1000)+(j.expires_in||3600);
+  if(j.user&&j.user.id)NET.uid=j.user.id;store('cog-net',NET);}
+async function sbFetch(path,o){
+  const h={apikey:SB_KEY,'Content-Type':'application/json'};if(o.tok)h.Authorization='Bearer '+o.tok;if(o.prefer)h.Prefer=o.prefer;
+  const r=await fetch(SB_URL+path,{method:o.method||'GET',headers:h,body:o.body!=null?JSON.stringify(o.body):undefined});
+  const txt=await r.text();if(!r.ok){const e=new Error('HTTP '+r.status+' '+txt.slice(0,200));e.status=r.status;throw e;}return txt?JSON.parse(txt):null;
+}
+function sbAuth(){
+  if(NET.access&&Date.now()/1000<NET.exp-60)return Promise.resolve(NET.access);
+  if(!authP)authP=(async()=>{
+    if(NET.refresh){try{sbSession(await sbFetch('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:NET.refresh}}));return NET.access;}
+      catch(e){if(!(e.status>=400&&e.status<500))throw e;NET.refresh='';NET.access='';}}
+    sbSession(await sbFetch('/auth/v1/signup',{method:'POST',body:{data:{}}}));return NET.access;
+  })().finally(()=>{authP=null;});
+  return authP;
+}
+async function sb(path,o){o=Object.assign({},o);o.tok=await sbAuth();
+  try{return await sbFetch(path,o);}catch(e){if(e.status===401){NET.exp=0;o.tok=await sbAuth();return sbFetch(path,o);}throw e;}}
+async function ensurePlayer(force){
+  await sbAuth();if(!NET.nick)throw new Error('no nickname');
+  if(!force&&NET.pid===NET.uid&&NET.pnick===NET.nick)return;
+  await sb('/rest/v1/players?on_conflict=id',{method:'POST',body:{id:NET.uid,nick:NET.nick},prefer:'resolution=merge-duplicates,return=minimal'});
+  const fresh=NET.pid!==NET.uid;NET.pid=NET.uid;NET.pnick=NET.nick;store('cog-net',NET);
+  /* a new identity (a cleared session) rejoins the leagues this device was in */
+  if(fresh)for(const c of NET.groups)await sb('/rest/v1/group_members?on_conflict=code,player',{method:'POST',body:{code:c,player:NET.uid},prefer:'resolution=ignore-duplicates,return=minimal'}).catch(()=>{});
+}
+function newCode(){const a='abcdefghijkmnpqrstuvwxyz23456789',u=new Uint8Array(8);crypto.getRandomValues(u);return Array.from(u,x=>a[x%a.length]).join('');}
+function addGroup(code,name){if(!NET.groups.includes(code))NET.groups.push(code);NET.gnames[code]=name;NET.group=code;store('cog-net',NET);}
+async function createGroup(){
+  await ensurePlayer();const code=newCode(),name=(NET.nick+'’s league').slice(0,32);
+  await sb('/rest/v1/groups',{method:'POST',body:{code,name,owner:NET.uid},prefer:'return=minimal'});
+  await sb('/rest/v1/group_members',{method:'POST',body:{code,player:NET.uid},prefer:'return=minimal'});
+  addGroup(code,name);
+}
+async function joinGroup(code){
+  await ensurePlayer();const g=await sb('/rest/v1/groups?code=eq.'+code+'&select=code,name');NET.join='';store('cog-net',NET);
+  if(!g||!g.length){FR.err='That invite link is wrong or the league is gone.';return;}
+  await sb('/rest/v1/group_members?on_conflict=code,player',{method:'POST',body:{code,player:NET.uid},prefer:'resolution=ignore-duplicates,return=minimal'});
+  addGroup(code,g[0].name);
+}
+/* the official run waits here until it is on the server: no nickname yet, or no network */
+async function flushPending(){
+  const p=NET.pending;if(!p||!NET.nick||!p.ghost)return;await ensurePlayer();
+  try{await sb('/rest/v1/daily_runs',{method:'POST',body:Object.assign({player:NET.uid},p),prefer:'return=minimal'});}
+  catch(e){if(!(e.status>=400&&e.status<500))throw e;}   // already saved, or refused for good (an old day): drop it
+  NET.pending=null;store('cog-net',NET);
+}
+const frBody=$('frBody'),FR={busy:false,board:null,err:'',at:0,code:''};
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
+function netMsg(e){return e&&e.status===404?'The online leaderboard is not set up yet.':e&&e.status===409?'Something with that name exists already. Try again.':'Can’t reach the leaderboard right now.';}
+async function netDo(fn){if(FR.busy)return;FR.busy=true;FR.err='';renderFriends();try{await fn();}catch(e){FR.err=netMsg(e);}FR.busy=false;renderFriends();}
+function renderFriends(){
+  frBody.textContent='';$('frInvite').hidden=!(NET.nick&&NET.group);
+  const ft=$('frName');ft.textContent='';
+  if(NET.groups.length>1&&NET.nick){const sel=el('select');sel.setAttribute('aria-label','League');
+    NET.groups.forEach(c=>{const o=el('option',null,NET.gnames[c]||c);o.value=c;o.selected=c===NET.group;sel.appendChild(o);});
+    sel.addEventListener('change',()=>{NET.group=sel.value;store('cog-net',NET);FR.board=null;refreshFriends(true);});ft.appendChild(sel);}
+  else ft.textContent=NET.nick&&NET.group?(NET.gnames[NET.group]||'League'):'Friends';
+  const note=t=>frBody.appendChild(el('p',null,t)),err=()=>{if(FR.err)frBody.appendChild(el('p','fr-err',FR.err));};
+  if(FR.busy){note('One moment…');return;}
+  if(!NET.nick){
+    note(NET.join?'You were invited to a league. Pick a nickname to join it:':'Compare daily scores with friends and race their ghosts. Pick a nickname:');
+    const f=el('form','fr-form'),i=el('input'),b=el('button',null,'Save');i.maxLength=16;i.placeholder='Nickname';i.autocomplete='off';i.setAttribute('aria-label','Nickname');b.type='submit';
+    f.appendChild(i);f.appendChild(b);f.addEventListener('submit',e=>{e.preventDefault();saveNick(i.value);});frBody.appendChild(f);err();return;}
+  if(!NET.group){
+    note('Flying as '+NET.nick+'. Start a league and send friends the link: you see each other’s daily scores and can race their ghosts.');
+    const b=el('button',null,'Start a league');b.type='button';b.addEventListener('click',()=>netDo(async()=>{await createGroup();await refreshFriends(true);}));frBody.appendChild(b);err();return;}
+  if(FR.err||!FR.board){if(FR.err){err();const b=el('button','ghost','Retry');b.type='button';b.addEventListener('click',()=>refreshFriends(true));frBody.appendChild(b);}else note('Loading today’s board…');return;}
+  const {rows,members}=FR.board,flown=new Set(rows.map(r=>r.player));
+  if(rows.length){const ol=el('ol','fr-list');
+    rows.forEach((r,i)=>{const me=r.player===NET.uid,li=el('li',me?'me':'');li.appendChild(el('span','n',String(i+1)));
+      li.appendChild(el('span','who',r.nick+(me?' (you)':'')+' · sector '+(r.sector+1)));li.appendChild(el('b','sc',fmt(r.score)));
+      if(me)li.appendChild(el('span'));else{const b=el('button',null,'Race');b.type='button';b.setAttribute('aria-label','Race '+r.nick+'’s ghost');b.addEventListener('click',()=>raceFriend(r));li.appendChild(b);}
+      ol.appendChild(li);});frBody.appendChild(ol);}
+  else note('Nobody in the league has flown today’s route yet.');
+  const waiting=members.filter(m=>!flown.has(m.player)).map(m=>m.players&&m.players.nick).filter(Boolean);
+  if(waiting.length)note('Not flown yet: '+waiting.join(', '));
+  if(members.length<2)note('Tap Invite friends and send them the link.');
+}
+async function refreshFriends(force){
+  if(!NET.nick||!NET.group){renderFriends();return;}
+  if(!force&&FR.board&&FR.code===NET.group&&Date.now()-FR.at<20000){renderFriends();return;}
+  FR.at=Date.now();FR.code=NET.group;const code=NET.group,day=dailyNum();
+  try{const [rows,members]=await Promise.all([sb('/rest/v1/rpc/group_board',{method:'POST',body:{p_code:code,p_day:day}}),sb('/rest/v1/group_members?code=eq.'+code+'&select=player,players(nick)')]);
+    FR.board={rows:rows||[],members:members||[]};FR.err='';}
+  catch(e){FR.err=netMsg(e);}
+  renderFriends();
+}
+async function saveNick(v){
+  v=String(v||'').replace(/\s+/g,' ').trim();
+  if(v.length<2||v.length>16||/[<>\u0000-\u001f]/.test(v)){FR.err='Use 2 to 16 characters.';renderFriends();return;}
+  await netDo(async()=>{const prev=NET.nick;NET.nick=v;try{await ensurePlayer(true);}catch(e){NET.nick=prev;store('cog-net',NET);throw e;}
+    if(NET.join)await joinGroup(NET.join);await flushPending();});
+  refreshFriends(true);
+}
+async function raceFriend(r){
+  await netDo(async()=>{const g=await sb('/rest/v1/daily_runs?player=eq.'+r.player+'&day=eq.'+dailyNum()+'&select=ghost,score');
+    if(!g||!g.length||!g[0].ghost){FR.err=r.nick+' has no ghost saved for today.';return;}
+    const rec=await unpackGhost(g[0].ghost);if(!rec.t||rec.t.length<2){FR.err=r.nick+'’s ghost is too short to race.';return;}
+    begin({daily:dailyNum(),rival:{nick:r.nick,score:g[0].score,rec}});});
+}
+$('frInvite').addEventListener('click',async()=>{
+  const url=SHARE_URL+'?join='+NET.group,t='Fly today’s route in Canyon of Glass and join my league: '+url,b=$('frInvite');
+  try{if(navigator.share){await navigator.share({text:t});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  try{await navigator.clipboard.writeText(t);b.textContent='Link copied';setTimeout(()=>{b.textContent='Invite friends';},1600);}catch(e){window.prompt('Copy the invite link',url);}
+});
+function initNet(){
+  const jc=QS.get('join');
+  if(jc&&/^[a-z0-9]{8}$/.test(jc)){if(NET.groups.includes(jc))NET.group=jc;else NET.join=jc;store('cog-net',NET);
+    try{history.replaceState(null,'',location.pathname+(QS.has('debug')?'?debug':''));}catch(e){}}
+  renderFriends();
+  if(NET.nick)(async()=>{try{if(NET.join)await joinGroup(NET.join);await flushPending();}catch(e){FR.err=netMsg(e);}refreshFriends(true);})();
+}
+
 $('drFly').addEventListener('click',()=>begin({daily:dailyNum()}));
-function renderMenu(){renderRank(META.xp);renderDaily();renderHangar();buildLevels();renderGo();renderDR();}
+function renderMenu(){renderRank(META.xp);renderDaily();renderHangar();buildLevels();renderGo();renderDR();refreshFriends();}
 function renderGo(){
   document.documentElement.classList.toggle('returning',META.runs>0);
   const done=DAILY.c.filter(c=>c.done).length;
@@ -1556,14 +1698,17 @@ function renderGo(){
 }
 function endRun(kick){
   if(S.mode==='over'||S.mode==='intro')return;
-  S.mode='over';S.draft=false;S.ot=0;plane.visible=false;pacer.visible=false;trailsOff();ringM.forEach(m=>{m.visible=false;});ghost.visible=beam.visible=beamX.visible=perfRing.visible=false;sparks.visible=false;
+  S.mode='over';S.draft=false;S.ot=0;plane.visible=false;pacer.visible=false;trailsOff();ringM.forEach(m=>{m.visible=false;});ghost.visible=beam.visible=beamX.visible=perfRing.visible=rival.visible=false;sparks.visible=false;
   orbs.forEach(o=>{o.visible=false;});caches.forEach(c=>{c.visible=false;});goldR.visible=false;helis.forEach(h=>{h.visible=false;});
   REELQ.length=0;REEL.on=false;reelEl.hidden=true;$('draft').hidden=true;$('rw').hidden=true;$('banner').style.opacity=0;clearTimeout(passGate.t);
   const sc=Math.round(S.score),prevBest=PROG.best,nb=sc>prevBest&&sc>0;
   if(nb)PROG.best=sc;PROG.sector=Math.max(PROG.sector,Math.min(ENVS.length-1,S.sector));PROG.gates=Math.max(PROG.gates,S.gates);saveProg();
   cAdd('score',sc,true);cAdd('sector',S.sector+1,true);
   if(S.daily&&S.dailyOfficial){DR.done=true;DR.res={score:sc,sector:S.sector,gates:S.gates,perf:S.perf,grid:S.grades.slice()};
-    if(DR.last!==S.daily){DR.streak=DR.last===S.daily-1?DR.streak+1:1;DR.last=S.daily;}store('cog-dr',DR);}
+    if(DR.last!==S.daily){DR.streak=DR.last===S.daily-1?DR.streak+1:1;DR.last=S.daily;}store('cog-dr',DR);
+    const raw=recEncode();NET.pending={day:S.daily,score:sc,sector:S.sector,gates:S.gates,perf:S.perf,grid:S.grades.join(''),ghost:''};store('cog-net',NET);
+    packGhost(raw).then(gh=>{if(NET.pending&&NET.pending.day===DR.day){NET.pending.ghost=gh;store('cog-net',NET);}return flushPending();})
+      .then(()=>refreshFriends(true)).catch(e=>{FR.err=netMsg(e);renderFriends();});}
   const gain=runXP(),xp0=META.xp;META.xp+=gain;META.runs++;store('cog-meta',META);store('cog-daily',DAILY);
   hud.hidden=true;marker.hidden=true;bb.hidden=true;kb.hidden=true;mapEl.hidden=true;$('pauseBtn').hidden=true;$('levelBtn').hidden=true;stickEnd();S.paused=false;$('paused').hidden=true;
   vig.style.opacity=0;tint.style.opacity=0;otEl.style.opacity=0;document.body.classList.remove('focus','fever');sMat.opacity=RAIN*.3;
@@ -1571,7 +1716,8 @@ function endRun(kick){
   countUp($('dScore'),sc,1.2);
   $('dBest').textContent=nb?(prevBest>0?'New personal best, '+fmt(sc-prevBest)+' over the old one':'Your first score on the board'):'Best '+fmt(prevBest)+'. '+fmt(prevBest-sc)+' more would have beaten it.';
   if(S.daily)$('dBest').textContent=S.dailyOfficial?'Your official score for today. Share it from the Daily Run box.':'Practice run. Your official score today: '+(DR.res?fmt(DR.res.score):'none')+'.';
-  $('dBest').className='best'+(nb||S.dailyOfficial?' nb':'');
+  if(S.rival){const d=sc-S.rival.score,n=S.rival.nick;$('dBest').textContent=(d>0?'You beat '+n+' by '+fmt(d):d<0?n+' wins by '+fmt(-d):'A dead heat with '+n)+(S.dailyOfficial?'. Your official score is saved.':'. Practice run.');}
+  $('dBest').className='best'+(nb||S.dailyOfficial||(S.rival&&sc>S.rival.score)?' nb':'');
   const mins=Math.floor(S.flown/60),secs=Math.floor(S.flown%60);
   const st=[['Reached','Sector '+(S.sector+1)+' · '+ENVS[S.sector%ENVS.length].name],['Gates',(S.gates-S.startSector*GPS)+', '+S.perf+' perfect'],['Best perfect streak','×'+S.maxStreak],
     ['Close shaves',S.shaves+(S.razors?', '+S.razors+' razor':'')],['Loot',S.caches+(S.caches===1?' cache, ':' caches, ')+S.golds+(S.golds===1?' gold ring':' gold rings')],['Top multiplier','×'+S.maxMult],['Flight time',mins+':'+String(secs).padStart(2,'0')]];
@@ -1764,6 +1910,11 @@ function frame(now){
       if(S.duel){const D=S.duel;
         if(!D.done){D.s+=D.v*dt;if(D.s>=routeLen){D.done=true;D.doneT=S.ft;pacer.visible=false;}
           else{routeAt(D.s);pacer.position.copy(rp);const e=wrapA(Math.atan2(-rt.x,-rt.z)-D.h);D.h+=e*Math.min(1,dt*5);D.b+=(Math.max(-1,Math.min(1,-e*3))-D.b)*Math.min(1,dt*6);pacer.rotation.set(0,D.h,-D.b,'YXZ');}}}
+      if(S.rival){const RV=S.rival,R=RV.rec,T=R.t,n=T.length;let i=RV.i;
+        while(i<n-2&&T[i+1]<=S.ft)i++;while(i>0&&T[i]>S.ft)i--;RV.i=i;
+        if(S.ft>T[n-1]){if(rival.visible){rival.visible=false;if(!RV.over){RV.over=true;pop(RV.nick+'’s run ends here','ring');}}}
+        else{const f=Math.max(0,Math.min(1,(S.ft-T[i])/((T[i+1]-T[i])||1))),L=k=>R[k][i]+(R[k][i+1]-R[k][i])*f;
+          rival.position.set(L('x'),L('y'),L('z'));rival.rotation.set(L('p'),L('h'),-L('r'),'YXZ');rival.visible=true;}}
       /* the gate: graded by how close to the centre you cross its plane */
       const r0=ringM[0];r0.scale.setScalar(1+.05*Math.sin(T*6));ghost.scale.copy(r0.scale);
       if(r0.visible){
@@ -1806,6 +1957,7 @@ function frame(now){
       bMission.style.transform='scaleX('+(S.mission?Math.min(1,S.mission.prog/S.mission.goal):1).toFixed(3)+')';
       clock.classList.toggle('low',S.time<8);document.body.classList.toggle('fever',S.feverOn);
       let c=S.daily?'<span class="chip">Daily #'+S.daily+(S.dailyOfficial?'':' practice')+'</span>':'';
+      if(S.rival)c+='<span class="chip ev">vs '+esc(S.rival.nick)+'</span>';
       if(S.ev){const left=GPS-S.gates%GPS;c+='<span class="chip ev">'+EVENTS[S.ev].n+' · '+left+(left===1?' gate':' gates')+'</span>';}
       if(S.ot>0)c+='<span class="chip warn">Last gasp '+S.ot.toFixed(1)+' s</span>';
       if(S.shield)c+='<span class="chip sh">Shield</span>';
@@ -1864,6 +2016,7 @@ if(document.documentElement.classList.contains('first')&&!QS.has('menu')){
   window.addEventListener('pointerdown',wake,true);window.addEventListener('keydown',wake,true);
 }
 document.documentElement.classList.remove('first');
+initNet();
 /* ---------- debug overlay: add ?debug to the address for frame rate, load time and device details ---------- */
 const GPU=(()=>{try{const gl=renderer.getContext(),x=gl.getExtension('WEBGL_debug_renderer_info');return x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch(e){return '?';}})();
 if(DBG){

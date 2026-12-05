@@ -4,10 +4,10 @@
 -- No accounts: each device signs in anonymously and gets its own id. Players only ever write their own rows;
 -- nicknames, scores, grids and ghosts are readable by every signed-in player, which leaderboards and races need.
 
--- Players: one row per device. A nickname and nothing else.
+-- Players: one row per device. A nickname (2 to 16 characters, any alphabet) and nothing else.
 create table if not exists public.players (
   id uuid primary key references auth.users (id) on delete cascade,
-  nick text not null check (nick ~ '^[A-Za-z0-9 _.-]{2,16}$'),
+  nick text not null check (char_length(btrim(nick)) between 2 and 16 and nick !~ '[[:cntrl:]<>]'),
   created_at timestamptz not null default now()
 );
 
