@@ -1,6 +1,10 @@
 (function(){
 'use strict';
 const BOOT=performance.now();
+/* address switches: ?debug overlay, ?menu skips the opening dive, ?fps=N frame cap */
+const QS=new URLSearchParams(location.search);
+const DBG=QS.has('debug')?{ticks:[],ft:[],first:0,next:0,el:null,txt:'',tag:'',tagT:-1e9,longs:[],rc:0}:null;
+function dbgTag(t){if(DBG){DBG.tag=t;DBG.tagT=performance.now();}}
 if(!window.THREE){document.documentElement.classList.remove('first');document.getElementById('err').textContent='The 3D library could not load. Check your connection and reload.';return;}
 const $=id=>document.getElementById(id);
 
@@ -604,7 +608,7 @@ const ENVS=[
 ];
 const EV=['sun','sunCol','amb','hor','mid','zen'],EF=['night','lamp','fogK','cloud','shadowK','wet','stars','discX','discI','rain','dens','hemi','sunLI'];
 let envC=null,envT=ENVS[0],RAIN=0;
-function envGo(e,snap){envT=e;if(snap||!envC){envC={};for(const k of EV)envC[k]=e[k].slice();for(const k of EF)envC[k]=e[k];}envApply();}
+function envGo(e,snap){dbgTag('sector change');envT=e;if(snap||!envC){envC={};for(const k of EV)envC[k]=e[k].slice();for(const k of EF)envC[k]=e[k];}envApply();}
 function envApply(){
   const e=envC;U.sunDir.value.fromArray(e.sun).normalize();U.sunCol.value.fromArray(e.sunCol);U.ambCol.value.fromArray(e.amb);
   U.skyHor.value.fromArray(e.hor);U.skyMid.value.fromArray(e.mid);U.skyZen.value.fromArray(e.zen);
@@ -882,7 +886,7 @@ const fGeo=new THREE.BufferGeometry();fGeo.setAttribute('position',new THREE.Buf
 const fMat=new THREE.PointsMaterial({map:dotTex,size:30,sizeAttenuation:true,vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
 const fwk=new THREE.Points(fGeo,fMat);fwk.frustumCulled=false;fwk.visible=false;scene.add(fwk);
 let fwIdx=0,fwQueue=0,fwNext=0;const fwC=new THREE.Color();
-function launch(cx,cy,cz,v0){
+function launch(cx,cy,cz,v0){dbgTag('fireworks');
   const s=fwIdx++%FS;fwC.setHSL(Math.random(),1,.6);fBase[s*3]=fwC.r;fBase[s*3+1]=fwC.g;fBase[s*3+2]=fwC.b;fLife[s]=1;
   for(let p=0;p<FP;p++){const i=(s*FP+p)*3,a=Math.random()*6.283,u=Math.random()*2-1,q=Math.sqrt(1-u*u),v=v0*(.6+Math.random()*.5);
     fPos[i]=cx;fPos[i+1]=cy;fPos[i+2]=cz;fVel[i]=Math.cos(a)*q*v;fVel[i+1]=u*v;fVel[i+2]=Math.sin(a)*q*v;}
@@ -906,7 +910,7 @@ const BOLT=18,boltBuf=new Float32Array(BOLT*3);
 const boltGeo=new THREE.BufferGeometry();boltGeo.setAttribute('position',new THREE.BufferAttribute(boltBuf,3));
 const bolt=new THREE.Line(boltGeo,new THREE.LineBasicMaterial({color:0xeaf0ff,transparent:true,opacity:1}));bolt.frustumCulled=false;bolt.visible=false;scene.add(bolt);
 let boltNext=5,boltLife=0,flashT=0;
-function strike(){
+function strike(){dbgTag('lightning');
   const a=S.heading+(Math.random()-.5)*2.2,d=900+Math.random()*1800;
   let x=camera.position.x-Math.sin(a)*d,z=camera.position.z-Math.cos(a)*d;
   for(let i=0;i<BOLT;i++){const y=1500*(1-i/(BOLT-1));boltBuf[i*3]=x;boltBuf[i*3+1]=y;boltBuf[i*3+2]=z;x+=(Math.random()-.5)*150;z+=(Math.random()-.5)*150;}
@@ -1245,7 +1249,7 @@ window.addEventListener('keydown',e=>{if(e.code==='Enter'&&!intro.hidden&&(S.mod
 
 /* ---------- feedback: pops, banners, the loot reel ---------- */
 let popN=0;
-function pop(txt,cls){const e=document.createElement('div');e.className='pop '+(cls||'');e.textContent=txt;e.style.top=((popN++%3)*40)+'px';
+function pop(txt,cls){dbgTag('pop');const e=document.createElement('div');e.className='pop '+(cls||'');e.textContent=txt;e.style.top=((popN++%3)*40)+'px';
   pops.appendChild(e);setTimeout(()=>e.remove(),/big/.test(cls||'')?1900:1150);}
 let bnTimer=0;
 /* coaching tips: each one shows once ever, one at a time, at the moment it matters */
@@ -1255,7 +1259,7 @@ function coach(key,txt){if(META.tips.includes(key)||coachQ.some(q=>q.k===key))re
 function coachFrame(rdt){
   if(coachT>0){coachT-=rdt;if(coachT<.6)coachEl.style.opacity=0;return;}
   if(!coachQ.length||S.mode!=='fly'||S.draft||S.paused)return;
-  const q=coachQ.shift();META.tips.push(q.k);store('cog-meta',META);coachEl.textContent=q.txt;coachEl.style.opacity=1;coachT=5.2;
+  dbgTag('tip');const q=coachQ.shift();META.tips.push(q.k);store('cog-meta',META);coachEl.textContent=q.txt;coachEl.style.opacity=1;coachT=5.2;
 }
 function coachClear(){coachQ.length=0;coachT=0;coachEl.style.opacity=0;}
 function coachCheck(){
@@ -1265,14 +1269,14 @@ function coachCheck(){
   if(S.gates>=2)coach('boost',COARSE?'Hold BOOST to fly faster. Skimming walls refills it.':'Hold Shift to boost. Skimming walls refills it.');
   if(S.time<15)coach('clock','Gates add time, and Perfects add the most.');
 }
-function banner(t,s){$('bnT').textContent=t;$('bnS').textContent=s||'';const b=$('banner');b.style.opacity=1;clearTimeout(bnTimer);bnTimer=setTimeout(()=>{b.style.opacity=0;},2800);}
+function banner(t,s){dbgTag('banner');$('bnT').textContent=t;$('bnS').textContent=s||'';const b=$('banner');b.style.opacity=1;clearTimeout(bnTimer);bnTimer=setTimeout(()=>{b.style.opacity=0;},2800);}
 const REEL={on:false,t:0,next:0,cur:null,show:0},REELQ=[];
 const reelEl=$('reel'),reelTxt=$('reelTxt'),reelTier=$('reelTier');
 function rollTier(minT,boost){
   const p=[.58,.30,.10,.02];let r=RNG.loot(),t=0;for(;t<3;t++){r-=p[t];if(r<0)break;}
   if(RNG.loot()<.25*lv('lucky')+(boost||0))t=Math.min(3,t+1);return Math.max(minT,t);
 }
-function rollCache(minT,boost){const t=rollTier(minT,boost),list=LOOT[t];REELQ.push({t,it:list[Math.floor(RNG.loot()*list.length)]});}
+function rollCache(minT,boost){dbgTag('loot');const t=rollTier(minT,boost),list=LOOT[t];REELQ.push({t,it:list[Math.floor(RNG.loot()*list.length)]});}
 /* the reel ticks fast, then slower and slower: the wait is half the fun */
 function reelFrame(rdt){
   if(!REEL.on){
@@ -1332,7 +1336,7 @@ function predict(){
 }
 /* is the straight line to the gate free of buildings? */
 function clearLine(G){for(const f of [.25,.5,.75,.92]){if(boxDist(pos.x+(G.x-pos.x)*f,pos.y+(G.y-pos.y)*f,pos.z+(G.z-pos.z)*f)<4)return false;}return true;}
-function explode(){
+function explode(){dbgTag('crash');
   for(let i=0;i<EN;i++){const a=Math.random()*6.283,u=Math.random()*2-1,s=Math.sqrt(1-u*u),v=15+Math.random()*85;
     ePos[i*3]=pos.x;ePos[i*3+1]=pos.y;ePos[i*3+2]=pos.z;
     eVel[i*3]=Math.cos(a)*s*v+fwd.x*S.speed*.3;eVel[i*3+1]=u*v+fwd.y*S.speed*.3+12;eVel[i*3+2]=Math.sin(a)*s*v+fwd.z*S.speed*.3;}
@@ -1367,7 +1371,7 @@ function sampleH(t,o){
     o.x=a.x+(b.x-a.x)*f;o.y=a.y+(b.y-a.y)*f;o.z=a.z+(b.z-a.z)*f;o.h=a.h+(b.h-a.h)*f;o.p=a.p+(b.p-a.p)*f;o.r=a.r+(b.r-a.r)*f;o.v=a.v+(b.v-a.v)*f;return true;}}
   return false;
 }
-function startRewind(back){
+function startRewind(back){dbgTag('rewind');
   const tc=S.crashFT;
   /* crash again soon after a rewind and the tape runs further back */
   const quick=tc-S.lastRwFT<3.2;S.qc=quick?(S.qc||0)+1:0;
@@ -1394,6 +1398,7 @@ function rewindFrame(rdt){
 
 /* ---------- gates ---------- */
 function passGate(grade){
+  dbgTag('gate');
   introEnd();
   const fx=fxNow(),G=ringM[0];
   ringBurst(G,grade===3?0xffffff:(S.ev==='gold'?GC:RC));
@@ -1450,7 +1455,7 @@ function draftChoices(){
     out.push(pool.splice(i,1)[0]);}
   return out;
 }
-function openDraft(){
+function openDraft(){dbgTag('upgrade screen');
   if(S.mode!=='fly'||S.draft)return;
   if(S.paused){setTimeout(openDraft,400);return;}
   const ch=draftChoices();if(!ch.length)return;
@@ -1550,7 +1555,9 @@ const NOTE=[0,2,4,7,9,12,14,16,19,21,24,26,28];
 const MOTIF=[0,3,7,10,12,10,15,12,7,10,12,15,19,17,15,12];
 const HP=Math.PI/2;
 /* ?fps=N overrides the cap (0 = none); touch screens default to 60 */
-const QS=new URLSearchParams(location.search),FCAP=QS.has('fps')?(Number(QS.get('fps'))||0):(COARSE?60:0);let due=0;
+const FCAP=QS.has('fps')?(Number(QS.get('fps'))||0):(COARSE?60:0);let due=0;
+let qCeil=PRMAX,qLast=0;
+function setPR(v,now){PR=v;renderer.setPixelRatio(PR);resize();qLast=now;dbgTag('resolution');if(DBG)DBG.rc++;}
 let last=performance.now(),hudTick=0,vigNow=0,ts=1,GT=0,ema=16,qTick=0,focusing=false,chipStr='',otBeat=0;
 function chaseCam(rdt,boosting,close,gust){
   up.set(0,1,0).applyQuaternion(plane.quaternion);
@@ -1570,9 +1577,12 @@ function frame(now){
   const raw=now-last;last=now;
   const rdt=Math.min(.05,raw/1000);const T=now/1000;
   /* adaptive resolution keeps the frame rate up on slower GPUs */
+  /* adaptive resolution, judged against the frame-rate target: drop fast when frames run long, climb back slowly
+     after 4 s of steady frames, and never straight back to a level that just failed */
   if(raw<200){ema+=(raw-ema)*.05;if(++qTick>90&&!window.__noAdapt){qTick=0;
-    if(ema>25&&PR>.7){PR=Math.max(.7,PR-.2);renderer.setPixelRatio(PR);resize();}
-    else if(ema<13&&PR<PRMAX){PR=Math.min(PRMAX,PR+.1);renderer.setPixelRatio(PR);resize();}}}
+    const tgt=FCAP?1000/FCAP:0,lo=FCAP?tgt*1.32:25,hi=FCAP?tgt*1.06:13;
+    if(ema>lo&&PR>.7){qCeil=Math.max(.7,PR-.05);setPR(Math.max(.7,PR-.15),now);}
+    else if(ema<hi&&now-qLast>4000){if(now-qLast>30000)qCeil=Math.min(PRMAX,qCeil+.05);if(PR<Math.min(PRMAX,qCeil))setPR(Math.min(PRMAX,qCeil,PR+.05),now);}}}
   const flying=S.mode==='fly',frozen=S.paused||S.draft;
   const wantF=flying&&!frozen&&(keys.KeyF||touchFocus);
   if(S.focus<=0)S.focusLock=true;else if(S.focus>.2)S.focusLock=false;
@@ -1806,6 +1816,9 @@ function frame(now){
   if(DBG)dbgFrame(now,raw);
 }
 envGo(ENVS[0],true);applyPaint();renderMenu();
+/* compile every shader before the first frame (behind the loading screen): an effect seen for the first time,
+   like an explosion or fireworks, would otherwise stall the frame while its shader compiles */
+{const hid=[];scene.traverse(o=>{if(!o.visible){hid.push(o);o.visible=true;}});try{renderer.compile(scene,camera);}catch(e){}hid.forEach(o=>{o.visible=false;});}
 /* a first visit skips the menu and opens on the dive. The first touch or key turns the sound on, since browsers wait for a gesture. */
 if(document.documentElement.classList.contains('first')&&!QS.has('menu')){
   startRun({intro:true});
@@ -1815,7 +1828,6 @@ if(document.documentElement.classList.contains('first')&&!QS.has('menu')){
 }
 document.documentElement.classList.remove('first');
 /* ---------- debug overlay: add ?debug to the address for frame rate, load time and device details ---------- */
-const DBG=QS.has('debug')?{ticks:[],ft:[],first:0,next:0,el:null,txt:''}:null;
 const GPU=(()=>{try{const gl=renderer.getContext(),x=gl.getExtension('WEBGL_debug_renderer_info');return x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch(e){return '?';}})();
 if(DBG){
   const el=document.createElement('div');el.id='dbg';el.innerHTML='<pre></pre><button type="button">Copy report</button>';document.body.appendChild(el);DBG.el=el;
@@ -1824,8 +1836,11 @@ if(DBG){
     (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{btn.textContent='Copied';setTimeout(()=>{btn.textContent='Copy report';},1500);},()=>{window.prompt('Copy this report',t);});});
 }
 function dbgFrame(now,raw){
-  if(!DBG.first)DBG.first=now;
-  DBG.ft.push(raw);if(DBG.ft.length>300)DBG.ft.shift();
+  if(!DBG.first)DBG.first=performance.now();
+  DBG.ft.push(raw);if(DBG.ft.length>1800)DBG.ft.shift();
+  /* a long frame is blamed on whatever happened in the 400 ms before it, or 'nothing seen' */
+  if(raw>33&&raw<1000)DBG.longs.push({t:now,ms:raw,why:now-DBG.tagT<400?DBG.tag:'nothing seen'});
+  while(DBG.longs.length&&now-DBG.longs[0].t>60000)DBG.longs.shift();
   if(DBG.ticks.length>241)DBG.ticks.splice(0,DBG.ticks.length-241);
   if(now<DBG.next)return;DBG.next=now+500;
   const recent=DBG.ft.slice(-60),avg=recent.reduce((a,b)=>a+b,0)/recent.length,srt=DBG.ft.slice().sort((a,b)=>a-b),worst=srt.at(-1),p99=srt[Math.floor((srt.length-1)*.99)];
@@ -1835,6 +1850,8 @@ function dbgFrame(now,raw){
     'screen ~'+hz.toFixed(0)+' Hz · cap '+(FCAP||'off'),
     'render '+cv.width+'×'+cv.height+' · scale '+PR.toFixed(2)+' of '+PRMAX.toFixed(2)+' · draws '+inf.calls+' · tris '+Math.round(inf.triangles/1000)+'k',
     'load: page '+BOOT.toFixed(0)+' ms · city '+(T_WORLD-BOOT).toFixed(0)+' ms · first frame '+DBG.first.toFixed(0)+' ms',
+    'long frames (over 33 ms) in the last minute: '+DBG.longs.length+(DBG.longs.length?' · '+Object.entries(DBG.longs.reduce((m,l)=>{m[l.why]=(m[l.why]||0)+1;return m;},{})).sort((a,b)=>b[1]-a[1]).map(e=>e[0]+' ×'+e[1]).join(', '):''),
+    'resolution changes: '+DBG.rc+' · minute '+Math.floor(performance.now()/60000),
     'gpu '+GPU,
     'cpu '+(navigator.hardwareConcurrency||'?')+' cores · memory '+(navigator.deviceMemory||'?')+' GB · css '+innerWidth+'×'+innerHeight+' · dpr '+(devicePixelRatio||1),
     'mode '+S.mode+' · sector '+(S.sector||0)+' · seed '+(S.seed||0)].join('\n');
