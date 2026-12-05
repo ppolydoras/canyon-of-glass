@@ -46,6 +46,7 @@ th{color:var(--text-2);font-weight:500}
 td.n,th.n{text-align:right}
 .bars div{display:grid;grid-template-columns:120px minmax(0,1fr) 64px;align-items:center;gap:10px;margin:0 0 6px;font-size:13px}
 .bars span{height:14px;background:var(--series-1);border-radius:0 4px 4px 0;min-width:2px}
+.bars span.zero{min-width:0}
 .bars em{font-style:normal}
 .bars b{font-weight:500;text-align:right;font-variant-numeric:tabular-nums}
 details summary{cursor:pointer;color:var(--text-2);font-size:13px;margin:8px 0}
@@ -127,7 +128,7 @@ function render(s){
   table('endTable',[['Last screen'],['Sessions',1]],(s.session_ends||[]).map(e=>[e.place,fmt(e.sessions)]));
   table('coTable',[['First day'],['New',1],['Next day',1],['Within 7 days',1]],(s.cohorts||[]).slice().reverse().map(c=>[day(c.day),fmt(c.new_players),pct(c.next_day,c.new_players),pct(c.within_week,c.new_players)]));
   const f=s.funnel||{},rows=[['Played the game',f.players],['Finished a run',f.one_run],['Finished 2 runs',f.two_runs],['Finished 5 runs',f.five_runs]],w=$('funnel');w.textContent='';
-  rows.forEach(([t,v])=>{const r=el('div');r.appendChild(el('em',t));const bar=el('span');bar.style.width=(f.players?100*(v||0)/f.players:0)+'%';r.appendChild(bar);r.appendChild(el('b',fmt(v)));w.appendChild(r);});
+  rows.forEach(([t,v])=>{const r=el('div');r.appendChild(el('em',t));const bar=el('span');bar.style.width=(f.players?100*(v||0)/f.players:0)+'%';if(!v)bar.className='zero';r.appendChild(bar);r.appendChild(el('b',fmt(v)));w.appendChild(r);});
 }
 async function load(days){
   $('msg').textContent='';document.querySelectorAll('.filters button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.days===days)));
