@@ -1060,7 +1060,7 @@ const H=[];   // flight recorder for the rewind: 15 samples a second, the last t
 const RK=['t','x','y','z','h','p','r'],REC={t:[],x:[],y:[],z:[],h:[],p:[],r:[]};
 function recReset(){for(const k of RK)REC[k].length=0;}
 function recPush(){REC.t.push(S.ft);REC.x.push(pos.x);REC.y.push(pos.y);REC.z.push(pos.z);REC.h.push(S.heading);REC.p.push(S.pitch);REC.r.push(S.roll);}
-function recCut(t){while(REC.t.length&&REC.t.at(-1)>t+1e-6)for(const k of RK)REC[k].pop();}
+function recCut(t){while(REC.t.length&&REC.t.at(-1)>t+1e-6)for(const k of RK)REC[k].pop();if(S.moments){S.moments=S.moments.filter(m=>m.t<=t);S.gateLog=S.gateLog.filter(g=>g.t<=t);}}
 const RQ={t:100,x:10,y:10,z:10,h:1000,p:1000,r:1000},RD={t:1,x:2,y:2,z:2,h:1,p:1,r:1};
 function recEncode(){
   const n=REC.t.length,out=[1];const vu=v=>{v=v>>>0;while(v>127){out.push(v&127|128);v>>>=7;}out.push(v);},vs=v=>vu(v<0?-2*v-1:2*v);
@@ -1138,6 +1138,7 @@ function startRun(opts){
   Object.assign(S,{sector:s0,gates:s0*GPS,time:60,score:0,mult:1,maxMult:1,combo:0,boost:1,focus:.6,focusLock:false,armed:false,minNear:99,razorFired:false,lock:false,beep:99,chain:0,chainT:0,maxChain:0,fever:0,feverOn:false,feverT:0,feverDur:10,flown:0,ft:0,hAcc:0,missionN:0,missionWait:0,missionKind:'',
     ot:0,shield:false,bMag:0,bX2:0,ev:null,evDeck:[],lastEv:null,perf:0,streak:0,maxStreak:0,motif:0,golds:0,caches:0,razors:0,shaves:0,skill:0,parK:1.08,duel:null,inv:0,slowT:0,reflexT:0,razorT:0,punch:0,rwStack:0,lastGateFT:0,lastRwFT:-99,
     xpB:0,cDone:0,bestRazor:99,bestRazorV:0,crashes:0,duelW:0,draft:false,lastNear:99,paused:false});
+  S.moments=[];S.gateLog=[];$('clipUI').hidden=true;if(CLIP.cv)CLIP.cv.hidden=true;
   S.daily=daily;S.dailyOfficial=!!daily&&!(DR.day===daily&&DR.started);S.grades=[];
   S.rival=opts.rival?Object.assign({i:0,over:false},opts.rival):null;rival.visible=false;if(S.rival)setRivalName(S.rival.nick);
   if(S.dailyOfficial){DR.day=daily;DR.started=true;DR.done=false;DR.res=null;store('cog-dr',DR);}
@@ -1326,7 +1327,7 @@ function applyLoot(t,it){
     case 'fever':feverStart();break;
     case 'shield':S.shield=true;break;
     case 'mult':S.mult=Math.min(maxMult(),S.mult+3);S.maxMult=Math.max(S.maxMult,S.mult);S.combo=1;break;
-    case 'jackpot':S.score+=Math.round(10000*(S.sector+1)*fx);S.time=Math.min(TCAP,S.time+12);fwQueue+=6;banner('Jackpot','+'+fmt(10000*(S.sector+1)*fx)+' · +12 s');break;
+    case 'jackpot':moment('jackpot',S.ft,120,'Jackpot','legendary loot from a cache');S.score+=Math.round(10000*(S.sector+1)*fx);S.time=Math.min(TCAP,S.time+12);fwQueue+=6;banner('Jackpot','+'+fmt(10000*(S.sector+1)*fx)+' · +12 s');break;
   }
   S.caches++;cAdd('cache',1);S.xpB+=10+t*10;
   [()=>tone(660,.15,.2,'triangle'),()=>{tone(660,.12,.2,'triangle');tone(990,.25,.2,'triangle',0,.08);},()=>fanfare(),()=>{[0,4,7,12,16,19,24].forEach((s,i)=>tone(523*Math.pow(2,s/12),.4,.2,'square',0,i*.06));}][t]();
@@ -1433,12 +1434,14 @@ function passGate(grade){
   if(S.duel){
     if(!S.duel.done){duelWon=true;tb+=2;const p=Math.round(2000*S.mult*fx/10)*10;S.score+=p;S.duelW++;S.xpB+=12;S.parK=Math.min(1.7,S.parK+.05);duelTxt='Beat the pacer +'+fmt(p)+' · +2 s';}
     else{S.parK=Math.max(.85,S.parK-.04);duelTxt='The pacer won by '+(S.ft-S.duel.doneT).toFixed(1)+' s';}}
+  S.gateLog.push({t:S.ft,x:G.position.x,y:G.position.y,z:G.position.z,ry:G.rotation.y});
+  if(clutch)moment('clutch',S.ft,160,'Clutch save','through the gate on the last gasp');
   S.grades.push(grade);S.last=course.shift();S.gates++;S.lastGateFT=S.ft;course.push(genNode(course[course.length-1],S.gates+1));
   const pts=Math.round([0,150,500,1000][grade]*S.mult*fx);
   S.score+=pts;S.time=Math.min(TCAP,S.time+tb);
   if(grade>=1){S.boost=Math.min(1,S.boost+.3);S.focus=Math.min(1,S.focus+.15);S.fever=Math.min(1,S.fever+.1*feverK());S.xpB+=10;}
   if(grade>=2)bump();
-  if(grade===3){S.perf++;S.streak++;S.maxStreak=Math.max(S.maxStreak,S.streak);S.skill=Math.min(1,S.skill+.08);S.xpB+=6;S.punch=1;cAdd('perfect',1);missionAdd('perfect',1);
+  if(grade===3){S.perf++;S.streak++;S.maxStreak=Math.max(S.maxStreak,S.streak);moment('perfect',S.ft,40+S.streak*15,S.streak>1?'Perfect \u00d7'+S.streak:'Perfect gate','dead centre at '+Math.round(S.speed*3.6)+' km/h');S.skill=Math.min(1,S.skill+.08);S.xpB+=6;S.punch=1;cAdd('perfect',1);missionAdd('perfect',1);
     /* every perfect gate in a row plays the next note of the run's melody */
     const f=keyRoot()*2*Math.pow(2,MOTIF[S.motif%MOTIF.length]/12);S.motif++;tone(f,.55,.22,'triangle');tone(f*2,.4,.07,'sine',0,.02);buzz([12,30,12]);}
   else{S.streak=0;S.motif=0;}
@@ -1464,6 +1467,7 @@ function passGate(grade){
   layoutLeg();
 }
 function goldHit(){
+  moment('gold',S.ft,70,'Gold ring','the risky line pays off');
   goldR.visible=false;ringBurst(goldR,GC);S.golds++;cAdd('gold',1);S.xpB+=15;
   const p=Math.round(1500*S.mult*fxNow()*(1+.5*lv('golden')));S.score+=p;S.time=Math.min(TCAP,S.time+3);S.fever=Math.min(1,S.fever+.25*feverK());bump();
   pop('Gold ring +'+fmt(p)+' · +3 s','gold big');buzz([20,30,20]);tone(784,.2,.25,'triangle');tone(1175,.3,.25,'triangle',0,.08);tone(1568,.4,.2,'triangle',0,.16);
@@ -1681,6 +1685,103 @@ $('frInvite').addEventListener('click',async()=>{
   try{if(navigator.share){await navigator.share({text:t});return;}}catch(e){if(e&&e.name==='AbortError')return;}
   try{await navigator.clipboard.writeText(t);b.textContent='Link copied';setTimeout(()=>{b.textContent='Invite friends';},1600);}catch(e){window.prompt('Copy the invite link',url);}
 });
+
+/* ---------- replay clips: the run's best moment, replayed from the flight recording and recorded to video ----------
+   Moments are logged as they happen, each with a drama score. The end screen replays the best one: a chase-camera
+   lead-in, a slow-motion side shot at the moment, then back to the chase, with the title, score and address drawn
+   into the picture. The replay is captured with MediaRecorder (MP4 where the browser can) and shared as a file. */
+function moment(kind,t,score,title,sub){S.moments.push({kind,t,score,title,sub,sector:S.sector});}
+const CLIP_TYPE=(()=>{if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)return '';
+  return ['video/mp4;codecs=avc1.42E01E','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm']
+    .find(t=>{try{return MediaRecorder.isTypeSupported(t);}catch(e){return false;}})||'';})();
+const CLIP={on:false,m:null,t:0,t0:0,t1:0,spd:1,o:{i:0},side:false,camP:new V3(),cv:null,cx:null,mr:null,chunks:[],blob:null,prevEnv:null,score:0,daily:0};
+function bestMoment(){
+  if(REC.t.length<20)return null;const lo=REC.t[0]+.6,hi=REC.t.at(-1);let best=null;
+  for(const m of S.moments)if(m.t>=lo&&m.t<=hi&&(!best||m.score>best.score))best=m;
+  return best;
+}
+function recAt(t,o){
+  const T=REC.t,n=T.length;let i=o.i||0;while(i<n-2&&T[i+1]<=t)i++;while(i>0&&T[i]>t)i--;o.i=i;
+  const f=Math.max(0,Math.min(1,(t-T[i])/((T[i+1]-T[i])||1)));for(const k of ['x','y','z','h','p','r'])o[k]=REC[k][i]+(REC[k][i+1]-REC[k][i])*f;
+  o.v=Math.hypot(REC.x[i+1]-REC.x[i],REC.y[i+1]-REC.y[i],REC.z[i+1]-REC.z[i])/((T[i+1]-T[i])||.1);return o;
+}
+function clipPose(t){const o=recAt(t,CLIP.o);pos.set(o.x,o.y,o.z);S.heading=o.h;S.pitch=o.p;S.roll=o.r;S.speed=o.v;
+  plane.rotation.set(S.pitch,S.heading,-S.roll,'YXZ');plane.position.copy(pos);fwd.set(0,0,-1).applyQuaternion(plane.quaternion);}
+function clipStart(){
+  const m=CLIP.m;if(!m||CLIP.on)return;
+  CLIP.t0=Math.max(REC.t[0],m.t-3.2);CLIP.t1=Math.min(REC.t.at(-1),m.t+2.4);CLIP.t=CLIP.t0;CLIP.o={i:0};CLIP.spd=1;CLIP.blob=null;CLIP.chunks=[];
+  CLIP.prevEnv=envT;envGo(ENVS[m.sector%ENVS.length],true);
+  /* the side camera sits on the open side of the street, a little ahead, and only if it is clear of buildings */
+  const P=recAt(m.t,{i:0}),e=6,gx=dField(P.x+e,P.y,P.z)-dField(P.x-e,P.y,P.z),gz=dField(P.x,P.y,P.z+e)-dField(P.x,P.y,P.z-e);
+  let sx=gx,sz=gz,L=Math.hypot(sx,sz);if(L<.5){sx=Math.cos(P.h);sz=-Math.sin(P.h);L=1;}sx/=L;sz/=L;
+  const fx=-Math.sin(P.h),fz=-Math.cos(P.h);CLIP.side=false;
+  for(const s of [1,-1]){CLIP.camP.set(P.x+sx*s*22+fx*20,P.y+3,P.z+sz*s*22+fz*20);if(boxDist(CLIP.camP.x,CLIP.camP.y,CLIP.camP.z)>4&&CLIP.camP.y>4){CLIP.side=true;break;}}
+  /* the composite canvas: what is on screen during the replay is exactly what the clip records */
+  if(!CLIP.cv){CLIP.cv=document.createElement('canvas');CLIP.cv.id='clipCv';CLIP.cx=CLIP.cv.getContext('2d');document.body.appendChild(CLIP.cv);}
+  const ar=innerWidth/innerHeight,LONG=720;CLIP.cv.width=Math.round(ar>=1?LONG:LONG*ar)&~1;CLIP.cv.height=Math.round(ar>=1?LONG/ar:LONG)&~1;CLIP.cv.hidden=false;
+  clipPose(CLIP.t0);plane.visible=true;burn.visible=true;trailReset();
+  up.set(0,1,0).applyQuaternion(plane.quaternion);camBase.copy(pos).addScaledVector(fwd,-30).addScaledVector(up,4.5);camBase.y+=4.5;
+  intro.hidden=true;$('clipUI').hidden=false;clipUI('rec');S.mode='replay';CLIP.on=true;
+  CLIP.mr=null;
+  if(CLIP_TYPE){try{const mr=new MediaRecorder(CLIP.cv.captureStream(30),{mimeType:CLIP_TYPE,videoBitsPerSecond:4e6});
+    mr.ondataavailable=ev=>{if(ev.data&&ev.data.size)CLIP.chunks.push(ev.data);};
+    mr.onstop=()=>{CLIP.blob=CLIP.chunks.length?new Blob(CLIP.chunks,{type:CLIP_TYPE.split(';')[0]}):null;clipUI(CLIP.blob?'done':'norec');};
+    mr.start(250);CLIP.mr=mr;}catch(e){CLIP.mr=null;}}
+}
+function clipFrame(rdt){
+  const m=CLIP.m,near=CLIP.t>m.t-.75&&CLIP.t<m.t+.9;
+  CLIP.spd+=((near?.3:1)-CLIP.spd)*Math.min(1,rdt*8);
+  CLIP.t=Math.min(CLIP.t1+.9,CLIP.t+rdt*CLIP.spd*(window.__replayFast||1));
+  clipPose(Math.min(CLIP.t,CLIP.t1));
+  /* the gate being threaded at this point of the run */
+  let g=null;for(const q of S.gateLog)if(q.t>=CLIP.t-.25){g=q;break;}
+  const r0=ringM[0];if(g&&g.t-CLIP.t<5){r0.position.set(g.x,g.y,g.z);r0.rotation.set(0,g.ry,0);r0.scale.setScalar(1);r0.visible=true;}else r0.visible=false;
+  /* the chase target keeps moving during the side shot, so the cut back is clean */
+  up.set(0,1,0).applyQuaternion(plane.quaternion);tmp.copy(pos).addScaledVector(fwd,-30).addScaledVector(up,4.5);tmp.y+=4.5;
+  if(CLIP.side&&near){camBase.copy(tmp);camera.position.copy(CLIP.camP);camera.up.set(0,1,0);camera.lookAt(pos);
+    camera.fov+=(fovFor(48)-camera.fov)*Math.min(1,rdt*10);camera.updateProjectionMatrix();}
+  else chaseCam(rdt,false,0,0);
+  trailFrame(rdt*CLIP.spd,.7,performance.now()/1000);
+  if(CLIP.t>=CLIP.t1+.9)clipStop();
+}
+function clipText(c,txt,x,y,size,weight,color,align){c.font=weight+' '+size+'px "Barlow Condensed","Arial Narrow",sans-serif';c.textAlign=align||'center';
+  c.lineWidth=Math.max(2,size*.12);c.strokeStyle='rgba(11,14,23,.75)';c.strokeText(txt,x,y);c.fillStyle=color;c.fillText(txt,x,y);}
+function clipDraw(){
+  const c=CLIP.cx,W=CLIP.cv.width,H=CLIP.cv.height,m=CLIP.m,u=Math.min(W,H);
+  c.drawImage(renderer.domElement,0,0,W,H);
+  clipText(c,'CANYON OF GLASS',W*.04,u*.07,Math.round(u*.045),700,'#f4efe4','left');
+  const a=Math.max(0,Math.min(1,(CLIP.t-(m.t-.9))/.3,(m.t+1.8-CLIP.t)/.4));
+  if(a>0){c.globalAlpha=a;clipText(c,m.title.toUpperCase(),W/2,H*.3,Math.round(u*.11),700,'#5fffd7');
+    if(m.sub)clipText(c,m.sub,W/2,H*.3+u*.08,Math.round(u*.045),500,'#f4efe4');c.globalAlpha=1;}
+  const e=Math.max(0,Math.min(1,(CLIP.t-(CLIP.t1-.6))/.3));
+  if(e>0){c.globalAlpha=e;c.fillStyle='rgba(11,14,23,.78)';c.fillRect(0,H*.52,W,H*.2);
+    clipText(c,(CLIP.daily?'Daily Run #'+CLIP.daily+' · ':'')+fmt(CLIP.score),W/2,H*.52+u*.09,Math.round(u*.075),700,'#f4efe4');
+    clipText(c,SHARE_URL.replace(/^https:\/\//,'').replace(/\/$/,''),W/2,H*.52+u*.155,Math.round(u*.04),500,'#5fffd7');c.globalAlpha=1;}
+}
+function clipStop(){
+  if(!CLIP.on)return;CLIP.on=false;
+  if(CLIP.mr&&CLIP.mr.state==='recording'){try{CLIP.mr.requestData();}catch(e){}CLIP.mr.stop();}else clipUI(CLIP_TYPE?'norec':'nosupport');
+  envGo(CLIP.prevEnv||ENVS[0],true);ringM[0].visible=false;plane.visible=false;trailsOff();S.mode='over';
+}
+function clipName(){const d=new Date();return 'canyon-of-glass-'+dayKey(d)+'.'+(CLIP.blob&&/mp4/.test(CLIP.blob.type)?'mp4':'webm');}
+function clipFile(){return new File([CLIP.blob],clipName(),{type:CLIP.blob.type});}
+function clipUI(state){
+  const msg=$('clipMsg'),sh=$('clipShare'),sv=$('clipSave');let canShare=false;
+  if(state==='done'){try{canShare=!!(navigator.canShare&&navigator.canShare({files:[clipFile()]}));}catch(e){}}
+  msg.textContent=state==='rec'?'Replaying your best moment…':state==='done'?'Your clip is ready.':state==='nosupport'?'This browser can’t record video, but here was your moment.':'The clip could not be recorded.';
+  msg.className=state==='rec'?'rec':'';sh.hidden=!(state==='done'&&canShare);sv.hidden=state!=='done';
+  $('clipBack').textContent=state==='rec'?'Skip':'Back';
+}
+async function clipShare(){
+  if(!CLIP.blob)return;const f=clipFile();
+  try{await navigator.share({files:[f],text:'Canyon of Glass: '+CLIP.m.title+'. '+SHARE_URL});return;}catch(e){if(e&&e.name==='AbortError')return;}
+  clipSave();
+}
+function clipSave(){if(!CLIP.blob)return;const u=URL.createObjectURL(CLIP.blob),a=document.createElement('a');a.href=u;a.download=clipName();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);}
+function clipBack(){if(CLIP.on){CLIP.t=CLIP.t1+.9;clipStop();return;}$('clipUI').hidden=true;if(CLIP.cv)CLIP.cv.hidden=true;intro.hidden=false;}
+$('clipBtn').addEventListener('click',clipStart);$('clipShare').addEventListener('click',clipShare);$('clipSave').addEventListener('click',clipSave);$('clipBack').addEventListener('click',clipBack);
+window.addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('clipUI').hidden)clipBack();});
+
 function initNet(){
   const jc=QS.get('join');
   if(jc&&/^[a-z0-9]{8}$/.test(jc)){if(NET.groups.includes(jc))NET.group=jc;else NET.join=jc;store('cog-net',NET);
@@ -1716,6 +1817,7 @@ function endRun(kick){
   countUp($('dScore'),sc,1.2);
   $('dBest').textContent=nb?(prevBest>0?'New personal best, '+fmt(sc-prevBest)+' over the old one':'Your first score on the board'):'Best '+fmt(prevBest)+'. '+fmt(prevBest-sc)+' more would have beaten it.';
   if(S.daily)$('dBest').textContent=S.dailyOfficial?'Your official score for today. Share it from the Daily Run box.':'Practice run. Your official score today: '+(DR.res?fmt(DR.res.score):'none')+'.';
+  CLIP.m=bestMoment();CLIP.score=sc;CLIP.daily=S.daily;$('clipBtn').hidden=!CLIP.m;if(CLIP.m)$('clipBtn').textContent='Replay: '+CLIP.m.title;
   if(S.rival){const d=sc-S.rival.score,n=S.rival.nick;$('dBest').textContent=(d>0?'You beat '+n+' by '+fmt(d):d<0?n+' wins by '+fmt(-d):'A dead heat with '+n)+(S.dailyOfficial?'. Your official score is saved.':'. Practice run.');}
   $('dBest').className='best'+(nb||S.dailyOfficial||(S.rival&&sc>S.rival.score)?' nb':'');
   const mins=Math.floor(S.flown/60),secs=Math.floor(S.flown%60);
@@ -1780,7 +1882,9 @@ function frame(now){
   if(!frozen){S.reflexT=Math.max(0,S.reflexT-rdt);S.razorT=Math.max(0,S.razorT-rdt);S.slowT=Math.max(0,S.slowT-rdt/1.4);S.punch*=Math.exp(-rdt*5);}
   envStep(rdt);
   let close=0,boosting=false,trailAmt=0;
-  if(S.mode==='intro'||S.mode==='over'){
+  if(S.mode==='replay'){
+    clipFrame(rdt);
+  }else if(S.mode==='intro'||S.mode==='over'){
     const a=reduce?.9:T*.04+.9;
     camera.position.set(-300+Math.sin(a)*2300,620,-700+Math.cos(a)*2300);camera.up.set(0,1,0);camera.lookAt(-300,200,-700);
     {const f0=fovFor(62);if(Math.abs(camera.fov-f0)>.01){camera.fov=f0;camera.updateProjectionMatrix();}}
@@ -1868,11 +1972,12 @@ function frame(now){
       if(S.speed*3.6>=700)missionAdd('fast',dt);
       /* close shaves come in three grades; a razor shave bends time while you are in it */
       const armR=13+2*lv('razor');
-      if(near<armR){if(!S.armed){S.armed=true;S.armHeli=false;}S.minNear=Math.min(S.minNear,near);if(nearHeli)S.armHeli=true;
+      if(near<armR){if(!S.armed){S.armed=true;S.armHeli=false;}if(near<S.minNear){S.minNear=near;S.minT=S.ft;}if(nearHeli)S.armHeli=true;
         if(near<6&&!S.razorFired){S.razorFired=true;S.razorT=.45;S.punch=Math.max(S.punch,.8);buzz(25);tone(95,.45,.25,'sine',45);}}
       else if(S.armed&&near>armR+11){S.armed=false;const m=S.minNear,tier=m<6?2:m<9?1:0;
         const pts=Math.round((300-m*15)*S.mult*fx*[1,1.6,2.6][tier]*(1+.6*lv('razor'))*(S.ev==='rotor'&&S.armHeli?2:1)/10)*10;
         S.score+=pts;S.focus=Math.min(1,S.focus+.3);S.fever=Math.min(1,S.fever+.15*feverK());bump();S.shaves++;cAdd('shave',1);missionAdd('shave',1);
+        moment(['close','tight','razor'][tier],S.minT||S.ft,[20,45+S.speed*.1,100+(6-m)*25+S.speed*.2][tier],['Close shave','Tight shave','Razor shave'][tier],m.toFixed(1)+' m from the glass \u00b7 '+Math.round(S.speed*3.6)+' km/h');
         if(tier===2){S.razors++;cAdd('razor',1);S.xpB+=8;if(m<S.bestRazor){S.bestRazor=m;S.bestRazorV=S.speed;}}
         buzz(tier?20:10);pop(['Close shave','Tight shave','Razor '+m.toFixed(1)+' m'][tier]+' +'+fmt(pts),tier===2?'shave big':'shave');tone(180+tier*60,.25,.3,'sawtooth',520+tier*200);
         S.minNear=99;S.razorFired=false;}
@@ -2002,6 +2107,7 @@ function frame(now){
   U.camPos.value.copy(camera.position);U.time.value=GT;
   U.camCell.value.set(Math.round((camera.position.x+HALF)/CELL),Math.round((camera.position.z+HALF)/CELL));
   if(!window.__noRender)renderer.render(scene,camera);
+  if(CLIP.on)clipDraw();
   if(DBG)dbgFrame(now,raw);
 }
 envGo(ENVS[0],true);applyPaint();renderMenu();
@@ -2050,5 +2156,5 @@ function dbgFrame(now,raw){
 
 requestAnimationFrame(frame);
 window.__game={TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
-  META,DAILY,get P(){return P;},setP:o=>{P=o;},openDraft,pickPerk,passGate,rollCache,crash,endRun,H,REELQ,goldR,caches,layoutLeg,rankOf,gN,boxDist,helis,RNG,seedRun,course:()=>course,rec:{REC,encode:recEncode,decode:recDecode}};
+  META,DAILY,get P(){return P;},setP:o=>{P=o;},openDraft,pickPerk,passGate,rollCache,crash,endRun,H,REELQ,goldR,caches,layoutLeg,rankOf,gN,boxDist,helis,RNG,seedRun,course:()=>course,rec:{REC,encode:recEncode,decode:recDecode},CLIP,clipStart,bestMoment};
 })();

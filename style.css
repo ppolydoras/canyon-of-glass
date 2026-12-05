@@ -306,3 +306,17 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .fr-list .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fr-list .sc{font-weight:500;text-align:right}
 .dailyrun .fr-list button{font-size:13px;padding:5px 10px}
+/* replay clips */
+#dbf .clipbtn{order:3;align-self:flex-start;pointer-events:auto;margin:0 0 14px;font:700 15px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--ring);background:rgba(95,255,215,.08);border:1px solid rgba(95,255,215,.55);padding:8px 14px;cursor:pointer}
+#dbf .clipbtn::before{content:'\25B6';margin-right:8px;font-size:12px}
+#dbf .clipbtn:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+#clipCv{position:fixed;inset:0;width:100%;height:100%;z-index:12;background:var(--night)}
+#clipUI{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:13;display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);padding:10px 14px;background:rgba(11,14,23,.82);border:1px solid var(--line);text-align:center}
+#clipMsg{font:500 12px/1.4 var(--data);color:var(--ink)}
+#clipMsg.rec::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff4d4d;margin-right:7px;vertical-align:1px;animation:recblink 1s steps(2) infinite}
+@keyframes recblink{50%{opacity:.2}}
+#clipUI .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#clipUI button{pointer-events:auto;font:700 16px var(--display);letter-spacing:.12em;text-transform:uppercase;border:0;padding:9px 18px;cursor:pointer;background:var(--ring);color:var(--night)}
+#clipUI button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+#clipUI button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){#clipMsg.rec::before{animation:none}}
