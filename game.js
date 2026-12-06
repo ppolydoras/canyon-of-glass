@@ -2224,7 +2224,7 @@ function filmStart(day,plan){
   const de=document.documentElement;de.classList.add('film');de.classList.remove('first');
   FILM.day=day||dailyNum();const pl=Object.assign(filmPlan(FILM.day),plan||{});FILM.look=((pl.look|0)%ENVS.length+ENVS.length)%ENVS.length;FILM.style=FILM_STYLES.includes(pl.style)?pl.style:'chase';FILM.camOn=false;
   startRun({daily:FILM.day,film:true});envGo(ENVS[FILM.look],true);S.inv=1e9;coachClear();FILM.t=performance.now();FILM.shot=null;
-  $('filmDay').textContent='Daily Run #'+FILM.day;$('filmSub').textContent=ENVS[FILM.look].name+' · one route for everyone today';$('filmTitle').style.opacity=1;$('filmEnd').style.opacity=0;
+  $('filmDay').textContent='Daily Run #'+FILM.day;$('filmSub').textContent=ENVS[FILM.look].name+'\nOne route for everyone today';$('filmTitle').style.opacity=1;$('filmEnd').style.opacity=0;
 }
 /* the autopilot follows the route 150 m ahead, like a careful player; the touch flight assist does the rest */
 function filmPilot(){

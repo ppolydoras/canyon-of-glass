@@ -335,6 +335,7 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .filmcard{display:none}
 .film .filmcard{display:block;position:fixed;left:0;right:0;z-index:20;text-align:center;pointer-events:none;color:var(--ink);text-shadow:0 2px 18px rgba(0,0,0,.65);opacity:0}
 .film #filmTitle{top:9%}
+.film #filmSub{white-space:pre-line}
 .film #filmEnd{top:36%;padding:28px 16px;background:rgba(11,14,23,.62)}
 .filmcard b{display:block;font:700 clamp(44px,13vw,96px)/.95 var(--display);text-transform:uppercase;letter-spacing:.02em}
 .filmcard span{display:block;margin-top:12px;font:500 clamp(18px,5vw,30px)/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase}
