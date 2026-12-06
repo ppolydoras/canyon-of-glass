@@ -44,7 +44,9 @@ const base = 'daily-' + day;
   await page.goto('file://' + ROOT + '/index.html?film&menu');
   await page.waitForFunction(() => window.__film, null, { timeout: 60000 });
   await page.evaluate(() => document.fonts.ready);
-  await page.evaluate((d) => window.__film.start(d), day);
+  // the game picks the day's look and camera style (see filmPlan in game.js), so every day's film looks different
+  const plan = await page.evaluate((d) => { window.__film.start(d); return window.__film.info(); }, day);
+  console.log(`Daily Run #${day}: ${plan.look}, ${plan.style} camera`);
 
   const shots = [];
   const t0 = Date.now();
@@ -63,7 +65,7 @@ const base = 'daily-' + day;
   const pick = shots.length ? shots[Math.floor(shots.length / 2)] : Math.floor(FRAMES * 0.45);
   fs.copyFileSync(path.join(frames, String(pick).padStart(5, '0') + '.jpg'), path.join(out, base + '.jpg'));
 
-  const cap = captions(day);
+  const cap = captions(day, new Date(), plan.look);
   fs.writeFileSync(path.join(out, base + '.json'), JSON.stringify(cap, null, 2));
   fs.writeFileSync(path.join(out, 'latest.json'), JSON.stringify({ day, base }));
   fs.writeFileSync(path.join(out, base + '.md'), [

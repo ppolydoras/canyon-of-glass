@@ -1455,7 +1455,7 @@ function passGate(grade){
   if(clutch)banner('Clutch save','Back in the air with '+tb.toFixed(1)+' s');
   const sec=Math.floor(S.gates/GPS),gi=S.gates%GPS;
   if(sec!==S.sector){
-    const wasEv=S.ev;S.sector=sec;envGo(ENVS[sec%ENVS.length]);const sb=Math.max(4,12-2*sec);S.time=Math.min(TCAP,S.time+sb);S.score+=Math.round(2000*sec*fx)+(wasEv?1000*sec:0);fwQueue=5;S.xpB+=60;cAdd('sector',sec+1,true);
+    const wasEv=S.ev;S.sector=sec;envGo(ENVS[(sec+(FILM?FILM.look:0))%ENVS.length]);const sb=Math.max(4,12-2*sec);S.time=Math.min(TCAP,S.time+sb);S.score+=Math.round(2000*sec*fx)+(wasEv?1000*sec:0);fwQueue=5;S.xpB+=60;cAdd('sector',sec+1,true);
     S.ev=null;S.evNext=nextEvent();
     tone(523,.2,.3,'triangle');tone(659,.2,.3,'triangle',0,.15);tone(784,.5,.3,'triangle',0,.3);
     if(sec>PROG.sector&&sec<ENVS.length){PROG.sector=sec;saveProg();}
@@ -2215,11 +2215,16 @@ initNet();
 /* ---------- film mode (?film): the content factory flies today's Daily Run on autopilot and films it ----------
    The factory steps time one video frame at a time, so the clip is smooth however slowly the machine renders.
    A chase camera, a head-on shot through each gate as the plane threads it, a title card and an end card. */
-const FILM=QS.has('film')?{t:0,stepping:false,day:0,shot:null,hold:0,camP:new V3()}:null;
-function filmStart(day){
+const FILM=QS.has('film')?{t:0,stepping:false,day:0,shot:null,hold:0,camP:new V3(),look:0,style:'chase',camS:new V3(),camT:new V3(),camOn:false,side:1}:null;
+/* each day's film has its own look (light and weather) and camera style, so a daily series does not repeat itself:
+   five looks and three styles in step make 15 different days before a pair comes back */
+const FILM_STYLES=['chase','angle','drone'];
+function filmPlan(day){const d=Math.max(1,day|0)-1;return {look:d%ENVS.length,style:FILM_STYLES[d%FILM_STYLES.length]};}
+function filmStart(day,plan){
   const de=document.documentElement;de.classList.add('film');de.classList.remove('first');
-  FILM.day=day||dailyNum();startRun({daily:FILM.day,film:true});S.inv=1e9;coachClear();FILM.t=performance.now();FILM.shot=null;
-  $('filmDay').textContent='Daily Run #'+FILM.day;$('filmTitle').style.opacity=1;$('filmEnd').style.opacity=0;
+  FILM.day=day||dailyNum();const pl=Object.assign(filmPlan(FILM.day),plan||{});FILM.look=((pl.look|0)%ENVS.length+ENVS.length)%ENVS.length;FILM.style=FILM_STYLES.includes(pl.style)?pl.style:'chase';FILM.camOn=false;
+  startRun({daily:FILM.day,film:true});envGo(ENVS[FILM.look],true);S.inv=1e9;coachClear();FILM.t=performance.now();FILM.shot=null;
+  $('filmDay').textContent='Daily Run #'+FILM.day;$('filmSub').textContent=ENVS[FILM.look].name+' · one route for everyone today';$('filmTitle').style.opacity=1;$('filmEnd').style.opacity=0;
 }
 /* the autopilot follows the route 150 m ahead, like a careful player; the touch flight assist does the rest */
 function filmPilot(){
@@ -2246,11 +2251,28 @@ function filmCam(rdt){
   const G=ringM[0].position,dx=pos.x-G.x,dy=pos.y-G.y,dz=pos.z-G.z,sd=dx*gN.x+dy*gN.y+dz*gN.z,lat=Math.sqrt(Math.max(0,dx*dx+dy*dy+dz*dz-sd*sd));
   if(!FILM.shot&&sd>-110&&sd<-30&&lat<30){const c=FILM.camP.copy(G).addScaledVector(gN,38);c.y+=5;
     if(boxDist(c.x,c.y,c.z)>5)FILM.shot={gate:S.gates,hold:0};}
-  if(!FILM.shot)return;
-  if(S.gates>FILM.shot.gate){FILM.shot.hold+=rdt;if(FILM.shot.hold>.8){FILM.shot=null;return;}}
-  camera.position.copy(FILM.camP);camera.up.set(0,1,0);camera.lookAt(pos);camera.fov=fovFor(52);camera.updateProjectionMatrix();
+  if(FILM.shot&&S.gates>FILM.shot.gate){FILM.shot.hold+=rdt;if(FILM.shot.hold>.8)FILM.shot=null;}
+  if(FILM.shot){camera.position.copy(FILM.camP);camera.up.set(0,1,0);camera.lookAt(pos);camera.fov=fovFor(52);camera.updateProjectionMatrix();FILM.camOn=false;}
+  else if(!filmStyleCam(rdt))return;
+  sky.position.copy(camera.position);U.camPos.value.copy(camera.position);   // the city and sky follow the moved camera
+  U.camCell.value.set(Math.round((camera.position.x+HALF)/CELL),Math.round((camera.position.z+HALF)/CELL));
 }
-if(FILM)window.__film={start:filmStart,step:filmStep,info:()=>({day:FILM.day,mode:S.mode,gates:S.gates,perf:S.perf,shot:!!FILM.shot,y:Math.round(pos.y)})};
+/* between gate shots: a three-quarter chase (behind, to one side and a little higher), or a drone shot from high behind;
+   the chase camera when neither has room in the street. It cuts (no easing) after a gate shot. */
+function filmStyleCam(rdt){
+  if(FILM.style==='chase')return false;
+  const h=S.heading,fx=-Math.sin(h),fz=-Math.cos(h),rx=Math.cos(h),rz=-Math.sin(h),c=FILM.camT;let ok=false;
+  if(FILM.style==='drone'){for(const hy of [42,70,105]){c.set(pos.x-fx*60,pos.y+hy,pos.z-fz*60);if(boxDist(c.x,c.y,c.z)>8){ok=true;break;}}}
+  else for(const sd of [FILM.side,-FILM.side]){for(const d of [11,6]){c.set(pos.x+rx*d*sd-fx*24,pos.y+6,pos.z+rz*d*sd-fz*24);if(boxDist(c.x,c.y,c.z)>4){ok=true;FILM.side=sd;break;}}if(ok)break;}
+  if(!ok){FILM.camOn=false;return false;}
+  /* ease the offset from the jet, not the position, so the camera keeps up at 400 km/h and only swings smoothly in turns */
+  c.sub(pos);if(!FILM.camOn){FILM.camS.copy(c);FILM.camOn=true;}else FILM.camS.lerp(c,1-Math.exp(-rdt*(FILM.style==='drone'?2.5:4)));
+  camera.position.copy(pos).add(FILM.camS);if(boxDist(camera.position.x,camera.position.y,camera.position.z)<2){FILM.camS.copy(c);camera.position.copy(pos).add(c);}
+  camera.up.set(0,1,0);
+  if(FILM.style==='drone')camera.lookAt(pos.x+fx*70,pos.y-10,pos.z+fz*70);else camera.lookAt(pos.x+fx*12,pos.y+1.5,pos.z+fz*12);
+  camera.fov=fovFor(FILM.style==='drone'?58:56);camera.updateProjectionMatrix();return true;
+}
+if(FILM)window.__film={start:filmStart,step:filmStep,plan:filmPlan,info:()=>({day:FILM.day,look:ENVS[FILM.look].name,style:FILM.style,mode:S.mode,gates:S.gates,perf:S.perf,shot:!!FILM.shot,styleCam:FILM.camOn,y:Math.round(pos.y)})};
 
 /* ---------- debug overlay: add ?debug to the address for frame rate, load time and device details ---------- */
 const GPU=(()=>{try{const gl=renderer.getContext(),x=gl.getExtension('WEBGL_debug_renderer_info');return x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch(e){return '?';}})();

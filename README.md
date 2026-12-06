@@ -49,7 +49,7 @@ Add these to the address, for example `index.html?debug`:
 
 ## Automated distribution
 
-Every morning the **Daily content** workflow (`.github/workflows/daily-content.yml`) films today's Daily Run on autopilot (`tools/factory/make-daily.js`, using the game's `?film` mode), publishes the video, a thumbnail and captions as a release, and posts them to the game's own accounts. The newest kit, with a Copy button per caption, is at https://ppolydoras.github.io/canyon-of-glass/kit.html, for the platforms that are posted by hand (TikTok, Instagram, YouTube). Run it any time from the repository's **Actions** tab: **Daily content → Run workflow**.
+Every morning the **Daily content** workflow (`.github/workflows/daily-content.yml`) films today's Daily Run on autopilot (`tools/factory/make-daily.js`, using the game's `?film` mode), publishes the video, a thumbnail and captions as a release, and posts them to the game's own accounts. Each day's film has its own look (Clear Noon, Golden Hour, Neon Night, Thunder or First Light) and camera style (chase, three-quarter or drone), named in the title, so the series repeats a combination only every 15 days. The same day always gives the same film. The newest kit, with a Copy button per caption, is at https://ppolydoras.github.io/canyon-of-glass/kit.html, for the platforms that are posted by hand (TikTok, Instagram, YouTube). Run it any time from the repository's **Actions** tab: **Daily content → Run workflow**.
 
 Each channel switches on when its secrets exist (repository **Settings → Secrets and variables → Actions → New repository secret**):
 
