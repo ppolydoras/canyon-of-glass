@@ -3,7 +3,9 @@
 // The game's film mode (?film) lets this script step time one frame at a time, so the video is smooth even
 // when the machine renders slowly (no graphics card is needed).
 //
-// usage: node tools/factory/make-daily.js [--out out] [--seconds 15] [--day N] [--three path/to/three.min.js] [--offline]
+// usage: node tools/factory/make-daily.js [--out out] [--seconds 15] [--preroll 6] [--day N] [--three path/to/three.min.js] [--offline]
+//   --preroll: seconds flown before filming starts, so the video opens on the day's own route (every run starts on
+//   the same street; days part ways between 4 and 8 seconds in)
 //   --three, --offline: for machines that cannot reach the CDN (load three.js from a file, block other requests)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -21,6 +23,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const FPS = 30;
 const SECS = Number(arg.seconds) || 15;
 const FRAMES = Math.round(FPS * SECS);
+const PRE = arg.preroll != null ? Number(arg.preroll) : 6;
 const day = Number(arg.day) || dailyNum(new Date());
 const out = path.resolve(arg.out || 'out');
 const frames = path.join(out, 'frames');
@@ -47,6 +50,7 @@ const base = 'daily-' + day;
   // the game picks the day's look and camera style (see filmPlan in game.js), so every day's film looks different
   const plan = await page.evaluate((d) => { window.__film.start(d); return window.__film.info(); }, day);
   console.log(`Daily Run #${day}: ${plan.look}, ${plan.style} camera`);
+  await page.evaluate((n) => { window.__noRender = true; for (let i = 0; i < n; i++) window.__film.step(1000 / 30, 0, 15); window.__noRender = false; }, Math.round(PRE * FPS));
 
   const shots = [];
   const t0 = Date.now();
