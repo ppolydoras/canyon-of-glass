@@ -926,9 +926,9 @@ function strike(){dbgTag('lightning');
 
 /* ---------- sound and music ---------- */
 const A={ctx:null,muted:false};
-function initAudio(){
+function initAudio(off){   // off: an offline context, used by film mode to record the sound on the film's own clock
   if(A.ctx)return;
-  try{const C=window.AudioContext||window.webkitAudioContext;A.ctx=new C();}catch(e){A.ctx=null;return;}
+  try{const C=window.AudioContext||window.webkitAudioContext;A.ctx=off||new C();}catch(e){A.ctx=null;return;}
   const c=A.ctx;A.master=c.createGain();A.master.gain.value=A.muted?0:.55;A.master.connect(c.destination);
   A.mus=c.createGain();A.mus.gain.value=.5;A.mus.connect(A.master);
   const buf=c.createBuffer(1,c.sampleRate*2,c.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;A.buf=buf;
@@ -984,7 +984,7 @@ function musicFrame(){
   const bpm=100+Math.min(8,S.sector)*4+(S.feverOn?10:0)+(S.ev?6:0),spb=60/bpm/4;
   if(MU.next<c.currentTime)MU.next=c.currentTime+.05;
   while(MU.next<c.currentTime+.14){
-    const i=MU.step,t=MU.next,I=S.draft?2:S.ot>0?0:S.mult+(S.feverOn?4:0)+(S.time<10?2:0)+(S.ev?2:0),root=55*Math.pow(2,KEYS[S.sector%5]/12);
+    const i=MU.step,t=MU.next,I=Math.max(FILM?FILM.music:0,S.draft?2:S.ot>0?0:S.mult+(S.feverOn?4:0)+(S.time<10?2:0)+(S.ev?2:0)),root=55*Math.pow(2,KEYS[S.sector%5]/12);
     if(i%4===0&&!(S.ot>0&&i%8)){const o=mv(120,t,.22,'sine',.5);o.frequency.exponentialRampToValueAtTime(42,t+.16);}
     if(I>=2&&[1,0,0,1,0,0,1,0,0,0,1,0,1,0,0,1][i%16])mv(root*Math.pow(2,PENTA[[0,0,2,0,3,0,2,1][(i>>1)%8]]/12),t,.2,'sawtooth',.2,500+I*90);
     if(I>=3&&(i%2===1||I>=6))mn(t,.04,i%4===2?.12:.07,7000);
@@ -2222,16 +2222,17 @@ initNet();
 /* ---------- film mode (?film): the content factory flies today's Daily Run on autopilot and films it ----------
    The factory steps time one video frame at a time, so the clip is smooth however slowly the machine renders.
    A chase camera, a head-on shot through each gate as the plane threads it, a title card and an end card. */
-const FILM=QS.has('film')?{t:0,stepping:false,day:0,shot:null,hold:0,camP:new V3(),look:0,style:'chase',camS:new V3(),camT:new V3(),camOn:false,side:1}:null;
+const FILM=QS.has('film')?{t:0,stepping:false,day:0,shot:null,hold:0,camP:new V3(),look:0,style:'chase',camS:new V3(),camT:new V3(),camOn:false,side:1,at:0,music:0,cycle:false}:null;
 /* each day's film has its own look (light and weather) and camera style, so a daily series does not repeat itself:
    five looks and three styles in step make 15 different days before a pair comes back */
 const FILM_STYLES=['chase','angle','drone'];
 function filmPlan(day){const d=Math.max(1,day|0)-1;return {look:d%ENVS.length,style:FILM_STYLES[d%FILM_STYLES.length]};}
 function filmStart(day,plan){
   const de=document.documentElement;de.classList.add('film');de.classList.remove('first');
-  FILM.day=day||dailyNum();const pl=Object.assign(filmPlan(FILM.day),plan||{});FILM.look=((pl.look|0)%ENVS.length+ENVS.length)%ENVS.length;FILM.style=FILM_STYLES.includes(pl.style)?pl.style:'chase';FILM.camOn=false;
+  FILM.day=day||dailyNum();const pl=Object.assign(filmPlan(FILM.day),plan||{});FILM.look=((pl.look|0)%ENVS.length+ENVS.length)%ENVS.length;
+  FILM.cycle=pl.style==='cycle';FILM.style=FILM.cycle?'chase':FILM_STYLES.includes(pl.style)?pl.style:'chase';FILM.camOn=false;FILM.music=pl.music==null?4:+pl.music;FILM.at=0;
   startRun({daily:FILM.day,film:true});envGo(ENVS[FILM.look],true);S.inv=1e9;coachClear();FILM.t=performance.now();FILM.shot=null;
-  $('filmDay').textContent='Daily Run #'+FILM.day;$('filmSub').textContent=ENVS[FILM.look].name+'\nOne route for everyone today';$('filmTitle').style.opacity=1;$('filmEnd').style.opacity=0;
+  $('filmDay').textContent=pl.title||'Daily Run #'+FILM.day;$('filmSub').textContent=pl.sub||ENVS[FILM.look].name+'\nOne route for everyone today';$('filmTitle').style.opacity=1;$('filmEnd').style.opacity=0;
 }
 /* the autopilot follows the route 150 m ahead, like a careful player; the touch flight assist does the rest */
 function filmPilot(){
@@ -2245,7 +2246,7 @@ function filmPilot(){
   stick.x=Math.max(-1,Math.min(1,-e*1.8));stick.y=Math.max(-1,Math.min(1,(ty-pos.y)/50));
 }
 function filmStep(ms,t,total){
-  S.time=Math.max(S.time,40);S.inv=1e9;
+  FILM.at=t;S.time=Math.max(S.time,40);S.inv=1e9;
   if(S.draft){const c=document.querySelector('#draft .card');if(c){$('draft').classList.add('ready');c.click();}}
   if(S.mode==='fly')filmPilot();
   $('filmTitle').style.opacity=t<3.2?1:Math.max(0,1-(t-3.2)/.5);
@@ -2267,6 +2268,7 @@ function filmCam(rdt){
 /* between gate shots: a three-quarter chase (behind, to one side and a little higher), or a drone shot from high behind;
    the chase camera when neither has room in the street. It cuts (no easing) after a gate shot. */
 function filmStyleCam(rdt){
+  if(FILM.cycle){const st=FILM_STYLES[Math.floor(FILM.at/12)%FILM_STYLES.length];if(st!==FILM.style){FILM.style=st;FILM.camOn=false;}}   // a long film changes camera every 12 s
   if(FILM.style==='chase')return false;
   const h=S.heading,fx=-Math.sin(h),fz=-Math.cos(h),rx=Math.cos(h),rz=-Math.sin(h),c=FILM.camT;let ok=false;
   if(FILM.style==='drone'){for(const hy of [42,70,105]){c.set(pos.x-fx*60,pos.y+hy,pos.z-fz*60);if(boxDist(c.x,c.y,c.z)>8){ok=true;break;}}}
@@ -2279,7 +2281,19 @@ function filmStyleCam(rdt){
   if(FILM.style==='drone')camera.lookAt(pos.x+fx*70,pos.y-10,pos.z+fz*70);else camera.lookAt(pos.x+fx*12,pos.y+1.5,pos.z+fz*12);
   camera.fov=fovFor(FILM.style==='drone'?58:56);camera.updateProjectionMatrix();return true;
 }
-if(FILM)window.__film={start:filmStart,step:filmStep,plan:filmPlan,info:()=>({day:FILM.day,look:ENVS[FILM.look].name,style:FILM.style,mode:S.mode,gates:S.gates,perf:S.perf,shot:!!FILM.shot,styleCam:FILM.camOn,y:Math.round(pos.y)})};
+/* the film's sound: the game's own synth, rendered offline against the film clock, so it matches the frames exactly
+   however slowly they are drawn. audio(seconds) starts it after the pre-roll; renderAudio() returns a mono WAV as base64. */
+function filmAudio(secs){try{const O=window.OfflineAudioContext||window.webkitOfflineAudioContext,c=new O(1,Math.ceil((secs+.5)*44100),44100);
+  Object.defineProperty(c,'currentTime',{get:()=>FILM.at,configurable:true});A.ctx=null;A.muted=false;MU.next=0;initAudio(c);return !!A.ctx;}catch(e){A.ctx=null;return false;}}
+async function filmAudioRender(){
+  if(!A.ctx||!A.ctx.startRendering)return null;const d=(await A.ctx.startRendering()).getChannelData(0),n=d.length,buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+  const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,44100,true);v.setUint32(28,88200,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,d[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true);}
+  const u=new Uint8Array(buf);let bin='';for(let i=0;i<u.length;i+=32768)bin+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(bin);
+}
+if(FILM)window.__film={start:filmStart,step:filmStep,plan:filmPlan,audio:filmAudio,renderAudio:filmAudioRender,info:()=>({day:FILM.day,look:ENVS[FILM.look].name,style:FILM.style,mode:S.mode,gates:S.gates,perf:S.perf,shot:!!FILM.shot,styleCam:FILM.camOn,y:Math.round(pos.y)})};
 
 /* ---------- debug overlay: add ?debug to the address for frame rate, load time and device details ---------- */
 const GPU=(()=>{try{const gl=renderer.getContext(),x=gl.getExtension('WEBGL_debug_renderer_info');return x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch(e){return '?';}})();

@@ -9,6 +9,11 @@
 //   --preroll: seconds flown before filming starts, so the video opens on the day's own route (every run starts on
 //   the same street; days part ways between 4 and 8 seconds in)
 //   --three, --offline: for machines that cannot reach the CDN (load three.js from a file, block other requests)
+//   --title, --sub: the opening card's words instead of the Daily Run's; --style chase|angle|drone|cycle (cycle changes
+//   camera every 12 s); --music N: the soundtrack's least intensity (0 to 7, default 4); --no-audio: a silent film;
+//   --maxrate: the video bitrate cap (default 3500k)
+// The sound is the game's own synth, recorded on the film's clock (see filmAudio in game.js). If that fails, the film is
+// made silent rather than not at all.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -52,9 +57,14 @@ const base = 'daily-' + day;
   await page.waitForFunction(() => window.__film, null, { timeout: 60000 });
   await page.evaluate(() => document.fonts.ready);
   // the game picks the day's look and camera style (see filmPlan in game.js), so every day's film looks different
-  const plan = await page.evaluate((d) => { window.__film.start(d); return window.__film.info(); }, day);
+  const opts = {};
+  for (const k of ['title', 'sub', 'style']) if (typeof arg[k] === 'string') opts[k] = arg[k];
+  if (arg.music != null) opts.music = Number(arg.music);
+  const plan = await page.evaluate(([d, o]) => { window.__film.start(d, o); return window.__film.info(); }, [day, opts]);
   console.log(`Daily Run #${day}: ${plan.look}, ${plan.style} camera`);
   await page.evaluate((n) => { window.__noRender = true; for (let i = 0; i < n; i++) window.__film.step(1000 / 30, 0, 15); window.__noRender = false; }, Math.round(PRE * FPS));
+  const audio = !arg['no-audio'] && await page.evaluate((s) => window.__film.audio(s), SECS).catch(() => false);
+  console.log(audio ? 'recording sound' : 'no sound');
 
   const shots = [];
   const t0 = Date.now();
@@ -64,11 +74,20 @@ const base = 'daily-' + day;
     fs.writeFileSync(path.join(frames, String(i).padStart(5, '0') + '.jpg'), await page.screenshot({ type: 'jpeg', quality: 90 }));
     if (i % 30 === 0) console.log(`frame ${i}/${FRAMES} · ${Math.round((Date.now() - t0) / 1000)} s · ${JSON.stringify(info)}`);
   }
+  let wav = null;
+  if (audio) {
+    try { const b64 = await page.evaluate(() => window.__film.renderAudio()); if (b64) { wav = path.join(out, base + '.wav'); fs.writeFileSync(wav, Buffer.from(b64, 'base64')); } }
+    catch (e) { console.error('sound failed, the film will be silent:', e.message); }
+  }
   await browser.close();
 
   // capped at 3.5 Mbit/s: about 6 MB for 15 s, under Discord's 10 MB limit for webhooks
+  // the sound is levelled to -14 LUFS, the loudness YouTube and TikTok play at
+  const rate = String(arg.maxrate || '3500k'), buf = (parseInt(rate, 10) * 2) + 'k';
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(frames, '%05d.jpg'),
-    '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-maxrate', '3500k', '-bufsize', '7000k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, base + '.mp4')]);
+    ...(wav ? ['-i', wav, '-c:a', 'aac', '-b:a', '128k', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-ar', '44100', '-shortest'] : []),
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-maxrate', rate, '-bufsize', buf, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, base + '.mp4')]);
+  if (wav) fs.rmSync(wav, { force: true });
   // the thumbnail: the middle of a head-on gate shot if there was one, else the middle of the clip
   const pick = shots.length ? shots[Math.floor(shots.length / 2)] : Math.floor(FRAMES * 0.45);
   fs.copyFileSync(path.join(frames, String(pick).padStart(5, '0') + '.jpg'), path.join(out, base + '.jpg'));
