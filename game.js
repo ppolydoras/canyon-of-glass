@@ -1989,7 +1989,7 @@ function frame(now){
     /* hold the frame */
   }else if(flying){
     S.flown+=dt;S.ft+=dt;cAdd('fly',dt/60);if(!S.introFly)coachCheck();
-    S.inv=Math.max(0,S.inv-dt);plane.visible=S.inv<=1||Math.floor(GT*12)%2===0;S.bMag=Math.max(0,S.bMag-dt);S.bX2=Math.max(0,S.bX2-dt);
+    S.inv=Math.max(0,S.inv-dt);plane.visible=S.inv<=1||!!FILM||Math.floor(GT*12)%2===0;/* blinks while protected; never in a film, which is protected throughout */S.bMag=Math.max(0,S.bMag-dt);S.bX2=Math.max(0,S.bX2-dt);
     let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+stick.x;
     // stick-style pitch: S / down arrow / drag down pulls the nose up
     let iy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0)+stick.y;
@@ -2293,7 +2293,7 @@ async function filmAudioRender(){
   for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,d[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true);}
   const u=new Uint8Array(buf);let bin='';for(let i=0;i<u.length;i+=32768)bin+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(bin);
 }
-if(FILM)window.__film={start:filmStart,step:filmStep,plan:filmPlan,audio:filmAudio,renderAudio:filmAudioRender,info:()=>({day:FILM.day,look:ENVS[FILM.look].name,style:FILM.style,mode:S.mode,gates:S.gates,perf:S.perf,shot:!!FILM.shot,styleCam:FILM.camOn,y:Math.round(pos.y)})};
+if(FILM)window.__film={start:filmStart,step:filmStep,plan:filmPlan,audio:filmAudio,renderAudio:filmAudioRender,info:()=>({day:FILM.day,look:ENVS[FILM.look].name,style:FILM.style,mode:S.mode,planeVis:plane.visible,gates:S.gates,perf:S.perf,shot:!!FILM.shot,styleCam:FILM.camOn,y:Math.round(pos.y)})};
 
 /* ---------- debug overlay: add ?debug to the address for frame rate, load time and device details ---------- */
 const GPU=(()=>{try{const gl=renderer.getContext(),x=gl.getExtension('WEBGL_debug_renderer_info');return x?gl.getParameter(x.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch(e){return '?';}})();
