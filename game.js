@@ -1141,6 +1141,9 @@ function startRun(opts){
   S.moments=[];S.gateLog=[];$('clipUI').hidden=true;if(CLIP.cv)CLIP.cv.hidden=true;
   S.daily=daily;S.dailyOfficial=!!daily&&!opts.film&&!(DR.day===daily&&DR.started);S.grades=[];
   S.rival=opts.rival?Object.assign({i:0,over:false},opts.rival):null;rival.visible=false;if(S.rival)setRivalName(S.rival.nick);
+  /* the first runs are gentler: more time on the clock, some time even for a missed gate, a slower clock. It fades out over
+     the first three finished runs. Daily Runs and ghost races are always the same for everyone, so scores stay comparable. */
+  S.rk=daily||S.rival||FILM?0:Math.max(0,1-META.runs/3);S.time+=15*S.rk;S.g0=S.gates;
   if(S.dailyOfficial){DR.day=daily;DR.started=true;DR.done=false;DR.res=null;store('cog-dr',DR);}
   S.seed=RNG.seed;S.rAcc=0;S.rankShown=rankOf(META.xp);P={};H.length=0;recReset();REELQ.length=0;REEL.on=false;REEL.show=0;reelEl.hidden=true;chipStr='';chipsEl.textContent='';
   /* the first rush of a run is always a friendly one */
@@ -1429,7 +1432,7 @@ function passGate(grade){
   const fx=fxNow(),G=ringM[0];
   ringBurst(G,grade===3?0xffffff:(S.ev==='gold'?GC:RC));
   const tb0=Math.min(22,routeLen/baseSpeed()*Math.max(.6,1.25-S.gates*.018)+Math.max(.3,2-Math.floor(S.gates/GPS)*.4))*(S.ev==='over'?1.3:1)*(S.ev==='crunch'?1.6:1)+1.5*lv('chrono');
-  let tb=tb0*[0,.5,1,1][grade]+(grade===3?1:0);
+  let tb=tb0*[.4*S.rk,.5+.25*S.rk,1,1][grade]+(grade===3?1:0);
   const clutch=S.ot>0&&grade>=1;if(clutch){tb+=3;S.ot=0;S.xpB+=40;}
   let duelTxt='',duelWon=false;
   if(S.duel){
@@ -1822,9 +1825,13 @@ function flushStats(keep){
 const TQ=[];let tqT=0;
 function tallyOf(kind,d){
   const it={kind,ref:REF},band=s=>s<30?'0-30s':s<60?'30-60s':s<120?'1-2m':s<300?'2-5m':s<600?'5-10m':'10m+';
+  /* gates passed in this run, in bands: where first runs stop, and how far players got when they left mid-flight */
+  const gp=Math.max(0,(S.gates||0)-(S.g0||0)),gb=gp<1?'0':gp<2?'1':gp<3?'2':gp<5?'3-4':gp<9?'5-8':'9+';
   if(kind==='visit')it.mode=COARSE?'phone':'computer';
-  else if(kind==='run_start'||kind==='leave')it.mode=d.mode;
-  else if(kind==='run_end'){it.mode=d.mode;it.bucket=band(d.secs||0);const sec=(d.sector||0)+1;TQ.push({kind:'run_sector',ref:REF,mode:d.mode,bucket:sec>=10?'10+':String(sec)});}
+  else if(kind==='run_start')it.mode=d.mode;
+  else if(kind==='leave'){it.mode=d.mode;if(!['end screen','replay','menu'].includes(d.mode))it.bucket=gb;}
+  else if(kind==='run_end'){it.mode=d.mode;it.bucket=band(d.secs||0);const sec=(d.sector||0)+1;TQ.push({kind:'run_sector',ref:REF,mode:d.mode,bucket:sec>=10?'10+':String(sec)});
+    TQ.push({kind:'run_gates',ref:REF,mode:(META.runs===0?'first':'later')+' '+(d.reason==='Run ended'?'quit':'time'),bucket:gb});}
   else if(kind==='share')it.mode=d.what;
   else if(kind!=='install')return;
   TQ.push(it);clearTimeout(tqT);tqT=setTimeout(flushTally,3000);
@@ -2125,7 +2132,7 @@ function frame(now){
       if(S.mode==='fly'&&!S.draft){
         if(S.ot>0){S.ot-=dt;otBeat-=rdt;if(otBeat<=0){otBeat=.72;tone(58,.16,.5,'sine',40);tone(52,.16,.4,'sine',36,.2);buzz(20);}
           if(S.ot<=0){S.ot=0;endRun('Out of time');}}
-        else if(!S.introFly){S.time-=dt*(S.ev==='crunch'?1.6:1)*(1+.11*S.sector);
+        else if(!S.introFly){S.time-=dt*(S.ev==='crunch'?1.6:1)*(1+.11*S.sector)*(1-.15*(S.rk||0));
           if(S.time<8){const b=Math.ceil(S.time);if(b<S.beep&&b>0)tone(880,.09,.2,'square');S.beep=b;}else S.beep=99;
           /* out of time is not quite the end: the engine dies and you get one glide to reach the gate */
           if(S.time<=0){S.time=0;S.ot=5;otBeat=0;banner('Last gasp','Engine out. Reach the gate to stay in the air.');tone(200,.8,.3,'sawtooth',60);buzz([60,40,60]);}}

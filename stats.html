@@ -86,6 +86,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:13px;margin:8px 0}
         <section><h2>How far runs get</h2><p class="note">Finished runs by the sector they ended in.</p><div class="bars" id="tSec"></div></section>
         <section><h2>Where sessions end</h2><p class="note">What the player was doing when they left the game.</p><table id="tEndTable"></table></section>
       </div>
+      <section><h2>Where runs stop</h2><p class="note">Gates passed before a run ended, for players’ first runs and later ones, and before players left mid-flight. First runs get extra time that fades out over three runs.</p><table id="tGateTable"></table><p class="note" id="tQuit"></p></section>
       <div class="two">
         <section><h2>Runs by kind</h2><p class="note">Runs started: free flight, the Daily Run (official or practice), ghost races, and the opening dive.</p><table id="tModeTable"></table></section>
         <section><h2>Phone or computer</h2><p class="note">Visits by device.</p><table id="tDevTable"></table></section>
@@ -165,6 +166,10 @@ function renderTotals(T){
   if(!sec.length)bars('tSec',[['No data yet',0]]);
   table('tEndTable',[['Last screen'],['Sessions',1]],(T.session_ends||[]).map(e=>[PLACES[e.place]||e.place,fmt(e.sessions)]));
   table('tModeTable',[['Kind'],['Runs',1]],(T.modes||[]).map(m=>[MODES[m.mode]||m.mode||'other',fmt(m.runs)]));
+  const GB=['0','1','2','3-4','5-8','9+'],RG=T.run_gates||[],LG=T.leave_gates||[],cnt=(f,g)=>RG.filter(x=>f(x.kind)&&x.gates===g).reduce((a,x)=>a+Number(x.runs),0);
+  table('tGateTable',[['Gates passed'],['First runs',1],['Later runs',1],['Left mid-flight',1]],(RG.length||LG.length)?GB.map(g=>[g,fmt(cnt(k=>k.startsWith('first'),g)),fmt(cnt(k=>k.startsWith('later'),g)),fmt(LG.filter(x=>x.gates===g).reduce((a,x)=>a+Number(x.sessions),0))]):[]);
+  const q=RG.filter(x=>x.kind.endsWith('quit')).reduce((a,x)=>a+Number(x.runs),0),all=RG.reduce((a,x)=>a+Number(x.runs),0);
+  $('tQuit').textContent=all?'Of '+fmt(all)+' finished runs, the clock ran out in '+fmt(all-q)+' and the player ended '+fmt(q)+'.':'';
   table('tDevTable',[['Device'],['Visits',1],['Share',1]],dev.map(x=>[x.device==='phone'?'Phone or tablet':x.device==='computer'?'Computer':x.device||'other',fmt(x.visits),pct(x.visits,sum(dev,'visits'))]));
 }
 function renderDetails(s){

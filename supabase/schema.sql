@@ -132,7 +132,8 @@ create policy "add events" on public.events for insert to anon, authenticated wi
 -- ---------------------------------------------------------------------------------------------------------------
 -- Daily totals, from every player who has not said no: counters only. No ID of any kind, no row per visit; each call
 -- adds 1 to a counter for today (UTC). The game sends: visits (by channel, phone or computer), runs started (by mode),
--- runs finished (by mode and length band), sector reached, shares, installs, and where sessions ended.
+-- runs finished (by mode and length band), sector reached, gates passed (first runs and later ones, and whether the
+-- clock ran out or the player ended it), shares, installs, and where sessions ended (with gates passed when mid-flight).
 create table if not exists public.tallies (
   day date not null,
   kind text not null,
@@ -157,7 +158,7 @@ begin
     exit when c > 20;
     continue when jsonb_typeof(it) <> 'object';
     k := it->>'kind'; r := coalesce(it->>'ref', ''); m := coalesce(it->>'mode', ''); b := coalesce(it->>'bucket', '');
-    continue when k is null or k not in ('visit', 'run_start', 'run_end', 'run_sector', 'share', 'install', 'leave');
+    continue when k is null or k not in ('visit', 'run_start', 'run_end', 'run_sector', 'run_gates', 'share', 'install', 'leave');
     continue when r !~ '^[a-z0-9-]{0,32}$' or m !~ '^[a-z ]{0,16}$' or b !~ '^[a-z0-9+-]{0,8}$';
     insert into tallies (day, kind, ref, mode, bucket, n) values (d, k, r, m, b, 1)
       on conflict (day, kind, ref, mode, bucket) do update set n = tallies.n + 1;
@@ -246,7 +247,11 @@ as $$
       'sectors', (select coalesce(jsonb_agg(jsonb_build_object('sector', bucket, 'runs', n)), '[]'::jsonb)
                   from (select bucket, sum(n) as n from tl where kind = 'run_sector' group by 1) x),
       'session_ends', (select coalesce(jsonb_agg(jsonb_build_object('place', mode, 'sessions', n) order by n desc), '[]'::jsonb)
-                       from (select mode, sum(n) as n from tl where kind = 'leave' group by 1 order by 2 desc limit 12) x)
+                       from (select mode, sum(n) as n from tl where kind = 'leave' group by 1 order by 2 desc limit 12) x),
+      'run_gates', (select coalesce(jsonb_agg(jsonb_build_object('kind', mode, 'gates', bucket, 'runs', n)), '[]'::jsonb)
+                    from (select mode, bucket, sum(n) as n from tl where kind = 'run_gates' group by 1, 2) x),
+      'leave_gates', (select coalesce(jsonb_agg(jsonb_build_object('gates', bucket, 'sessions', n)), '[]'::jsonb)
+                      from (select bucket, sum(n) as n from tl where kind = 'leave' and bucket <> '' group by 1) x)
     ),
     'updated', now()
   );
