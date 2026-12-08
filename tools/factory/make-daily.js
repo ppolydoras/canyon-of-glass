@@ -4,6 +4,8 @@
 // when the machine renders slowly (no graphics card is needed).
 //
 // usage: node tools/factory/make-daily.js [--out out] [--seconds 15] [--preroll 6] [--day N] [--three path/to/three.min.js] [--offline]
+//   --size WxH: the frame size, 720x1280 by default (a vertical Short); 1280x720 for a landscape video
+//   --no-end: leave out the closing card (for a segment of a longer video)
 //   --preroll: seconds flown before filming starts, so the video opens on the day's own route (every run starts on
 //   the same street; days part ways between 4 and 8 seconds in)
 //   --three, --offline: for machines that cannot reach the CDN (load three.js from a file, block other requests)
@@ -24,6 +26,8 @@ const FPS = 30;
 const SECS = Number(arg.seconds) || 15;
 const FRAMES = Math.round(FPS * SECS);
 const PRE = arg.preroll != null ? Number(arg.preroll) : 6;
+const [W, H] = String(arg.size || '720x1280').split('x').map(Number);
+const END = arg['no-end'] ? 1e9 : SECS;   // the closing card fades in over the last 2.6 s of the clip
 const day = Number(arg.day) || dailyNum(new Date());
 const out = path.resolve(arg.out || 'out');
 const frames = path.join(out, 'frames');
@@ -34,7 +38,7 @@ const base = 'daily-' + day;
   fs.mkdirSync(frames, { recursive: true });
   const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   // a phone-shaped touch screen: the game's touch flight assist flies the autopilot smoothly
-  const ctx = await browser.newContext({ viewport: { width: 720, height: 1280 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   await page.addInitScript(() => { window.__noAdapt = true; });
   page.on('pageerror', (e) => console.error('page error:', e.message));
@@ -55,7 +59,7 @@ const base = 'daily-' + day;
   const shots = [];
   const t0 = Date.now();
   for (let i = 0; i < FRAMES; i++) {
-    const info = await page.evaluate(([ms, t, total]) => { window.__film.step(ms, t, total); return window.__film.info(); }, [1000 / FPS, i / FPS, SECS]);
+    const info = await page.evaluate(([ms, t, total]) => { window.__film.step(ms, t, total); return window.__film.info(); }, [1000 / FPS, i / FPS, END]);
     if (info.shot) shots.push(i);
     fs.writeFileSync(path.join(frames, String(i).padStart(5, '0') + '.jpg'), await page.screenshot({ type: 'jpeg', quality: 90 }));
     if (i % 30 === 0) console.log(`frame ${i}/${FRAMES} · ${Math.round((Date.now() - t0) / 1000)} s · ${JSON.stringify(info)}`);

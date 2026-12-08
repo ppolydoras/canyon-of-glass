@@ -34,7 +34,9 @@ function captions(day, date, look) {
     title: 'Daily Run #' + day + name,
     tiktok: { text: `${hook} Daily Run #${day} of Canyon of Glass, free in your browser. Link in bio. ${TAGS} #gaming${sat}`, bioLink: link('tiktok') },
     instagram: { text: `${hook}\n\nDaily Run #${day} of Canyon of Glass: the same route for everyone today. Free, in your browser. Link in bio.\n\n${TAGS} #gamedev`, bioLink: link('ig') },
-    youtube: { title: `Daily Run #${day}${name} · Canyon of Glass #shorts`, description: `${hook} Fly today’s route free in your browser: ${link('yt')}\n\n${TAGS}` },
+    // Shorts can't hold clickable links (YouTube's rule), so the description points to the channel page and the Short's
+    // related video, where the link is clickable; the address stays in the text for anyone who types it
+    youtube: { title: `${hook} · Daily Run #${day}${name} #shorts`, description: `${hook} Play it free in your browser: tap the related video above, or the link on the channel page.\n\n${link('yt')}\n\n${TAGS}` },
     bluesky: { text: `${hook} Daily Run #${day} is live: ${link('bsky')}${sat}`, link: link('bsky') },
     mastodon: { text: `${hook} Daily Run #${day} is live, free in your browser: ${link('masto')}\n\n#IndieGame #BrowserGame #GameDev${sat}` },
     discord: { text: `**Daily Run #${day}**${look ? ` (${look})` : ''} is live. ${hook}\n${link('discord')}` },
