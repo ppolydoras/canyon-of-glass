@@ -49,7 +49,7 @@ Add these to the address, for example `index.html?debug`:
 
 ## Automated distribution
 
-Every morning the **Daily content** workflow (`.github/workflows/daily-content.yml`) films today's Daily Run on autopilot (`tools/factory/make-daily.js`, using the game's `?film` mode), publishes the video, a thumbnail and captions as a release, and posts them to the game's own accounts. Each day's film has its own look (Clear Noon, Golden Hour, Neon Night, Thunder or First Light) and camera style (chase, three-quarter or drone), named in the title, so the series repeats a combination only every 15 days. The same day always gives the same film. Films carry the game's own sound and music, recorded on the film's clock so they match the pictures exactly. The newest kit, with a Copy button per caption, is at https://ppolydoras.github.io/canyon-of-glass/kit.html, for the platforms that are posted by hand (TikTok, Instagram, YouTube). Run it any time from the repository's **Actions** tab: **Daily content → Run workflow**.
+Every morning the **Daily content** workflow (`.github/workflows/daily-content.yml`) films today's Daily Run on autopilot (`tools/factory/make-daily.js`, using the game's `?film` mode), publishes the video, a thumbnail and captions as a release, posts them to the game's own accounts and uploads the video to the game's YouTube channel as a Short. Each day's film has its own look (Clear Noon, Golden Hour, Neon Night, Thunder or First Light) and camera style (chase, three-quarter or drone), named in the title, so the series repeats a combination only every 15 days. The same day always gives the same film. Films carry the game's own sound and music, recorded on the film's clock so they match the pictures exactly. The newest kit, with a Copy button per caption, is at https://ppolydoras.github.io/canyon-of-glass/kit.html, for the platforms that are posted by hand (TikTok, Instagram, and YouTube until its upload is set up). Run it any time from the repository's **Actions** tab: **Daily content → Run workflow**.
 
 Each channel switches on when its secrets exist (repository **Settings → Secrets and variables → Actions → New repository secret**):
 
@@ -61,6 +61,24 @@ Each channel switches on when its secrets exist (repository **Settings → Secre
 | Bluesky | `BLUESKY_HANDLE`, `BLUESKY_APP_PASSWORD` | Settings → Privacy and security → App passwords. Say in the bio that posts are automated |
 
 The **Weekly report** workflow sends last week's statistics privately to the owner on Mondays: `DISCORD_REPORT_WEBHOOK_URL` (a webhook of a private channel) and/or `TELEGRAM_REPORT_CHAT_ID` (your own chat with the bot; send it a message, then find the id at `https://api.telegram.org/bot<token>/getUpdates`).
+
+### YouTube uploads
+
+`tools/factory/youtube.js` uploads the day's video to the game's own channel with the YouTube title, description and tags from the post kit, in the Gaming category and declared not made for kids. A vertical clip under 3 minutes is a Short. It looks at the channel's newest uploads first and skips a day already there (a Short uploaded by hand counts, if its title names the Daily Run, e.g. `Daily Run #12`), so running the workflow again never uploads twice. Running it by hand offers **public**, **private** (to test) or **skip**.
+
+Set it up once, signed in with the Google account that owns the channel:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable **YouTube Data API v3**.
+2. Set up the OAuth consent screen as **External**, then press **Publish app** so its status is **In production**. An app left in Testing loses its sign-in after 7 days. Google calls the app unverified when you sign in; that is fine for your own channel.
+3. Create an OAuth client of type **Web application** with the authorised redirect URI `https://developers.google.com/oauthplayground`.
+4. In the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground), open the gear, tick **Use your own OAuth credentials** and enter the client ID and secret. In Step 1 enter the scopes `https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly`, press **Authorize APIs** and sign in, choosing the channel if asked. In Step 2 press **Exchange authorization code for tokens** and copy the refresh token.
+5. Save the repository secrets `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and `YOUTUBE_REFRESH_TOKEN`.
+
+Three things to know:
+
+- Uploads from an API project that has not passed YouTube's audit are locked as private. The step says so in its log when that happens. Apply with the [YouTube API Services audit form](https://support.google.com/youtube/contact/yt_api_form), describing a script that uploads one video a day to your own channel, with no other users.
+- The API can't set a Short's related video or pin a comment: do those in YouTube Studio.
+- If the sign-in fails with `invalid_grant`, the refresh token has expired or been revoked (changing the Google password does this): make a new one with step 4.
 
 Posting into communities (Reddit, Hacker News, Product Hunt) is never automated: their rules forbid it.
 

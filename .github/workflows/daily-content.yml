@@ -1,11 +1,18 @@
 name: Daily content
 
-# Films today's Daily Run, publishes the post kit as a release (shown on kit.html) and posts it to the
-# game's own accounts whose secrets are set. Runs every morning, or by hand from the Actions tab.
+# Films today's Daily Run, publishes the post kit as a release (shown on kit.html), posts it to the game's own
+# accounts and uploads it to the game's YouTube channel, each only where its secrets are set. Runs every morning, or
+# by hand from the Actions tab.
 on:
   schedule:
     - cron: '17 5 * * *'   # 05:17 UTC: the new route has started in Europe
   workflow_dispatch:
+    inputs:
+      youtube:
+        description: 'YouTube upload (a day already on the channel is never uploaded again)'
+        type: choice
+        options: [public, private, skip]
+        default: public
 
 permissions:
   contents: write   # to create the day's release
@@ -32,6 +39,7 @@ jobs:
         run: node tools/factory/make-daily.js --out out --seconds 15
 
       - name: Publish the post kit as a release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -52,3 +60,13 @@ jobs:
           BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
           BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
         run: node tools/factory/publish.js out
+
+      # runs even if posting to the other accounts failed; README: "YouTube uploads"
+      - name: Upload to YouTube
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_PRIVACY: ${{ inputs.youtube || 'public' }}
+        run: node tools/factory/youtube.js out
