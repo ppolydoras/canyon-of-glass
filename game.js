@@ -3,6 +3,11 @@
 const BOOT=performance.now();
 /* address switches: ?debug overlay, ?menu skips the opening dive, ?fps=N frame cap */
 const QS=new URLSearchParams(location.search);
+/* a film is drawn slower than real time, so in film mode the page's own timers and CSS animations (pop-ups, banners)
+   run on the film's clock instead (see filmStep) */
+const FILM_Q=QS.has('film')?{ui:0,jobs:[]}:null;
+function later(sec,fn){if(!FILM_Q)return setTimeout(fn,sec*1000);const j={at:FILM_Q.ui+sec,fn,off:false};FILM_Q.jobs.push(j);return j;}
+function unlater(h){if(h&&typeof h==='object')h.off=true;else clearTimeout(h);}
 const DBG=QS.has('debug')?{ticks:[],ft:[],first:0,next:0,el:null,txt:'',tag:'',tagT:-1e9,longs:[],rc:0}:null;
 function dbgTag(t){if(DBG){DBG.tag=t;DBG.tagT=performance.now();}}
 if(!window.THREE){document.documentElement.classList.remove('first');document.getElementById('err').textContent='The 3D library could not load. Check your connection and reload.';return;}
@@ -1279,7 +1284,7 @@ window.addEventListener('keydown',e=>{if(typing(e))return;if(e.code==='Enter'&&!
 /* ---------- feedback: pops, banners, the loot reel ---------- */
 let popN=0;
 function pop(txt,cls){dbgTag('pop');const e=document.createElement('div');e.className='pop '+(cls||'');e.textContent=txt;e.style.top=((popN++%3)*40)+'px';
-  pops.appendChild(e);setTimeout(()=>e.remove(),/big/.test(cls||'')?1900:1150);}
+  pops.appendChild(e);later(/big/.test(cls||'')?1.9:1.15,()=>e.remove());}
 let bnTimer=0;
 /* coaching tips: each one shows once ever, one at a time, at the moment it matters */
 const coachEl=$('coach'),coachQ=[];let coachT=0;
@@ -1298,7 +1303,7 @@ function coachCheck(){
   if(S.gates>=2)coach('boost',COARSE?'Hold BOOST to fly faster. Skimming walls refills it.':'Hold Shift to boost. Skimming walls refills it.');
   if(S.time<15)coach('clock','Gates add time, and Perfects add the most.');
 }
-function banner(t,s){dbgTag('banner');$('bnT').textContent=t;$('bnS').textContent=s||'';const b=$('banner');b.style.opacity=1;clearTimeout(bnTimer);bnTimer=setTimeout(()=>{b.style.opacity=0;},2800);}
+function banner(t,s){dbgTag('banner');$('bnT').textContent=t;$('bnS').textContent=s||'';const b=$('banner');b.style.opacity=1;unlater(bnTimer);bnTimer=later(2.8,()=>{b.style.opacity=0;});}
 const REEL={on:false,t:0,next:0,cur:null,show:0},REELQ=[];
 const reelEl=$('reel'),reelTxt=$('reelTxt'),reelTier=$('reelTier');
 function rollTier(minT,boost){
@@ -2158,7 +2163,7 @@ function frame(now){
       bCombo.style.transform='scaleX('+S.combo.toFixed(3)+')';
       bMission.style.transform='scaleX('+(S.mission?Math.min(1,S.mission.prog/S.mission.goal):1).toFixed(3)+')';
       clock.classList.toggle('low',S.time<8);document.body.classList.toggle('fever',S.feverOn);
-      let c=S.daily?'<span class="chip">Daily #'+S.daily+(S.dailyOfficial?'':' practice')+'</span>':'';
+      let c=S.daily?'<span class="chip">Daily #'+S.daily+(S.dailyOfficial||FILM?'':' practice')+'</span>':'';
       if(S.rival)c+='<span class="chip ev">vs '+esc(S.rival.nick)+'</span>';
       if(S.ev){const left=GPS-S.gates%GPS;c+='<span class="chip ev">'+EVENTS[S.ev].n+' · '+left+(left===1?' gate':' gates')+'</span>';}
       if(S.ot>0)c+='<span class="chip warn">Last gasp '+S.ot.toFixed(1)+' s</span>';
@@ -2223,26 +2228,32 @@ document.documentElement.classList.remove('first');
 initNet();
 /* ---------- film mode (?film): the content factory flies today's Daily Run on autopilot and films it ----------
    The factory steps time one video frame at a time, so the clip is smooth however slowly the machine renders.
-   Two formats take turns by day: the route (today's Daily Run: a chase camera, a head-on shot through each gate, a
-   title card and an end card) and the stunt reel (set pieces around the city; see below). */
+   Three formats take turns by day: the route (today's Daily Run: a chase camera, a head-on shot through each gate, a
+   title card and an end card), the pilot's view (the same route as a player sees it, score, pop-ups and all, with a
+   stretch on the nose camera under afterburner) and the stunt reel (set pieces around the city; see below). */
 const FILM=QS.has('film')?{t:0,stepping:false,day:0,shot:null,hold:0,camP:new V3(),look:0,style:'chase',camS:new V3(),camT:new V3(),camOn:false,side:1,at:0,music:0,cycle:false,fmt:'route',slow:1}:null;
 /* each day's film has its own look (light and weather) and camera style, so a daily series does not repeat itself:
-   five looks and three styles in step make 15 different days before a pair comes back. Odd-numbered days fly the
-   route, even-numbered days the stunt reel (tools/factory/captions.js follows the same rule for the captions). */
-const FILM_STYLES=['chase','angle','drone'],FILM_FORMATS=['route','stunts'];
-function filmPlan(day){const d=Math.max(1,day|0)-1;return {look:d%ENVS.length,style:FILM_STYLES[d%FILM_STYLES.length],fmt:FILM_FORMATS[d%2]};}
+   five looks and three styles in step make 15 different days before a pair comes back. The format goes by the day's
+   number: a multiple of 3 flies the route, one more the pilot's view, two more the stunt reel
+   (tools/factory/captions.js follows the same rule for the captions). */
+const FILM_STYLES=['chase','angle','drone'],FILM_FORMATS=['route','pilot','stunts'];
+const PILOT_NOSE=[7,10.5];   // the pilot's view: seconds on the nose camera, under afterburner
+function filmPlan(day){const d=Math.max(1,day|0)-1;return {look:d%ENVS.length,style:FILM_STYLES[d%FILM_STYLES.length],fmt:FILM_FORMATS[(d+1)%3]};}
 function filmStart(day,plan){
   const de=document.documentElement;de.classList.add('film');de.classList.remove('first');
   FILM.day=day||dailyNum();const pl=Object.assign(filmPlan(FILM.day),plan||{});FILM.look=((pl.look|0)%ENVS.length+ENVS.length)%ENVS.length;
   FILM.cycle=pl.style==='cycle';FILM.style=FILM.cycle?'chase':FILM_STYLES.includes(pl.style)?pl.style:'chase';FILM.camOn=false;FILM.music=pl.music==null?4:+pl.music;FILM.at=0;
   startRun({daily:FILM.day,film:true});envGo(ENVS[FILM.look],true);S.inv=1e9;coachClear();FILM.t=performance.now();FILM.shot=null;FILM.slow=1;
-  FILM.fmt=pl.fmt==='stunts'&&stuntPlan(FILM.day)?'stunts':'route';   // a day whose city offers too few stunts flies the route
-  const stunts=FILM.fmt==='stunts';$('filmTitle').classList.toggle('small',stunts);
+  FILM.fmt=pl.fmt==='stunts'?(stuntPlan(FILM.day)?'stunts':'route'):pl.fmt==='pilot'?'pilot':'route';   // a day whose city offers too few stunts flies the route
+  const stunts=FILM.fmt==='stunts',pilot=FILM.fmt==='pilot';$('filmTitle').classList.toggle('small',stunts);de.classList.toggle('pilot',pilot);
   $('filmDay').textContent=pl.title||(stunts?'Stunt reel':'Daily Run #'+FILM.day);
   $('filmSub').textContent=pl.sub||(stunts?'Canyon of Glass\n'+ENVS[FILM.look].name:ENVS[FILM.look].name+'\nOne route for everyone today');
-  $('filmTitle').style.opacity=stunts?0:1;$('filmEnd').style.opacity=0;
+  $('filmTitle').style.opacity=stunts||pilot?0:1;$('filmEnd').style.opacity=0;FILM.nose=false;touchBoost=false;
   if(stunts)stuntStart();
+  if(pilot){$('tagT').textContent='Pilot\u2019s view';$('tagS').textContent='Daily Run #'+FILM.day+' \u00b7 '+ENVS[FILM.look].name;$('filmTag').style.opacity=0;}
 }
+/* the afterburner only on a clear straight: at full burn the jet turns too wide for a street corner */
+function filmClearAhead(){if(Math.abs(stick.x)>.3)return false;for(let d=40;d<=420;d+=20)if(boxDist(pos.x+fwd.x*d,pos.y+fwd.y*d,pos.z+fwd.z*d)<16)return false;return true;}
 /* the autopilot follows the route 150 m ahead, like a careful player; the touch flight assist does the rest */
 function filmPilot(){
   const R=route;if(!R||R.length<2)return;let bs=0,bd=1e9,acc=0;const segs=[];
@@ -2255,15 +2266,27 @@ function filmPilot(){
   stick.x=Math.max(-1,Math.min(1,-e*1.8));stick.y=Math.max(-1,Math.min(1,(ty-pos.y)/50));
 }
 function filmStep(ms,t,total){
-  FILM.at=t;S.time=Math.max(S.time,40);S.inv=1e9;
+  FILM_Q.ui+=ms/1000;for(const j of FILM_Q.jobs)if(!j.off&&j.at<=FILM_Q.ui){j.off=true;j.fn();}FILM_Q.jobs=FILM_Q.jobs.filter(j=>!j.off);
+  FILM.at=t;S.time=Math.max(S.time,FILM.fmt==='pilot'?9:40);S.inv=1e9;   // the pilot's view lets the clock run, as a player sees it
   if(S.draft){const c=document.querySelector('#draft .card');if(c){$('draft').classList.add('ready');c.click();}}
   if(FILM.fmt==='stunts')stuntStep(t,total);
-  else{if(S.mode==='fly')filmPilot();$('filmTitle').style.opacity=t<3.2?1:Math.max(0,1-(t-3.2)/.5);}
+  else{if(S.mode==='fly')filmPilot();
+    if(FILM.fmt==='pilot'){FILM.nose=t>=PILOT_NOSE[0]&&t<PILOT_NOSE[1];touchBoost=FILM.nose&&S.boost>.08&&filmClearAhead();
+      $('filmTag').style.opacity=t<.2?0:t<.5?(t-.2)/.3:t<3.2?1:Math.max(0,1-(t-3.2)/.4);}
+    else $('filmTitle').style.opacity=t<3.2?1:Math.max(0,1-(t-3.2)/.5);}
   $('filmEnd').style.opacity=t>total-2.6?Math.min(1,(t-(total-2.6))/.4):0;
   FILM.t+=ms;FILM.stepping=true;try{frame(FILM.t);}finally{FILM.stepping=false;}
+  /* CSS animations and transitions (pop-ups, the banner) follow the film's clock too */
+  for(const a of document.getAnimations()){if(a.__f===undefined){a.__f=FILM_Q.ui;a.pause();}a.currentTime=(FILM_Q.ui-a.__f)*1000;}
 }
 /* head-on through the gate: the camera waits beyond the ring and the plane comes at it */
+const NOSE=new V3();
 function filmCam(rdt){
+  if(FILM.fmt==='pilot'){   // the player's own camera, but for a stretch on the nose, rolling with the jet
+    if(!FILM.nose)return;camera.quaternion.copy(plane.quaternion);camera.position.copy(NOSE.set(0,1.3,-5.2).applyQuaternion(plane.quaternion).add(pos));
+    camera.fov=fovFor(80);camera.updateProjectionMatrix();
+    sky.position.copy(camera.position);U.camPos.value.copy(camera.position);
+    U.camCell.value.set(Math.round((camera.position.x+HALF)/CELL),Math.round((camera.position.z+HALF)/CELL));return;}
   beam.visible=beamX.visible=ghost.visible=false;   // the guide-light pillar and see-through ring help players, not trailers
   if(FILM.fmt==='stunts'){stuntCam(rdt);return;}
   const G=ringM[0].position,dx=pos.x-G.x,dy=pos.y-G.y,dz=pos.z-G.z,sd=dx*gN.x+dy*gN.y+dz*gN.z,lat=Math.sqrt(Math.max(0,dx*dx+dy*dy+dz*dz-sd*sd));
@@ -2472,9 +2495,9 @@ async function filmAudioRender(){
   for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,d[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true);}
   const u=new Uint8Array(buf);let bin='';for(let i=0;i<u.length;i+=32768)bin+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(bin);
 }
-if(FILM)window.__film={start:filmStart,step:filmStep,plan:filmPlan,audio:filmAudio,renderAudio:filmAudioRender,info:()=>({day:FILM.day,look:ENVS[FILM.look].name,fmt:FILM.fmt,style:FILM.fmt==='stunts'?'stunt cameras':FILM.style,mode:S.mode,planeVis:plane.visible,gates:S.gates,perf:S.perf,
+if(FILM)window.__film={start:filmStart,step:filmStep,plan:filmPlan,audio:filmAudio,renderAudio:filmAudioRender,info:()=>({day:FILM.day,look:ENVS[FILM.look].name,fmt:FILM.fmt,style:FILM.fmt==='stunts'?'stunt cameras':FILM.fmt==='pilot'?'pilot view':FILM.style,mode:S.mode,planeVis:plane.visible,gates:S.gates,perf:S.perf,
   shot:FILM.fmt==='stunts'?STUNT.hero:!!FILM.shot,styleCam:FILM.camOn,y:Math.round(pos.y),
-  secs:FILM.fmt==='stunts'?STUNT.secs:15,preroll:FILM.fmt==='stunts'?0:6,
+  secs:FILM.fmt==='stunts'?STUNT.secs:FILM.fmt==='pilot'?18:15,preroll:FILM.fmt==='stunts'?0:6,
   stunts:FILM.fmt==='stunts'?STUNT.list.map(k=>k+' '+(STUNT.rails[k].where||'')):[],seg:STUNT.seg,near:+S.lastNear.toFixed(1),slow:+ts.toFixed(2),
   cam:[camera.position.x,camera.position.y,camera.position.z].map(Math.round),at:[pos.x,pos.y,pos.z].map(Math.round)})};
 

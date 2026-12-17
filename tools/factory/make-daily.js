@@ -86,10 +86,10 @@ const base = 'daily-' + day;
   await browser.close();
 
   // capped at 3.5 Mbit/s: about 6 MB for 15 s, under Discord's 10 MB limit for webhooks
-  // the sound is levelled to -14 LUFS, the loudness YouTube and TikTok play at
+  // the sound is levelled to -14 LUFS, the loudness YouTube and TikTok play at, with a limiter so no peak clips
   const rate = String(arg.maxrate || '3500k'), buf = (parseInt(rate, 10) * 2) + 'k';
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(frames, '%05d.jpg'),
-    ...(wav ? ['-i', wav, '-c:a', 'aac', '-b:a', '128k', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-ar', '44100', '-shortest'] : []),
+    ...(wav ? ['-i', wav, '-c:a', 'aac', '-b:a', '128k', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.8:level=disabled', '-ar', '44100', '-shortest'] : []),
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-maxrate', rate, '-bufsize', buf, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, base + '.mp4')]);
   if (wav) fs.rmSync(wav, { force: true });
   // the thumbnail: the middle of the head-on gate shots if there were any (a stunt reel: the middle of its first stunt's

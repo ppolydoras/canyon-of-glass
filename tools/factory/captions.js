@@ -18,7 +18,14 @@ const HOOKS = [
   'Today’s route has a corner that eats beginners.',
   'Fly it once for real. Practise as much as you like.',
 ];
-// the stunt reel's hooks (even-numbered days): what the stunts in it are
+// the pilot's view's hooks: the route as a player sees it
+const PILOT_HOOKS = [
+  'This is what playing it looks like.',
+  'Today’s route from the pilot’s seat.',
+  'Score, gates and close shaves, as a player sees them.',
+  'Could you hold a Perfect streak like this?',
+];
+// the stunt reel's hooks: what the stunts in it are
 const STUNT_HOOKS = [
   'Under the skybridge, down to the street, along the glass.',
   'Three metres under the skybridge at 540 km/h.',
@@ -28,14 +35,16 @@ const STUNT_HOOKS = [
 ];
 const TAGS = '#indiegame #browsergame #flightgame #dailychallenge';
 
-// the film's format by day, the same rule as filmPlan in game.js: the route on odd-numbered days, the stunt reel on even
-const formatOf = (day) => (day % 2 === 0 ? 'stunts' : 'route');
+// the film's format by day, the same rule as filmPlan in game.js: a multiple of 3 is the route, one more the pilot's
+// view, two more the stunt reel
+const formatOf = (day) => ['route', 'pilot', 'stunts'][day % 3];
 
 // look: the name of the day's film look (light and weather), as the game reports it, e.g. 'Neon Night'
 // fmt: the film's format ('route' or 'stunts'), as the game reports it; by default the day's own
 function captions(day, date, look, fmt) {
   fmt = fmt || formatOf(day);
-  const hook = fmt === 'stunts' ? STUNT_HOOKS[Math.floor(day / 2) % STUNT_HOOKS.length] : HOOKS[(day - 1) % HOOKS.length];
+  const hook = fmt === 'stunts' ? STUNT_HOOKS[Math.floor(day / 3) % STUNT_HOOKS.length]
+    : fmt === 'pilot' ? PILOT_HOOKS[Math.floor(day / 3) % PILOT_HOOKS.length] : HOOKS[(day - 1) % HOOKS.length];
   // Saturday posts join #ScreenshotSaturday, a feed many players and developers follow
   const sat = (date || new Date()).getDay() === 6 ? ' #ScreenshotSaturday' : '';
   const link = (ref) => URL + '?ref=' + ref;
