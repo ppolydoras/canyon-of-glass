@@ -84,6 +84,8 @@ Posting into communities (Reddit, Hacker News, Product Hunt) is never automated:
 
 ## Privacy
 
+The page for players is [privacy.html](https://ppolydoras.github.io/canyon-of-glass/privacy.html); it is also the privacy policy address on the Google sign-in screen for YouTube uploads.
+
 The game collects two kinds of anonymous play statistics. Both stop if the player says no, and a browser's Global Privacy Control counts as a no.
 
 - **Daily totals, from every player who has not said no.** Counters only, added up per day: visits (by channel tag, phone or computer), runs started (by kind), runs finished (by length band and the sector reached), shares, installs, and where sessions ended. They carry no ID of any kind, nothing is stored on the device for them, and no visit is ever stored as a row of its own: each one only adds 1 to a total for the day.

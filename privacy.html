@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Canyon of Glass privacy</title>
+<meta name="description" content="What Canyon of Glass, a free browser flight game, keeps about players, and what it never collects.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:light;--surface:#ffffff;--text:#191919;--text-2:#5f5f5f;--rule:#e3e3e1;--accent:#0a7c64;font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--surface:#191919;--text:#efefef;--text-2:#a3a3a3;--rule:#333333;--accent:#5fffd7}}
+:root[data-theme="dark"]{color-scheme:dark;--surface:#191919;--text:#efefef;--text-2:#a3a3a3;--rule:#333333;--accent:#5fffd7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--text)}
+main{max-width:720px;margin:0 auto;padding:8px 16px 56px}
+h1{font-size:30px;line-height:1.15;margin:24px 0 6px}
+.lead{font-size:18px;color:var(--text-2);margin:0 0 8px}
+.date{font-size:14px;color:var(--text-2);margin:0 0 24px}
+h2{font-size:19px;margin:32px 0 8px;padding-top:16px;border-top:1px solid var(--rule)}
+a{color:var(--accent)}
+ul{padding-left:20px}li{margin:4px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Privacy</h1>
+  <p class="lead">Canyon of Glass is a free browser game with no ads and no accounts. It collects no names, email addresses or locations, and does not track you across other sites.</p>
+  <p class="date">Last updated 17 December 2026 · <a href="./">Play the game</a></p>
+
+  <h2>Play statistics</h2>
+  <p>The game asks whether you want to share statistics. Both kinds below stop if you say no, and a browser's Global Privacy Control signal counts as a no. You can change your answer at any time in the hangar.</p>
+  <ul>
+    <li><strong>Daily totals, unless you say no.</strong> Counters added up per day: visits (by the link you came from, and phone or computer), runs started and finished (with the run's length band and how far it got), shares, installs and where a session ended. They carry no ID of any kind, and nothing is stored on your device for them. A visit is never stored on its own; it only adds 1 to that day's total.</li>
+    <li><strong>Detailed statistics, only if you say yes.</strong> A random ID for your device (made only when you say yes and deleted when you turn statistics off), a session ID, the link you came from, and events such as runs started and finished, shares, installs and where a session ended. This shows how many players come back.</li>
+  </ul>
+
+  <h2>Daily Run results, nicknames and friend leagues</h2>
+  <p>Nothing here is stored until you choose a nickname. Then your device signs in anonymously and gets a random ID; there is no account, password or email address. With it the game stores your nickname, your official Daily Run results (score, how far you flew, how you passed each gate, and the recording of the flight used for ghost races) and the friend leagues you create or join. Nicknames, results and recordings are visible to other players, because leaderboards and ghost races need them. Choose a nickname that does not identify you if you prefer.</p>
+
+  <h2>On your device</h2>
+  <p>The game keeps its settings, progress, today's results, your league list and its anonymous sign-in in your browser's local storage. Clearing this site's data in your browser removes all of it from your device.</p>
+
+  <h2>Services the game uses</h2>
+  <ul>
+    <li><a href="https://pages.github.com/">GitHub Pages</a> hosts the game; <a href="https://supabase.com/">Supabase</a> stores the statistics, results, nicknames and leagues.</li>
+    <li>The page loads its fonts from <a href="https://fonts.google.com/">Google Fonts</a> and its 3D library from <a href="https://cdnjs.com/">cdnjs</a> (Cloudflare).</li>
+  </ul>
+  <p>As with any website, these services receive your IP address when your browser fetches files from them, under their own privacy policies.</p>
+
+  <h2>The game's videos</h2>
+  <p>The game's daily videos are filmed by the game itself on autopilot and uploaded to the game's own YouTube channel by a script that only its developer uses. They show no players and no player data.</p>
+
+  <h2>Questions and deletion</h2>
+  <p>To ask a question, or to have a nickname and its results deleted, open an issue on the game's <a href="https://github.com/ppolydoras/canyon-of-glass/issues">GitHub page</a> and give the nickname. The game's source code, including everything above, is public there.</p>
+</main>
+</body>
+</html>
