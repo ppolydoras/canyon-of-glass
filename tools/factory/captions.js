@@ -25,6 +25,13 @@ const PILOT_HOOKS = [
   'Score, gates and close shaves, as a player sees them.',
   'Could you hold a Perfect streak like this?',
 ];
+// the ghost duel's hooks: a race against a recorded run
+const DUEL_HOOKS = [
+  'Race a friend’s run, side by side.',
+  'Same route, two jets, one of them a ghost.',
+  'Every run you fly becomes a ghost to beat.',
+  'Can you catch the ghost before the gate?',
+];
 // crash and rewind's hooks: a stunt flown wrong, rewound, flown right
 const CRASH_HOOKS = [
   'Too high for the skybridge. Rewind.',
@@ -43,14 +50,14 @@ const STUNT_HOOKS = [
 const TAGS = '#indiegame #browsergame #flightgame #dailychallenge';
 
 // the film's format by day, the same rule as filmPlan in game.js: four formats in turn by the day's number
-const formatOf = (day) => ['pilot', 'crash', 'stunts', 'route'][day % 4];
+const formatOf = (day) => ['route', 'pilot', 'crash', 'duel', 'stunts'][day % 5];
 
 // look: the name of the day's film look (light and weather), as the game reports it, e.g. 'Neon Night'
 // fmt: the film's format ('route' or 'stunts'), as the game reports it; by default the day's own
 function captions(day, date, look, fmt) {
   fmt = fmt || formatOf(day);
-  const pick = (list) => list[Math.floor(day / 4) % list.length];
-  const hook = fmt === 'stunts' ? pick(STUNT_HOOKS) : fmt === 'pilot' ? pick(PILOT_HOOKS) : fmt === 'crash' ? pick(CRASH_HOOKS) : HOOKS[(day - 1) % HOOKS.length];
+  const pick = (list) => list[Math.floor(day / 5) % list.length];
+  const hook = fmt === 'stunts' ? pick(STUNT_HOOKS) : fmt === 'pilot' ? pick(PILOT_HOOKS) : fmt === 'crash' ? pick(CRASH_HOOKS) : fmt === 'duel' ? pick(DUEL_HOOKS) : HOOKS[(day - 1) % HOOKS.length];
   // Saturday posts join #ScreenshotSaturday, a feed many players and developers follow
   const sat = (date || new Date()).getDay() === 6 ? ' #ScreenshotSaturday' : '';
   const link = (ref) => URL + '?ref=' + ref;

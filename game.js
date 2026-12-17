@@ -2234,21 +2234,24 @@ initNet();
 const FILM=QS.has('film')?{t:0,stepping:false,day:0,shot:null,hold:0,camP:new V3(),look:0,style:'chase',camS:new V3(),camT:new V3(),camOn:false,side:1,at:0,music:0,cycle:false,fmt:'route',slow:1}:null;
 /* each day's film has its own look (light and weather) and camera style, so a daily series does not repeat itself:
    five looks and three styles in step make 15 different days before a pair comes back. The format goes by the day's
-   number: a multiple of 3 flies the route, one more the pilot's view, two more the stunt reel
-   (tools/factory/captions.js follows the same rule for the captions). */
-const FILM_STYLES=['chase','angle','drone'],FILM_FORMATS=['pilot','crash','stunts','route'];
+   number (FILM_FORMATS[day mod 5]; tools/factory/captions.js follows the same rule for the captions). */
+const FILM_STYLES=['chase','angle','drone'],FILM_FORMATS=['route','pilot','crash','duel','stunts'];
 const PILOT_NOSE=[7,10.5];   // the pilot's view: seconds on the nose camera, under afterburner
-function filmPlan(day){const d=Math.max(1,day|0)-1;return {look:d%ENVS.length,style:FILM_STYLES[d%FILM_STYLES.length],fmt:FILM_FORMATS[(d+1)%4]};}
+function filmPlan(day){const d=Math.max(1,day|0)-1;return {look:d%ENVS.length,style:FILM_STYLES[d%FILM_STYLES.length],fmt:FILM_FORMATS[(d+1)%5]};}
 function filmStart(day,plan){
   const de=document.documentElement;de.classList.add('film');de.classList.remove('first');
   FILM.day=day||dailyNum();const pl=Object.assign(filmPlan(FILM.day),plan||{});FILM.look=((pl.look|0)%ENVS.length+ENVS.length)%ENVS.length;
   FILM.cycle=pl.style==='cycle';FILM.style=FILM.cycle?'chase':FILM_STYLES.includes(pl.style)?pl.style:'chase';FILM.camOn=false;FILM.music=pl.music==null?4:+pl.music;FILM.at=0;
-  startRun({daily:FILM.day,film:true});envGo(ENVS[FILM.look],true);S.inv=1e9;coachClear();FILM.t=performance.now();FILM.shot=null;FILM.slow=1;
-  FILM.fmt=pl.fmt==='stunts'||pl.fmt==='crash'?(stuntPlan(FILM.day,pl.fmt)?pl.fmt:'route'):pl.fmt==='pilot'?'pilot':'route';   // a day whose city offers too few stunts flies the route
+  FILM.t=performance.now();FILM.lane=0;const ghostRec=pl.fmt==='duel'?duelGhost(FILM.day):null;FILM.lane=ghostRec?DUEL_LANE[1]:0;
+  startRun(Object.assign({daily:FILM.day,film:true},ghostRec?{rival:{rec:ghostRec,nick:'Ghost',score:0}}:{}));
+  envGo(ENVS[FILM.look],true);S.inv=1e9;coachClear();FILM.shot=null;FILM.slow=1;FILM.gap=0;FILM.dmode='';FILM.said=false;FILM.result=0;
+  FILM.fmt=pl.fmt==='stunts'||pl.fmt==='crash'?(stuntPlan(FILM.day,pl.fmt)?pl.fmt:'route'):pl.fmt==='pilot'?'pilot':pl.fmt==='duel'&&ghostRec?'duel':'route';   // a day whose city offers too few stunts flies the route
   FILM.reel=FILM.fmt==='stunts'||FILM.fmt==='crash';
   const stunts=FILM.reel,pilot=FILM.fmt==='pilot';$('filmTitle').classList.toggle('small',stunts);de.classList.toggle('pilot',pilot);
-  $('filmDay').textContent=pl.title||(FILM.fmt==='crash'?'Crash and rewind':stunts?'Stunt reel':'Daily Run #'+FILM.day);
-  $('filmSub').textContent=pl.sub||(stunts?'Canyon of Glass\n'+ENVS[FILM.look].name:ENVS[FILM.look].name+'\nOne route for everyone today');
+  const duel=FILM.fmt==='duel';
+  $('filmDay').textContent=pl.title||(FILM.fmt==='crash'?'Crash and rewind':stunts?'Stunt reel':duel?'Ghost race':'Daily Run #'+FILM.day);
+  $('filmSub').textContent=pl.sub||(stunts?'Canyon of Glass\n'+ENVS[FILM.look].name:duel?'Daily Run #'+FILM.day+' \u00b7 '+ENVS[FILM.look].name+'\nYour run against a ghost':ENVS[FILM.look].name+'\nOne route for everyone today');
+  $('filmDuel').style.opacity=0;if(duel){$('tagT').textContent='A friend\u2019s run';$('tagS').textContent='Flown again, beside you, as a ghost';$('filmTag').style.opacity=0;}
   $('filmTitle').style.opacity=stunts||pilot?0:1;$('filmEnd').style.opacity=0;FILM.nose=false;FILM.hide=false;touchBoost=false;$('rw').hidden=true;
   if(stunts)stuntStart();
   if(pilot){$('tagT').textContent='Pilot\u2019s view';$('tagS').textContent='Daily Run #'+FILM.day+' \u00b7 '+ENVS[FILM.look].name;$('filmTag').style.opacity=0;}
@@ -2262,7 +2265,8 @@ function filmPilot(){
     let f=((pos.x-A.x)*(B.x-A.x)+(pos.z-A.z)*(B.z-A.z))/(L*L);f=Math.max(0,Math.min(1,f));
     const d=Math.hypot(A.x+(B.x-A.x)*f-pos.x,A.z+(B.z-A.z)*f-pos.z);if(d<bd){bd=d;bs=acc+f*L;}segs.push([A,B,L,acc]);acc+=L;}
   const G=ringM[0].position,s=Math.min(acc,bs+150);let tx=G.x,tz=G.z;
-  for(const [A,B,L,a0] of segs){if(s<=a0+L+1e-6){const f=(s-a0)/L;tx=A.x+(B.x-A.x)*f;tz=A.z+(B.z-A.z)*f;break;}}
+  for(const [A,B,L,a0] of segs){if(s<=a0+L+1e-6){const f=(s-a0)/L;tx=A.x+(B.x-A.x)*f;tz=A.z+(B.z-A.z)*f;
+    if(FILM.lane){tx-=(B.z-A.z)/L*FILM.lane;tz+=(B.x-A.x)/L*FILM.lane;}break;}}   // a ghost duel's two jets keep a lane each
   const u=Math.min(1,s/acc),ty=R[0].y+(G.y-R[0].y)*u*u*(3-2*u),e=wrapA(Math.atan2(-(tx-pos.x),-(tz-pos.z))-S.heading);
   stick.x=Math.max(-1,Math.min(1,-e*1.8));stick.y=Math.max(-1,Math.min(1,(ty-pos.y)/50));
 }
@@ -2271,7 +2275,8 @@ function filmStep(ms,t,total){
   FILM.at=t;S.time=Math.max(S.time,FILM.fmt==='pilot'?9:40);S.inv=1e9;   // the pilot's view lets the clock run, as a player sees it
   if(S.draft){const c=document.querySelector('#draft .card');if(c){$('draft').classList.add('ready');c.click();}}
   if(FILM.reel)stuntStep(t,total);
-  else{if(S.mode==='fly')filmPilot();
+  else{if(S.mode==='fly'){filmPilot();if(FILM.fmt==='duel'){FILM.gap=duelGap();duelBoost();}}
+    if(FILM.fmt==='duel')duelOverlay(t,total);
     if(FILM.fmt==='pilot'){FILM.nose=t>=PILOT_NOSE[0]&&t<PILOT_NOSE[1];touchBoost=FILM.nose&&S.boost>.08&&filmClearAhead();
       $('filmTag').style.opacity=t<.2?0:t<.5?(t-.2)/.3:t<3.2?1:Math.max(0,1-(t-3.2)/.4);}
     else $('filmTitle').style.opacity=t<3.2?1:Math.max(0,1-(t-3.2)/.5);}
@@ -2295,7 +2300,7 @@ function filmCam(rdt){
     if(boxDist(c.x,c.y,c.z)>5)FILM.shot={gate:S.gates,hold:0};}
   if(FILM.shot&&S.gates>FILM.shot.gate){FILM.shot.hold+=rdt;if(FILM.shot.hold>.8)FILM.shot=null;}
   if(FILM.shot){camera.position.copy(FILM.camP);camera.up.set(0,1,0);camera.lookAt(pos);camera.fov=fovFor(52);camera.updateProjectionMatrix();FILM.camOn=false;}
-  else if(!filmStyleCam(rdt))return;
+  else if(!(FILM.fmt==='duel'?duelCam(rdt):filmStyleCam(rdt)))return;
   sky.position.copy(camera.position);U.camPos.value.copy(camera.position);   // the city and sky follow the moved camera
   U.camCell.value.set(Math.round((camera.position.x+HALF)/CELL),Math.round((camera.position.z+HALF)/CELL));
 }
@@ -2314,6 +2319,66 @@ function filmStyleCam(rdt){
   camera.up.set(0,1,0);
   if(FILM.style==='drone')camera.lookAt(pos.x+fx*70,pos.y-10,pos.z+fz*70);else camera.lookAt(pos.x+fx*12,pos.y+1.5,pos.z+fz*12);
   camera.fov=fovFor(FILM.style==='drone'?58:56);camera.updateProjectionMatrix();return true;
+}
+/* ---------- the ghost duel ----------
+   The jet first flies today's route once on its own, unseen, in a lane to one side, lighting the afterburner early;
+   the game's flight recorder keeps that run as a ghost, as it does for a friend's run in a league race. Then the film
+   flies the route again in the other lane against the ghost, saving the afterburner for the closing stretch. On screen:
+   the gap in seconds, a camera that follows whoever leads, and the head-on gate shots of the route film. */
+const DUEL_LANE=[9,-7];   // metres to the side of the route: the ghost, the jet
+function duelGhost(day){
+  startRun({daily:day,film:true});S.inv=1e9;FILM.lane=DUEL_LANE[0];FILM.ghosting=true;const quiet=window.__noRender;window.__noRender=true;
+  try{for(let i=0;i<Math.round((6+18+2)*30);i++){S.time=Math.max(S.time,40);S.inv=1e9;if(S.mode==='fly'){filmPilot();duelBoost();}
+    FILM.t+=1000/30;FILM.stepping=true;try{frame(FILM.t);}finally{FILM.stepping=false;}}}
+  finally{window.__noRender=quiet;FILM.ghosting=false;touchBoost=false;}
+  const rec={};for(const k of RK)rec[k]=REC[k].slice();
+  /* tidy up after the unseen flight: its pop-ups, banner, fireworks, debris and timers */
+  $('pops').textContent='';$('banner').style.opacity=0;FILM_Q.jobs.length=0;fLife.fill(0);fwQueue=0;eLife=0;expl.visible=false;clearTimeout(passGate.t);
+  return rec.t.length>40?rec:null;
+}
+/* a close race: the ghost burns early for a short lead; the jet burns when it is behind from the middle on, and in
+   the last stretch to stay ahead; both only on a clear straight */
+function duelBoost(){touchBoost=S.boost>.1&&filmClearAhead()&&(FILM.ghosting?S.ft>6&&S.ft<9:S.ft>14&&FILM.gap>.15||S.ft>19.5&&FILM.gap>-.5);}
+/* seconds the ghost is ahead (negative: the jet is ahead): when the ghost was where the jet is now */
+function duelGap(){
+  const R=S.rival&&S.rival.rec;if(!R)return 0;const T=R.t,n=T.length;let bi=-1,bd=1e18;
+  for(let i=0;i<n;i++){if(Math.abs(T[i]-S.ft)>5)continue;const d=(R.x[i]-pos.x)**2+(R.z[i]-pos.z)**2;if(d<bd){bd=d;bi=i;}}
+  if(bi<0)return 0;const dn=k=>k<0||k>=n?1e18:(R.x[k]-pos.x)**2+(R.z[k]-pos.z)**2,j=dn(bi+1)<dn(bi-1)?bi+1:bi-1;
+  if(j<0||j>=n)return S.ft-T[bi];
+  const a=Math.min(bi,j),b=Math.max(bi,j),ex=R.x[b]-R.x[a],ez=R.z[b]-R.z[a],f=Math.max(0,Math.min(1,((pos.x-R.x[a])*ex+(pos.z-R.z[a])*ez)/((ex*ex+ez*ez)||1)));
+  return S.ft-(T[a]+(T[b]-T[a])*f);
+}
+function duelOverlay(t,total){
+  $('filmTitle').style.opacity=t<3.2?1:Math.max(0,1-(t-3.2)/.5);
+  const end=total-3.4,g=FILM.gap,el=$('filmDuel');
+  if(t<end){const v=Math.abs(g)<.05?'Side by side':(g>0?'Ghost':'You')+' ahead \u00b7 '+Math.abs(g).toFixed(1)+' s';
+    if(el.textContent!==v)el.textContent=v;el.className='filmcard '+(Math.abs(g)<.05?'even':g>0?'ghost':'you');
+    el.style.opacity=t<3.4?0:Math.min(1,(t-3.4)/.25);
+    $('filmTag').style.opacity=t<3.6?0:t<6.6?Math.min(1,(t-3.6)/.25):Math.max(0,1-(t-6.6)/.3);FILM.result=g;}
+  else{el.style.opacity=Math.max(0,1-(t-end)/.25);   // at the line: who leads, and by how much
+    if(!FILM.said){FILM.said=true;const g0=FILM.result,w=Math.abs(g0).toFixed(1)+' s';
+      $('tagT').textContent=Math.abs(g0)<.05?'A dead heat':g0<0?'You beat the ghost':'The ghost wins';$('tagS').textContent=Math.abs(g0)<.05?'Not a tenth between them':'by '+w+' \u00b7 race your friends\u2019 runs';}
+    $('filmTag').style.opacity=Math.min(1,(t-end)/.25);}
+}
+/* the duel's camera: behind the jet with a long view ahead while the ghost leads, out in front looking back while the
+   jet leads, and off to one side while they are level; the chase camera when the street has no room for it */
+function duelCam(rdt){
+  if(!rival.visible)return false;
+  const g=FILM.gap,h=S.heading,fx=-Math.sin(h),fz=-Math.cos(h),rx=Math.cos(h),rz=-Math.sin(h),gp=rival.position,c=FILM.camT;
+  let mode=g>.2?'behind':g<-.2?'front':'side';if(FILM.dmode&&Math.abs(g)<.3&&FILM.dmode!=='side'&&mode==='side')mode=FILM.dmode;   // a little hysteresis
+  const mx=(pos.x+gp.x)/2,my=(pos.y+gp.y)/2,mz=(pos.z+gp.z)/2;let ok=false;
+  if(mode==='side'){const sd=FILM.lane<0?-1:1;for(const d of [36,26,18]){c.set(mx+rx*sd*d-fx*6,my+4,mz+rz*sd*d-fz*6);if(boxDist(c.x,c.y,c.z)>5){ok=true;break;}}}
+  else if(mode==='front'){for(const d of [34,24]){c.set(pos.x+fx*d,pos.y+5,pos.z+fz*d);if(boxDist(c.x,c.y,c.z)>5){ok=true;break;}}}
+  else{const gd=Math.hypot(gp.x-pos.x,gp.z-pos.z),fv=Math.max(26,Math.min(46,2400/Math.max(40,gd)));   // a longer lens stands further back
+    for(const d of [30*46/fv,30]){c.set(pos.x-fx*d,pos.y+5+d*.07,pos.z-fz*d);if(boxDist(c.x,c.y,c.z)>4){ok=true;break;}}}
+  if(!ok)return false;
+  if(mode!==FILM.dmode){FILM.dmode=mode;FILM.camOn=false;}
+  c.sub(pos);if(!FILM.camOn){FILM.camS.copy(c);FILM.camOn=true;}else FILM.camS.lerp(c,1-Math.exp(-rdt*4));
+  camera.position.copy(pos).add(FILM.camS);if(boxDist(camera.position.x,camera.position.y,camera.position.z)<2){FILM.camS.copy(c);camera.position.copy(pos).add(c);}
+  camera.up.set(0,1,0);
+  /* behind: a long lens on the ghost ahead, so both jets fill the frame */
+  if(mode==='behind')camera.lookAt(pos.x+(gp.x-pos.x)*.65+fx*12,pos.y+(gp.y-pos.y)*.65,pos.z+(gp.z-pos.z)*.65+fz*12);else camera.lookAt(mx,my,mz);
+  camera.fov=fovFor(mode==='behind'?Math.max(26,Math.min(46,2400/Math.max(40,Math.hypot(gp.x-pos.x,gp.z-pos.z)))):mode==='front'?54:46);camera.updateProjectionMatrix();return true;
 }
 /* ---------- the stunt reel ----------
    On even-numbered days the film leaves the Daily Run's route for set pieces around the city: under a skybridge, a few
@@ -2542,7 +2607,7 @@ async function filmAudioRender(){
 }
 if(FILM)window.__film={start:filmStart,step:filmStep,plan:filmPlan,audio:filmAudio,renderAudio:filmAudioRender,info:()=>({day:FILM.day,look:ENVS[FILM.look].name,fmt:FILM.fmt,style:FILM.reel?'stunt cameras':FILM.fmt==='pilot'?'pilot view':FILM.style,mode:S.mode,planeVis:plane.visible,gates:S.gates,perf:S.perf,
   shot:FILM.reel?STUNT.hero:!!FILM.shot,styleCam:FILM.camOn,y:Math.round(pos.y),
-  secs:FILM.reel?STUNT.secs:FILM.fmt==='pilot'?18:15,preroll:FILM.reel?0:6,
+  secs:FILM.reel?STUNT.secs:FILM.fmt==='pilot'||FILM.fmt==='duel'?18:15,gap:+(FILM.gap||0).toFixed(2),preroll:FILM.reel?0:6,
   stunts:FILM.reel?STUNT.list.map(k=>k+' '+(STUNT.rails[k].where||'')):[],seg:STUNT.seg,near:+S.lastNear.toFixed(1),slow:+ts.toFixed(2),
   cam:[camera.position.x,camera.position.y,camera.position.z].map(Math.round),at:[pos.x,pos.y,pos.z].map(Math.round)})};
 
