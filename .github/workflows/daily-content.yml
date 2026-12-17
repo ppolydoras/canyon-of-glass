@@ -59,7 +59,7 @@ jobs:
 
       - name: Film today's Daily Run
         if: steps.today.outputs.made != 'yes'
-        run: node tools/factory/make-daily.js --out out --seconds 15 --day ${{ steps.today.outputs.day }}
+        run: node tools/factory/make-daily.js --out out --day ${{ steps.today.outputs.day }}
 
       - name: Publish the post kit as a release
         id: release

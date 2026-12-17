@@ -18,11 +18,24 @@ const HOOKS = [
   'Today’s route has a corner that eats beginners.',
   'Fly it once for real. Practise as much as you like.',
 ];
+// the stunt reel's hooks (even-numbered days): what the stunts in it are
+const STUNT_HOOKS = [
+  'Under the skybridge, down to the street, along the glass.',
+  'Three metres under the skybridge at 540 km/h.',
+  'Knife edge, four metres from the glass.',
+  'Through the gap between two towers, wings vertical.',
+  'Four stunts, one city of glass.',
+];
 const TAGS = '#indiegame #browsergame #flightgame #dailychallenge';
 
+// the film's format by day, the same rule as filmPlan in game.js: the route on odd-numbered days, the stunt reel on even
+const formatOf = (day) => (day % 2 === 0 ? 'stunts' : 'route');
+
 // look: the name of the day's film look (light and weather), as the game reports it, e.g. 'Neon Night'
-function captions(day, date, look) {
-  const hook = HOOKS[(day - 1) % HOOKS.length];
+// fmt: the film's format ('route' or 'stunts'), as the game reports it; by default the day's own
+function captions(day, date, look, fmt) {
+  fmt = fmt || formatOf(day);
+  const hook = fmt === 'stunts' ? STUNT_HOOKS[Math.floor(day / 2) % STUNT_HOOKS.length] : HOOKS[(day - 1) % HOOKS.length];
   // Saturday posts join #ScreenshotSaturday, a feed many players and developers follow
   const sat = (date || new Date()).getDay() === 6 ? ' #ScreenshotSaturday' : '';
   const link = (ref) => URL + '?ref=' + ref;
@@ -31,6 +44,7 @@ function captions(day, date, look) {
     day,
     hook,
     look: look || '',
+    fmt,
     title: 'Daily Run #' + day + name,
     tiktok: { text: `${hook} Daily Run #${day} of Canyon of Glass, free in your browser. Link in bio. ${TAGS} #gaming${sat}`, bioLink: link('tiktok') },
     instagram: { text: `${hook}\n\nDaily Run #${day} of Canyon of Glass: the same route for everyone today. Free, in your browser. Link in bio.\n\n${TAGS} #gamedev`, bioLink: link('ig') },
@@ -44,4 +58,4 @@ function captions(day, date, look) {
   };
 }
 
-module.exports = { URL, dailyNum, captions };
+module.exports = { URL, dailyNum, captions, formatOf };

@@ -3,12 +3,15 @@
 // The game's film mode (?film) lets this script step time one frame at a time, so the video is smooth even
 // when the machine renders slowly (no graphics card is needed).
 //
-// usage: node tools/factory/make-daily.js [--out out] [--seconds 15] [--preroll 6] [--day N] [--three path/to/three.min.js] [--offline]
+// usage: node tools/factory/make-daily.js [--out out] [--seconds S] [--preroll P] [--day N] [--format route|stunts] [--three path/to/three.min.js] [--offline]
+//   the day picks its format (route on odd-numbered days, the stunt reel on even ones); each format sets its own length
+//   (the route 15 s after a 6 s pre-roll, the stunt reel about 20 s with none) unless --seconds and --preroll say otherwise
 //   --size WxH: the frame size, 720x1280 by default (a vertical Short); 1280x720 for a landscape video
 //   --no-end: leave out the closing card (for a segment of a longer video)
 //   --preroll: seconds flown before filming starts, so the video opens on the day's own route (every run starts on
 //   the same street; days part ways between 4 and 8 seconds in)
 //   --three, --offline: for machines that cannot reach the CDN (load three.js from a file, block other requests)
+//   --format: the film's format instead of the day's
 //   --title, --sub: the opening card's words instead of the Daily Run's; --style chase|angle|drone|cycle (cycle changes
 //   camera every 12 s); --music N: the soundtrack's least intensity (0 to 7, default 4); --no-audio: a silent film;
 //   --maxrate: the video bitrate cap (default 3500k)
@@ -28,11 +31,7 @@ for (let i = 2; i < process.argv.length; i++) {
 }
 const ROOT = path.resolve(__dirname, '../..');
 const FPS = 30;
-const SECS = Number(arg.seconds) || 15;
-const FRAMES = Math.round(FPS * SECS);
-const PRE = arg.preroll != null ? Number(arg.preroll) : 6;
 const [W, H] = String(arg.size || '720x1280').split('x').map(Number);
-const END = arg['no-end'] ? 1e9 : SECS;   // the closing card fades in over the last 2.6 s of the clip
 const day = Number(arg.day) || dailyNum(new Date());
 const out = path.resolve(arg.out || 'out');
 const frames = path.join(out, 'frames');
@@ -59,9 +58,14 @@ const base = 'daily-' + day;
   // the game picks the day's look and camera style (see filmPlan in game.js), so every day's film looks different
   const opts = {};
   for (const k of ['title', 'sub', 'style']) if (typeof arg[k] === 'string') opts[k] = arg[k];
+  if (typeof arg.format === 'string') opts.fmt = arg.format;
   if (arg.music != null) opts.music = Number(arg.music);
   const plan = await page.evaluate(([d, o]) => { window.__film.start(d, o); return window.__film.info(); }, [day, opts]);
-  console.log(`Daily Run #${day}: ${plan.look}, ${plan.style} camera`);
+  const SECS = Number(arg.seconds) || plan.secs || 15;
+  const FRAMES = Math.round(FPS * SECS);
+  const PRE = arg.preroll != null ? Number(arg.preroll) : plan.preroll != null ? plan.preroll : 6;
+  const END = arg['no-end'] ? 1e9 : SECS;   // the closing card fades in over the last 2.6 s of the clip
+  console.log(`Daily Run #${day}: ${plan.fmt === 'stunts' ? 'stunt reel (' + plan.stunts.join(', ') + ')' : 'route'}, ${plan.look}, ${plan.style}, ${SECS} s`);
   await page.evaluate((n) => { window.__noRender = true; for (let i = 0; i < n; i++) window.__film.step(1000 / 30, 0, 15); window.__noRender = false; }, Math.round(PRE * FPS));
   const audio = !arg['no-audio'] && await page.evaluate((s) => window.__film.audio(s), SECS).catch(() => false);
   console.log(audio ? 'recording sound' : 'no sound');
@@ -88,11 +92,14 @@ const base = 'daily-' + day;
     ...(wav ? ['-i', wav, '-c:a', 'aac', '-b:a', '128k', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-ar', '44100', '-shortest'] : []),
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-maxrate', rate, '-bufsize', buf, '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, base + '.mp4')]);
   if (wav) fs.rmSync(wav, { force: true });
-  // the thumbnail: the middle of a head-on gate shot if there was one, else the middle of the clip
-  const pick = shots.length ? shots[Math.floor(shots.length / 2)] : Math.floor(FRAMES * 0.45);
+  // the thumbnail: the middle of the head-on gate shots if there were any (a stunt reel: the middle of its first stunt's
+  // moment, the jet under the skybridge), else the middle of the clip
+  let first = shots;
+  if (plan.fmt === 'stunts') { const end = shots.findIndex((f, k) => k && f !== shots[k - 1] + 1); if (end > 0) first = shots.slice(0, end); }
+  const pick = first.length ? first[Math.floor(first.length / 2)] : Math.floor(FRAMES * 0.45);
   fs.copyFileSync(path.join(frames, String(pick).padStart(5, '0') + '.jpg'), path.join(out, base + '.jpg'));
 
-  const cap = captions(day, new Date(), plan.look);
+  const cap = captions(day, new Date(), plan.look, plan.fmt);
   fs.writeFileSync(path.join(out, base + '.json'), JSON.stringify(cap, null, 2));
   fs.writeFileSync(path.join(out, 'latest.json'), JSON.stringify({ day, base }));
   fs.writeFileSync(path.join(out, base + '.md'), [
