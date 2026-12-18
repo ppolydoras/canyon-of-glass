@@ -2234,10 +2234,10 @@ initNet();
 const FILM=QS.has('film')?{t:0,stepping:false,day:0,shot:null,hold:0,camP:new V3(),look:0,style:'chase',camS:new V3(),camT:new V3(),camOn:false,side:1,at:0,music:0,cycle:false,fmt:'route',slow:1}:null;
 /* each day's film has its own look (light and weather) and camera style, so a daily series does not repeat itself:
    five looks and three styles in step make 15 different days before a pair comes back. The format goes by the day's
-   number (FILM_FORMATS[day mod 5]; tools/factory/captions.js follows the same rule for the captions). */
-const FILM_STYLES=['chase','angle','drone'],FILM_FORMATS=['route','pilot','crash','duel','stunts'];
+   number (FILM_FORMATS[day mod 6]; tools/factory/captions.js follows the same rule for the captions). */
+const FILM_STYLES=['chase','angle','drone'],FILM_FORMATS=['duel','take','stunts','route','pilot','crash'];
 const PILOT_NOSE=[7,10.5];   // the pilot's view: seconds on the nose camera, under afterburner
-function filmPlan(day){const d=Math.max(1,day|0)-1;return {look:d%ENVS.length,style:FILM_STYLES[d%FILM_STYLES.length],fmt:FILM_FORMATS[(d+1)%5]};}
+function filmPlan(day){const d=Math.max(1,day|0)-1;return {look:d%ENVS.length,style:FILM_STYLES[d%FILM_STYLES.length],fmt:FILM_FORMATS[(d+1)%6]};}
 function filmStart(day,plan){
   const de=document.documentElement;de.classList.add('film');de.classList.remove('first');
   FILM.day=day||dailyNum();const pl=Object.assign(filmPlan(FILM.day),plan||{});FILM.look=((pl.look|0)%ENVS.length+ENVS.length)%ENVS.length;
@@ -2245,11 +2245,11 @@ function filmStart(day,plan){
   FILM.t=performance.now();FILM.lane=0;const ghostRec=pl.fmt==='duel'?duelGhost(FILM.day):null;FILM.lane=ghostRec?DUEL_LANE[1]:0;
   startRun(Object.assign({daily:FILM.day,film:true},ghostRec?{rival:{rec:ghostRec,nick:'Ghost',score:0}}:{}));
   envGo(ENVS[FILM.look],true);S.inv=1e9;coachClear();FILM.shot=null;FILM.slow=1;FILM.gap=0;FILM.dmode='';FILM.said=false;FILM.result=0;
-  FILM.fmt=pl.fmt==='stunts'||pl.fmt==='crash'?(stuntPlan(FILM.day,pl.fmt)?pl.fmt:'route'):pl.fmt==='pilot'?'pilot':pl.fmt==='duel'&&ghostRec?'duel':'route';   // a day whose city offers too few stunts flies the route
-  FILM.reel=FILM.fmt==='stunts'||FILM.fmt==='crash';
+  FILM.fmt=pl.fmt==='stunts'||pl.fmt==='crash'||pl.fmt==='take'?(stuntPlan(FILM.day,pl.fmt)?pl.fmt:'route'):pl.fmt==='pilot'?'pilot':pl.fmt==='duel'&&ghostRec?'duel':'route';   // a day whose city offers too few stunts flies the route
+  FILM.reel=FILM.fmt==='stunts'||FILM.fmt==='crash'||FILM.fmt==='take';$('filmRec').style.opacity=0;
   const stunts=FILM.reel,pilot=FILM.fmt==='pilot';$('filmTitle').classList.toggle('small',stunts);de.classList.toggle('pilot',pilot);
   const duel=FILM.fmt==='duel';
-  $('filmDay').textContent=pl.title||(FILM.fmt==='crash'?'Crash and rewind':stunts?'Stunt reel':duel?'Ghost race':'Daily Run #'+FILM.day);
+  $('filmDay').textContent=pl.title||(FILM.fmt==='crash'?'Crash and rewind':FILM.fmt==='take'?'One take':stunts?'Stunt reel':duel?'Ghost race':'Daily Run #'+FILM.day);
   $('filmSub').textContent=pl.sub||(stunts?'Canyon of Glass\n'+ENVS[FILM.look].name:duel?'Daily Run #'+FILM.day+' \u00b7 '+ENVS[FILM.look].name+'\nYour run against a ghost':ENVS[FILM.look].name+'\nOne route for everyone today');
   $('filmDuel').style.opacity=0;if(duel){$('tagT').textContent='A friend\u2019s run';$('tagS').textContent='Flown again, beside you, as a ghost';$('filmTag').style.opacity=0;}
   $('filmTitle').style.opacity=stunts||pilot?0:1;$('filmEnd').style.opacity=0;FILM.nose=false;FILM.hide=false;touchBoost=false;$('rw').hidden=true;
@@ -2494,6 +2494,44 @@ function stNeedle(rng,need){
         }}}}
   return null;
 }
+/* one take: a single unbroken flight down the avenues just above the traffic, turning at crossings, 8 m up on the
+   straights and higher through the banked corners, filmed by one camera that circles the jet the whole way */
+const TAKE_SECS=18.6;
+function stTake(rng){
+  const need=TAKE_SECS*SV+500,X=k=>k*CELL-HALF,DX=[1,0,-1,0],DZ=[0,1,0,-1],Y=8,YC=15;
+  for(let t=0;t<150;t++){
+    const D=DIST[Math.floor(rng()*4)];let i=Math.round((D[0]+HALF)/CELL)+Math.floor(rng()*5)-2,j=Math.round((D[1]+HALF)/CELL)+Math.floor(rng()*5)-2,dir=Math.floor(rng()*4);
+    const ctl=[[X(i)-DX[dir]*320,Y+24,X(j)-DZ[dir]*320],[X(i)-DX[dir]*100,Y,X(j)-DZ[dir]*100]],seen=new Set([i+','+j]);
+    let len=320,ok=true,dens=0,nb=0,turns=0;
+    while(ok&&len<need){
+      for(let b=0,k=2+Math.floor(rng()*3);b<k;b++){i+=DX[dir];j+=DZ[dir];
+        if(i<2||j<2||i>N-2||j>N-2||seen.has(i+','+j)){ok=false;break;}seen.add(i+','+j);
+        ctl.push([X(i)-DX[dir]*100,Y,X(j)-DZ[dir]*100]);len+=200;dens+=densAt(X(i),X(j));nb++;if(len>=need)break;}
+      if(!ok||len>=need)break;
+      const nd=(dir+(rng()<.5?1:3))%4,cx=X(i),cz=X(j);   // a turn at the crossing, never back the way it came
+      ctl.push([cx-DX[dir]*38,YC,cz-DZ[dir]*38],[cx+DX[nd]*38,YC,cz+DZ[nd]*38]);dir=nd;len+=60;turns++;
+    }
+    if(!ok||turns<2||dens/nb<.4)continue;
+    ctl.push([X(i)+DX[dir]*200,Y+50,X(j)+DZ[dir]*200]);   // and up and away for the end card
+    const r=stRail(ctl);if(!stClear(r))continue;
+    return {r,sH:0,cams:{},cap:['One take','Street level \u00b7 no cuts \u00b7 '+KMH],where:turns+' turns'};
+  }
+  return null;
+}
+const TAKE_SHOTS={take:[{a:0,d:TAKE_SECS-2.4,cam:'orbit'}]};
+/* the one camera's moves, by seconds: [angle round the jet (0 behind, 90 its right, 180 in front), distance, height] */
+const TAKE_KEYS=[[0,0,32,6],[3.5,60,32,3],[7.5,160,36,4],[10.5,195,34,6],[13.5,290,32,3],[16,360,32,6],[18.6,360,72,30]];
+function takeCam(rdt,c,aim){
+  const t=FILM.at,K=TAKE_KEYS;let k=0;while(k<K.length-2&&t>K[k+1][0])k++;
+  const A=K[k],B=K[k+1],u=Math.max(0,Math.min(1,(t-A[0])/(B[0]-A[0]))),e=u*u*(3-2*u),ang=(A[1]+(B[1]-A[1])*e)*Math.PI/180,d=A[2]+(B[2]-A[2])*e,ht=A[3]+(B[3]-A[3])*e;
+  /* the camera follows the jet's turns a moment late, as an operator would */
+  if(!STUNT.camOn){STUNT.camH=S.heading;STUNT.camOn=true;}else STUNT.camH+=wrapA(S.heading-STUNT.camH)*(1-Math.exp(-rdt*2.4));
+  const H=STUNT.camH,bx=Math.sin(H),bz=Math.cos(H),rx=Math.cos(H),rz=-Math.sin(H);
+  let r=d;for(let i=0;i<8;i++){c.set(pos.x+(bx*Math.cos(ang)+rx*Math.sin(ang))*r,pos.y+ht,pos.z+(bz*Math.cos(ang)+rz*Math.sin(ang))*r);
+    if(boxDist(c.x,c.y,c.z)>3)break;r*=.8;}   // never inside a building: come in closer to the jet
+  aim.set(pos.x-Math.sin(S.heading)*3,pos.y+.5,pos.z-Math.cos(S.heading)*3);
+  return Math.min(74,40+420/r);   // a wider lens when the street brings the camera in close, so the jet stays in frame
+}
 /* the day's stunts and the shot list: for each stunt, where on its rail a shot starts (metres from its moment; null
    carries on from the last shot), seconds, slow motion and camera. The last shot runs on under the end card. */
 const STUNT_SHOTS={
@@ -2532,13 +2570,14 @@ function stuntPlan(day,fmt){
       const C={bridge:crashBridge,needle:crashNeedle};
       for(const k of ['bridge','needle']){const st=B[k](rng,x=>!!(x.crash=C[k](x)));if(st){STUNT.rails[k]=st;STUNT.list.push(k);
         st.ccap=k==='bridge'?[['Attempt 1','The skybridge, 2 m too high'],['Attempt 2',st.cap[1]]]:[['Attempt 1','Wings level in a '+Math.round(st.gap)+' m gap'],['Attempt 2','Knife edge, straight through']];}}
-    }else for(const k of ['bridge','skim','wall','needle']){const st=B[k](rng);if(st){STUNT.rails[k]=st;STUNT.list.push(k);}}
-    const SH=fmt==='crash'?CRASH_SHOTS:STUNT_SHOTS;
+    }else if(fmt==='take'){const st=stTake(rng);if(st){STUNT.rails.take=st;STUNT.list.push('take');}}
+    else for(const k of ['bridge','skim','wall','needle']){const st=B[k](rng);if(st){STUNT.rails[k]=st;STUNT.list.push(k);}}
+    const SH=fmt==='crash'?CRASH_SHOTS:fmt==='take'?TAKE_SHOTS:STUNT_SHOTS;
     let t=0;for(const k of STUNT.list)SH[k].forEach((g,i)=>{STUNT.segs.push(Object.assign({k,t0:t,first:i===0},g));t+=g.d;});
     if(STUNT.segs.length){STUNT.segs[STUNT.segs.length-1].d+=2.4;t+=2.4;}
     STUNT.secs=Math.round(t*10)/10;
   }
-  return STUNT.list.length>=2;
+  return fmt==='take'?STUNT.list.length===1:STUNT.list.length>=2;
 }
 function stuntStart(){
   STUNT.seg=-1;STUNT.cur=null;STUNT.rail=null;STUNT.hero=false;STUNT.hold=false;STUNT.tagKey='';FILM.hide=false;$('rw').hidden=true;
@@ -2574,7 +2613,9 @@ function stuntStep(t,total){
   if(g.mode==='rewind'){const u=Math.min(1,(t-g.t0)/g.d),e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;STUNT.s=STUNT.rw.from+(STUNT.rw.to-STUNT.rw.from)*e;stuntFly(0);}
   $('filmTitle').style.opacity=t<.35?0:t<.75?(t-.35)/.4:t<2.6?1:Math.max(0,1-(t-2.6)/.4);
   const wait=FILM.fmt==='crash'?.35:STUNT.tagT?.7:2.7;   // the stunt reel's first caption waits for the title to go
-  $('filmTag').style.opacity=t>total-2.6||!STUNT.tagKey?0:Math.max(0,Math.min(1,(t-STUNT.tagT-wait)/.25));
+  if(FILM.fmt==='take'){const rc=$('filmRec'),v='REC 0:'+String(Math.floor(t)).padStart(2,'0');if(rc.lastChild.textContent!==v)rc.lastChild.textContent=v;
+    rc.style.opacity=t>total-2.6?Math.max(0,1-(t-(total-2.6))/.3):1;}
+  $('filmTag').style.opacity=t>total-2.6||!STUNT.tagKey?0:Math.max(0,Math.min(1,(t-STUNT.tagT-wait)/.25))*(FILM.fmt==='take'?Math.max(0,Math.min(1,1-(t-7)/.3)):1);
   $('filmReplay').style.opacity=g.replay?1:0;
   STUNT.hero=!!g.hero&&Math.abs(STUNT.s-st.sH)<30;
 }
@@ -2588,7 +2629,8 @@ function stuntCam(rdt){
     if(!STUNT.camOn){STUNT.off.copy(w);STUNT.camOn=true;}else STUNT.off.lerp(w,1-Math.exp(-rdt*(g.cam==='wallSide'?8:5)));
     c.copy(pos).add(STUNT.off);if(boxDist(c.x,c.y,c.z)<2){STUNT.off.copy(w);c.copy(pos).add(w);}
     aim.set(pos.x+fx*(g.cam==='wallSide'?7:24),pos.y+(g.cam==='wallSide'?0:1),pos.z+fz*(g.cam==='wallSide'?7:24));
-  }else{c.copy(st.cams[g.cam]);aim.set(pos.x+fx*4,pos.y,pos.z+fz*4);fov={glass:64,behind:40,street:24,road:46,exit:50}[g.cam]||52;}
+  }else if(g.cam==='orbit'){fov=takeCam(rdt,c,aim);}
+  else{c.copy(st.cams[g.cam]);aim.set(pos.x+fx*4,pos.y,pos.z+fz*4);fov={glass:64,behind:40,street:24,road:46,exit:50}[g.cam]||52;}
   camera.position.copy(c);camera.up.set(0,1,0);camera.lookAt(aim);camera.fov=fovFor(fov);camera.updateProjectionMatrix();
   sky.position.copy(camera.position);U.camPos.value.copy(camera.position);
   U.camCell.value.set(Math.round((camera.position.x+HALF)/CELL),Math.round((camera.position.z+HALF)/CELL));

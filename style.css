@@ -348,6 +348,11 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .film #filmDuel{top:4%;left:50%;right:auto;transform:translateX(-50%);white-space:nowrap;padding:9px 16px 8px;background:rgba(11,14,23,.6);border-bottom:4px solid var(--ring);font:700 clamp(18px,5.2vw,30px)/1 var(--display);letter-spacing:.08em;text-transform:uppercase}
 .film #filmDuel.ghost{border-color:#ffb347;color:#ffd08a}
 .film #filmDuel.even{border-color:#fff}
+/* one take: a camera's recording light and running time */
+.film #filmRec{top:3%;left:16px;right:auto;display:flex;align-items:center;gap:8px;padding:6px 10px;background:rgba(11,14,23,.45);text-align:left}
+.film #filmRec i{width:12px;height:12px;border-radius:50%;background:#e2202c;animation:recblink 1s steps(1) infinite}
+.film #filmRec span{margin:0;font:500 clamp(14px,3.8vw,20px)/1 var(--data);letter-spacing:.08em}
+@keyframes recblink{50%{opacity:.15}}
 .film #filmReplay{top:3%;left:16px;right:auto;padding:7px 12px 6px;background:#d4202c;color:#fff;text-shadow:none;font:700 clamp(16px,4.4vw,24px)/1 var(--display);letter-spacing:.14em;text-transform:uppercase}
 .filmcard b{display:block;font:700 clamp(44px,13vw,96px)/.95 var(--display);text-transform:uppercase;letter-spacing:.02em}
 .filmcard span{display:block;margin-top:12px;font:500 clamp(18px,5vw,30px)/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase}
