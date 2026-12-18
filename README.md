@@ -62,6 +62,10 @@ Each channel switches on when its secrets exist (repository **Settings → Secre
 
 The **Weekly report** workflow sends last week's statistics privately to the owner on Mondays: `DISCORD_REPORT_WEBHOOK_URL` (a webhook of a private channel) and/or `TELEGRAM_REPORT_CHAT_ID` (your own chat with the bot; send it a message, then find the id at `https://api.telegram.org/bot<token>/getUpdates`).
 
+### The main video
+
+The channel's main video (16:9, 2:20) is the film format `main`, rendered by hand: `node tools/factory/make-daily.js --format main --size 1920x1080 --no-end --maxrate 9000k --day 21 --out out-main`. It opens cold on two stunts, then the title, five chapters with one format each on a day-to-night arc of looks (one take at first light, the pilot's view at noon, crash and rewind at golden hour, the Daily Run raced against a ghost in a thunderstorm, the stunt reel at night) and an outro with room for YouTube's end screen. The music runs on under the cuts; a chapter card opens each chapter and a bar along the bottom shows the chapters and where the video is. Chapters for the description: 0:00 Opening, 0:16 The city, 0:40 How it plays, 1:05 Crash? Rewind, 1:20 The Daily Run, 1:45 Stunts, 2:05 Play it free.
+
 ### YouTube uploads
 
 `tools/factory/youtube.js` uploads the day's video to the game's own channel with the YouTube title, description and tags from the post kit, in the Gaming category and declared not made for kids. A vertical clip under 3 minutes is a Short. It looks at the channel's newest uploads first and skips a day already there (a Short uploaded by hand counts, if its title names the Daily Run, e.g. `Daily Run #12`), so running the workflow again never uploads twice. Running it by hand offers **public**, **private** (to test) or **skip**.
