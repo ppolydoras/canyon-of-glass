@@ -2258,7 +2258,7 @@ function filmStart(day,plan){
   if(duel){$('tagT').textContent='A friend\u2019s run';$('tagS').textContent='Flown again, beside you, as a ghost';$('filmTag').style.opacity=0;}
   $('filmTitle').style.opacity=stunts||pilot?0:1;$('filmEnd').style.opacity=0;FILM.nose=false;FILM.hide=false;touchBoost=false;$('rw').hidden=true;
   if(stunts)stuntStart();
-  FILM.main=pl.fmt==='main'&&mainPlan(FILM.day);de.classList.toggle('main',!!FILM.main);
+  FILM.chaseAt=FILM.pushAt=0;FILM.main=(pl.fmt==='main'||pl.fmt==='cut')&&mainPlan(FILM.day,pl.fmt);de.classList.toggle('main',!!FILM.main);
   if(FILM.main){FILM.fmt='main';FILM.reel=false;$('filmTitle').classList.remove('small');$('filmTitle').style.opacity=0;MAIN.i=-1;MAIN.card='';MAIN.endSet=false;mainBar();}
   if(pilot){$('tagT').textContent='Pilot\u2019s view';$('tagS').textContent='Daily Run #'+FILM.day+' \u00b7 '+ENVS[FILM.look].name;$('filmTag').style.opacity=0;}
 }
@@ -2351,7 +2351,7 @@ function duelGhost(day,secs){
 }
 /* a close race: the ghost burns early for a short lead; the jet burns when it is behind from the middle on, and in
    the last stretch to stay ahead; both only on a clear straight */
-function duelBoost(){touchBoost=S.boost>.1&&filmClearAhead()&&(FILM.ghosting?S.ft>6&&S.ft<9:S.ft>14&&FILM.gap>.15||S.ft>19.5&&FILM.gap>-.5);}
+function duelBoost(){touchBoost=S.boost>.1&&filmClearAhead()&&(FILM.ghosting?S.ft>6&&S.ft<9:S.ft>(FILM.chaseAt||14)&&FILM.gap>.15||S.ft>(FILM.pushAt||19.5)&&FILM.gap>-.5);}
 /* seconds the ghost is ahead (negative: the jet is ahead): when the ghost was where the jet is now */
 function duelGap(){
   const R=S.rival&&S.rival.rec;if(!R)return 0;const T=R.t,n=T.length;let bi=-1,bd=1e18;
@@ -2683,7 +2683,20 @@ function stAscent(rng){
     if(stClear(r))return {r,st,sH:stIdx(r,stPt(st,0,0,45))*2,cams:{},cap:null};}
   return null;
 }
-function mainPlan(day){
+/* the second main video, 1:30: the cold open carries the title, so the action never stops (in the first one the slow
+   title shot lost half the viewers); one idea per chapter, light chapter labels, and where to play on screen from 0:08 */
+const MAIN_CUT=[
+  {k:'open',d:8,look:1,music:5,kind:'reel',title:[2.8,7.6]},
+  {k:'city',d:14,look:4,music:3,kind:'reel',n:1,name:'The city',caps:[[2.4,6.4,'No cuts','Street level, one camera, 540 km/h']]},
+  {k:'play',d:16,look:0,music:4,kind:'pilot',n:2,name:'How it plays',nose:[8.5,12],
+    caps:[[2.4,7,'Thread the gates','Dead centre is a Perfect'],[8.6,12.4,'Afterburner','On the straights, 900 km/h']]},
+  {k:'crash',d:8,look:1,music:5,kind:'reel',n:3,name:'Crash? Rewind'},
+  {k:'daily',d:15,look:3,music:5,kind:'duel',n:4,name:'The Daily Run',chase:11,push:15.5,
+    caps:[[2.2,5.8,'The Daily Run','One new route every day, the same for everyone'],[6.2,9.8,'Race a friend','Their run, flown again beside you as a ghost']]},
+  {k:'stunts',d:15,look:2,music:7,kind:'reel',n:5,name:'Stunts'},
+  {k:'outro',d:14,look:2,music:2,kind:'reel'}];
+function mainPlan(day,prog){
+  const cut=prog==='cut';MAIN.cut=cut;
   const R=k=>mulberry((dailySeed(day)^k)>>>0),rails={},segs=[];
   /* the stunts: the cold open's and the finale's from different streets, so nothing repeats */
   const rO=R(0x0c01d),oB=stBridge(rO),oW=stWall(rO);
@@ -2699,7 +2712,12 @@ function mainPlan(day){
   tS.cams.crane=new V3(...stPt(tS.st,120,14,3));tS.cams.far=new V3(...stPt(tS.st,1500,0,150));
   for(let y=3;y<240;y+=6)if(boxDist(tS.cams.crane.x,y,tS.cams.crane.z)<2)return false;
   Object.assign(rails,{oB,oW,tS,take,cB,cN,fB,fS,fW,fN,up});
-  const S_=STUNT_SHOTS,C_=CRASH_SHOTS,shots={
+  const S_=STUNT_SHOTS,C_=CRASH_SHOTS,shots=cut?{
+    open:[['oB',S_.bridge[0]],['oW',S_.wall[0]],['oW',Object.assign({},S_.wall[1],{d:2.4})]],
+    city:[['take',{a:0,d:14,cam:'orbit'}]],
+    crash:[['cB',C_.bridge[0]],['cB',C_.bridge[1]],['cB',C_.bridge[2]],['cB',C_.bridge[3]],['cB',Object.assign({},C_.bridge[4],{d:1.7})]],
+    stunts:[['fB',S_.bridge[0]],['fB',Object.assign({},S_.bridge[1],{d:2})],['fS',{a:-35,d:1.8,cam:'road'}],['fW',S_.wall[0]],['fN',S_.needle[0]],['fN',Object.assign({},S_.needle[1],{d:3.8})]],
+    outro:[['up',{a:0,d:14,cam:'pullback'}]]}:{
     open:[['oB',S_.bridge[0]],['oB',Object.assign({},S_.bridge[1],{d:2})],['oW',S_.wall[0]],['oW',Object.assign({},S_.wall[1],{d:2.4})]],
     title:[['tS',{a:-260,d:6,cam:'crane'}]],
     city:[['take',{a:0,d:24,cam:'orbit'}]],
@@ -2707,7 +2725,7 @@ function mainPlan(day){
       ['cN',Object.assign({},C_.needle[0],{a:-1.8*SV,d:1.8})],['cN',C_.needle[1]],['cN',Object.assign({},C_.needle[2],{back:250,d:.9})],['cN',C_.needle[3]],['cN',Object.assign({},C_.needle[4],{d:1.4})]],
     stunts:[...S_.bridge.map(g=>['fB',g]),...S_.skim.map(g=>['fS',g]),...S_.wall.map(g=>['fW',g]),['fN',S_.needle[0]],['fN',Object.assign({},S_.needle[1],{d:4.5})]],
     outro:[['up',{a:0,d:15,cam:'pullback'}]]};
-  let t=0;MAIN.ch=MAIN_CH.map(c=>Object.assign({t0:0},c));
+  let t=0;MAIN.ch=(cut?MAIN_CUT:MAIN_CH).map(c=>Object.assign({t0:0},c));
   for(const c of MAIN.ch){c.t0=t;if(c.kind==='reel'){let u=t;for(const [k,g] of shots[c.k]){segs.push(Object.assign({k,t0:u,first:false},g));u+=g.d;}
     if(Math.abs(u-t-c.d)>.01)return false;}t+=c.d;}
   MAIN.total=t;STUNT.rails=rails;STUNT.segs=segs;STUNT.list=Object.keys(rails);STUNT.key='main'+day;STUNT.secs=t;
@@ -2722,6 +2740,7 @@ function mainEnter(c){
   for(const id of ['filmTag','filmReplay','filmDuel'])$(id).style.opacity=0;
   if(c.kind==='reel'){S.rival=null;FILM.reel=true;FILM.fmt=c.k==='crash'?'crash':'stunts';STUNT.cur=null;stuntStart();return;}
   FILM.reel=false;STUNT.cur=null;STUNT.rail=null;FILM.hide=false;$('rw').hidden=true;
+  FILM.chaseAt=c.chase||0;FILM.pushAt=c.push||0;   // a shorter duel: the jet starts its chase sooner
   let rec=null;if(c.kind==='duel'){rec=duelGhost(FILM.day,c.d);FILM.lane=DUEL_LANE[1];}
   startRun(Object.assign({daily:FILM.day,film:true},rec?{rival:{rec,nick:'Ghost',score:0}}:{}));envGo(ENVS[c.look],true);S.inv=1e9;coachClear();
   FILM.fmt=c.kind;FILM.gap=0;FILM.dmode='';FILM.said=false;FILM.result=0;
@@ -2733,20 +2752,24 @@ function mainStep(t,total){
   if(i!==MAIN.i){MAIN.i=i;mainEnter(c);}
   if(c.kind==='reel')stuntStep(t,total);
   else{if(S.mode==='fly'){filmPilot();if(c.kind==='duel'){FILM.gap=duelGap();duelBoost();}}
-    if(c.kind==='pilot'){FILM.nose=u>=13&&u<16.5;touchBoost=FILM.nose&&S.boost>.08&&filmClearAhead();}
+    if(c.kind==='pilot'){const nz=c.nose||[13,16.5];FILM.nose=u>=nz[0]&&u<nz[1];touchBoost=FILM.nose&&S.boost>.08&&filmClearAhead();}
     if(c.kind==='duel')duelOverlay(u,c.d,true);}
   /* the title, after the cold open */
-  if(c.k==='title'){$('filmDay').textContent='Canyon of Glass';$('filmSub').textContent='A free flight game in your browser';$('filmTitle').style.opacity=u<.4?u/.4:u>5.4?Math.max(0,1-(u-5.4)/.4):1;}
+  const tt=c.k==='title'?[0,6]:c.title;   // the title: a shot of its own (the first video) or over the cold open (the second)
+  if(tt&&u>=tt[0]&&u<tt[1]){if($('filmDay').textContent!=='Canyon of Glass'){$('filmDay').textContent='Canyon of Glass';$('filmSub').textContent=MAIN.cut?'A free browser game':'A free flight game in your browser';}
+    $('filmTitle').style.opacity=Math.min(1,(u-tt[0])/.4,(tt[1]-u)/.4);}
   else $('filmTitle').style.opacity=0;
   /* a chapter card, then the chapter's own captions */
-  const ch=$('filmChap');if(c.n){if(MAIN.card!==c.k){MAIN.card=c.k;ch.firstChild.textContent=c.name;ch.lastChild.textContent='Chapter '+c.n+' of 5';}
+  const ch=$('filmChap');if(c.n){if(MAIN.card!==c.k){MAIN.card=c.k;ch.firstChild.textContent=c.name;ch.lastChild.textContent=MAIN.cut?'':'Chapter '+c.n+' of 5';}
     ch.style.opacity=u<.15?0:u<.45?(u-.15)/.3:u<2.4?1:Math.max(0,1-(u-2.4)/.3);}else ch.style.opacity=0;
   if(c.caps&&!(c.kind==='duel'&&u>c.d-3.4)){let o=0;for(const q of c.caps)if(u>=q[0]&&u<q[1]){if($('tagT').textContent!==q[2]){$('tagT').textContent=q[2];$('tagS').textContent=q[3];}
     o=Math.min(1,(u-q[0])/.25,(q[1]-u)/.3);}$('filmTag').style.opacity=o;}
   /* the bar: every chapter's share filled so far */
   const bar=$('filmBar'),segs=bar.children;let j=0;
   for(const q of MAIN.ch)if(q.n){const f=Math.max(0,Math.min(1,(t-q.t0)/q.d)),sg=segs[j++];sg.lastChild.firstChild.style.transform='scaleX('+f.toFixed(4)+')';sg.classList.toggle('on',q===c);}
-  const b0=MAIN.ch[2].t0,b1=MAIN.ch[MAIN.ch.length-1].t0;bar.style.opacity=t<b0?0:t<b0+.5?(t-b0)/.5:t<b1?1:Math.max(0,1-(t-b1)/.5);
+  const b0=MAIN.ch.find(q=>q.n).t0,b1=MAIN.ch[MAIN.ch.length-1].t0;bar.style.opacity=t<b0?0:t<b0+.5?(t-b0)/.5:t<b1?1:Math.max(0,1-(t-b1)/.5);
+  /* the second video says where to play from 0:08, while most viewers are still watching */
+  const pl=$('filmPlay');if(MAIN.cut){if(pl.textContent[0]!=='P')pl.textContent='Play free \u00b7 link in the description';pl.style.opacity=t<8?0:t<8.4?(t-8)/.4:t<b1?1:Math.max(0,1-(t-b1)/.4);}else pl.style.opacity=0;
   /* the outro's card */
   if(c.k==='outro'){if(!MAIN.endSet){MAIN.endSet=true;const e=$('filmEnd');e.children[0].textContent='Play it free';e.children[1].textContent='In your browser \u00b7 no download \u00b7 no account';e.children[2].textContent='Link in the description';}
     $('filmEnd').style.opacity=u<1.2?0:Math.min(1,(u-1.2)/.5);}else $('filmEnd').style.opacity=0;
