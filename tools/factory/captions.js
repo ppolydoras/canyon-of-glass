@@ -58,6 +58,12 @@ const TAGS = '#indiegame #browsergame #flightgame #dailychallenge';
 // the film's format by day, the same rule as filmPlan in game.js: four formats in turn by the day's number
 const formatOf = (day) => ['duel', 'take', 'stunts', 'route', 'pilot', 'crash'][day % 6];
 
+// a Short's title, at most 100 characters: the hook, what it is, the series
+function ytTitle(hook, day, name) {
+  const t = `${hook} · Free browser game · Daily Run #${day} #shorts`;
+  return t.length <= 100 ? t : `Free browser game · Daily Run #${day}${name} #shorts`;
+}
+
 // look: the name of the day's film look (light and weather), as the game reports it, e.g. 'Neon Night'
 // fmt: the film's format ('route' or 'stunts'), as the game reports it; by default the day's own
 function captions(day, date, look, fmt) {
@@ -78,7 +84,9 @@ function captions(day, date, look, fmt) {
     instagram: { text: `${hook}\n\nDaily Run #${day} of Canyon of Glass: the same route for everyone today. Free, in your browser. Link in bio.\n\n${TAGS} #gamedev`, bioLink: link('ig') },
     // Shorts can't hold clickable links (YouTube's rule), so the description points to the channel page and the Short's
     // related video, where the link is clickable; the address stays in the text for anyone who types it
-    youtube: { title: `${hook} · Daily Run #${day}${name} #shorts`, description: `${hook} Play it free in your browser: tap the related video above, or the link on the channel page.\n\n${link('yt')}\n\n${TAGS}` },
+    // Shorts viewers do not tap the related video (none did in the first week), so the title says what this is, and the
+    // description points to the channel page, whose link is clickable; "Daily Run #N" stays in the title for youtube.js
+    youtube: { title: ytTitle(hook, day, name), description: `${hook} A free browser game, no download or account. Tap the channel name: the link to play is on the channel page.\n\n${link('yt')}\n\n${TAGS}` },
     bluesky: { text: `${hook} Daily Run #${day} is live: ${link('bsky')}${sat}`, link: link('bsky') },
     mastodon: { text: `${hook} Daily Run #${day} is live, free in your browser: ${link('masto')}\n\n#IndieGame #BrowserGame #GameDev${sat}` },
     discord: { text: `**Daily Run #${day}**${look ? ` (${look})` : ''} is live. ${hook}\n${link('discord')}` },

@@ -365,6 +365,12 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .film #filmBar i{display:block;height:6px;background:rgba(255,255,255,.3);border-radius:3px;overflow:hidden;box-shadow:0 1px 6px rgba(0,0,0,.5)}
 .film #filmBar b{display:block;height:100%;background:var(--ring);transform-origin:left;transform:scaleX(0)}
 .film.main #filmEnd{top:14%}
+/* Shorts: YouTube's title and buttons cover the bottom fifth and the right edge, so captions sit above them, the
+   minimap goes, and a steady line just above that strip says where to play */
+.film.portrait #filmTag{bottom:30.5%}
+.film.portrait.pilot #filmTag{bottom:35%}
+.film.portrait #map{display:none!important}
+.film #filmPlay{top:auto;bottom:21.5%;left:16px;right:auto;max-width:74%;padding:7px 12px 6px;background:rgba(11,14,23,.6);border-left:4px solid var(--ring);text-align:left;font:600 clamp(16px,4.3vw,30px)/1.15 var(--display);letter-spacing:.05em;text-transform:uppercase}
 .film.main #map{display:none!important}
 .film #filmReplay{top:3%;left:16px;right:auto;padding:7px 12px 6px;background:#d4202c;color:#fff;text-shadow:none;font:700 clamp(16px,4.4vw,24px)/1 var(--display);letter-spacing:.14em;text-transform:uppercase}
 .filmcard b{display:block;font:700 clamp(44px,13vw,96px)/.95 var(--display);text-transform:uppercase;letter-spacing:.02em}

@@ -35,7 +35,7 @@ async function ok(res, what) {
 function texts(cap) {
   const strip = (s) => String(s).replace(/[<>]/g, '');
   let title = strip(cap.youtube.title);
-  if (title.length > 100) title = strip(cap.title + ' #shorts');
+  if (title.length > 100) title = strip('Free browser game · ' + cap.title + ' #shorts');
   return { title: title.slice(0, 100), description: strip(cap.youtube.description).slice(0, 5000) };
 }
 

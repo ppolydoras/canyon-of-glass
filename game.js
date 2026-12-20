@@ -2251,7 +2251,11 @@ function filmStart(day,plan){
   const duel=FILM.fmt==='duel';
   $('filmDay').textContent=pl.title||(FILM.fmt==='crash'?'Crash and rewind':FILM.fmt==='take'?'One take':stunts?'Stunt reel':duel?'Ghost race':'Daily Run #'+FILM.day);
   $('filmSub').textContent=pl.sub||(stunts?'Canyon of Glass\n'+ENVS[FILM.look].name:duel?'Daily Run #'+FILM.day+' \u00b7 '+ENVS[FILM.look].name+'\nYour run against a ghost':ENVS[FILM.look].name+'\nOne route for everyone today');
-  $('filmDuel').style.opacity=0;if(duel){$('tagT').textContent='A friend\u2019s run';$('tagS').textContent='Flown again, beside you, as a ghost';$('filmTag').style.opacity=0;}
+  $('filmDuel').style.opacity=0;$('filmPlay').style.opacity=0;
+  /* a vertical film is a Short: YouTube covers its bottom fifth and right edge, its links do not work, and viewers do not
+     tap through, so a steady line says where the game is, and the closing card points to the channel page */
+  const tall=innerHeight>innerWidth;de.classList.toggle('portrait',tall);if(tall)$('filmEnd').children[2].textContent='Link on our channel page';
+  if(duel){$('tagT').textContent='A friend\u2019s run';$('tagS').textContent='Flown again, beside you, as a ghost';$('filmTag').style.opacity=0;}
   $('filmTitle').style.opacity=stunts||pilot?0:1;$('filmEnd').style.opacity=0;FILM.nose=false;FILM.hide=false;touchBoost=false;$('rw').hidden=true;
   if(stunts)stuntStart();
   FILM.main=pl.fmt==='main'&&mainPlan(FILM.day);de.classList.toggle('main',!!FILM.main);
@@ -2283,7 +2287,8 @@ function filmStep(ms,t,total){
     if(FILM.fmt==='pilot'){FILM.nose=t>=PILOT_NOSE[0]&&t<PILOT_NOSE[1];touchBoost=FILM.nose&&S.boost>.08&&filmClearAhead();
       $('filmTag').style.opacity=t<.2?0:t<.5?(t-.2)/.3:t<3.2?1:Math.max(0,1-(t-3.2)/.4);}
     else $('filmTitle').style.opacity=t<3.2?1:Math.max(0,1-(t-3.2)/.5);}
-  if(!FILM.main)$('filmEnd').style.opacity=t>total-2.6?Math.min(1,(t-(total-2.6))/.4):0;
+  if(!FILM.main){$('filmEnd').style.opacity=t>total-2.6?Math.min(1,(t-(total-2.6))/.4):0;
+    $('filmPlay').style.opacity=innerHeight>innerWidth?Math.max(0,Math.min(1,(t-3.4)/.4,(total-2.6-t)/.3)):0;}
   FILM.t+=ms;FILM.stepping=true;try{frame(FILM.t);}finally{FILM.stepping=false;}
   /* CSS animations and transitions (pop-ups, the banner) follow the film's clock too */
   for(const a of document.getAnimations()){if(a.__f===undefined){a.__f=FILM_Q.ui;a.pause();}a.currentTime=(FILM_Q.ui-a.__f)*1000;}
