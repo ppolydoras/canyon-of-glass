@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: write   # to create the day's release
+  issues: write     # to remind the owner to link each new Short to the main video
 
 concurrency: daily-content
 
@@ -101,6 +102,7 @@ jobs:
 
       # runs even if posting to the other accounts failed; README: "YouTube uploads"
       - name: Upload to YouTube
+        id: upload
         if: ${{ !cancelled() && (steps.release.outcome == 'success' || steps.fetch.outcome == 'success') }}
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -108,3 +110,19 @@ jobs:
           YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
           YOUTUBE_PRIVACY: ${{ inputs.youtube || 'public' }}
         run: node tools/factory/youtube.js out
+
+      # YouTube's API cannot set a Short's related video (the one link in a Short people can tap), and a Short gets
+      # most of its views in its first day, so a new upload notifies the owner at once with a direct link to the
+      # Short's edit page, as a comment on one standing issue (GitHub emails the mention)
+      - name: Remind the owner to link the new Short
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' && hashFiles('out/youtube.json') != '' }}
+        run: |
+          DAY=$(node -p "require('./out/youtube.json').day"); ID=$(node -p "require('./out/youtube.json').id")
+          TITLE='Daily Shorts: set the related video'
+          N=$(gh issue list --state open --limit 50 --json number,title -q ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -z "$N" ]; then
+            N=$(gh issue create --title "$TITLE" --body "Each new daily Short is announced here. YouTube's API cannot set a Short's related video, so set it by hand in Studio (the Short's edit page: Related video, then the main video). It is the only link in a Short that viewers can tap." | grep -o '[0-9]*$')
+          fi
+          gh issue comment "$N" --body "@${{ github.repository_owner }} Daily Run #$DAY is on YouTube: https://youtube.com/shorts/$ID
+
+          Set its related video now: https://studio.youtube.com/video/$ID/edit"

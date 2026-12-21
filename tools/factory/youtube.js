@@ -107,6 +107,8 @@ async function main(argv = process.argv.slice(2), env = process.env) {
   const link = 'https://youtube.com/shorts/' + v.id;
   const got = (v.status && v.status.privacyStatus) || '?';
   console.log(`- youtube: uploaded ${link} (${got})`);
+  // for the reminder step: YouTube's API cannot set a Short's related video, so the workflow asks the owner to
+  fs.writeFileSync(path.join(out, 'youtube.json'), JSON.stringify({ day, id: v.id, link }));
   const notes = [`Uploaded to YouTube as ${got}: ${link}`];
   if (privacy === 'public' && got !== 'public') {
     notes.push('YouTube kept it private: uploads from an API project that has not passed YouTube\'s audit are locked as private (README: "YouTube uploads").');
