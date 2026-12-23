@@ -11,9 +11,9 @@ on:
         description: 'Which Short (a name in tools/factory/shorts.json)'
         required: true
       privacy:
-        description: 'public also keeps a publish time that is still ahead'
+        description: 'public also keeps a publish time that is still ahead; check uploads nothing and lists the newest uploads'
         type: choice
-        options: [public, private]
+        options: [public, private, check]
         default: public
 
 permissions:

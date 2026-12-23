@@ -3,7 +3,7 @@
 // under 3 minutes is a Short. Runs only when its secrets are set. Checks the channel first, so running the workflow
 // again never uploads the same day twice (an upload made by hand counts too, if its title names the Daily Run).
 //
-// usage: node tools/factory/youtube.js [out] [--privacy public|private|unlisted|skip] [--dry-run]
+// usage: node tools/factory/youtube.js [out] [--privacy public|private|unlisted|skip|check] [--dry-run]
 // A Short of its own (tools/factory/shorts.json, posted by the "Post a Short" workflow) has no day: latest.json then holds
 //   only { base }, its exact title is what counts as already uploaded, and youtube.publishAt in its captions, if still
 //   ahead, uploads it as private for YouTube to make public at that time.
@@ -60,6 +60,20 @@ async function already(auth, day, title) {
   return hit ? { id: hit.snippet.resourceId.videoId, title: hit.snippet.title } : null;
 }
 
+// how the channel's newest uploads are doing: id, state, publish time, length and size (reads only)
+async function check(auth) {
+  const ch = await ok(await fetch(API + '/youtube/v3/channels?part=contentDetails&mine=true', { headers: auth }), 'YouTube channel');
+  const list = ch.items[0].contentDetails.relatedPlaylists.uploads;
+  const items = await ok(await fetch(API + '/youtube/v3/playlistItems?part=contentDetails&maxResults=10&playlistId=' + encodeURIComponent(list), { headers: auth }), 'YouTube uploads');
+  const ids = (items.items || []).map((it) => it.contentDetails.videoId).join(',');
+  const v = await ok(await fetch(API + '/youtube/v3/videos?part=snippet,status,contentDetails,fileDetails,processingDetails&id=' + ids, { headers: auth }), 'YouTube videos');
+  for (const x of v.items || []) {
+    const st = x.status || {}, fd = x.fileDetails || {};
+    console.log(`- youtube: ${x.id} | ${st.privacyStatus}${st.publishAt ? ' until ' + st.publishAt : ''} | ${st.uploadStatus}${st.failureReason || st.rejectionReason ? ' (' + (st.failureReason || st.rejectionReason) + ')' : ''} | processing ${(x.processingDetails || {}).processingStatus} | ${(x.contentDetails || {}).duration} | ${fd.fileSize || '?'} bytes | ${x.snippet.title}`);
+  }
+  return { checked: (v.items || []).length };
+}
+
 async function upload(auth, video, meta) {
   const size = fs.statSync(video).size;
   const init = await fetch(API + '/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status', {
@@ -90,7 +104,8 @@ async function main(argv = process.argv.slice(2), env = process.env) {
   const privacy = (pi >= 0 ? argv[pi + 1] : env.YOUTUBE_PRIVACY) || 'public';
   const out = path.resolve(argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--privacy') || 'out');
   if (privacy === 'skip') { console.log('- youtube: skipped (asked to)'); return { skipped: 'asked' }; }
-  if (!PRIVACY.includes(privacy)) throw new Error(`YouTube: privacy must be one of ${PRIVACY.join(', ')}, or skip (got "${privacy}")`);
+  if (privacy === 'check') return check(await token(env));
+  if (!PRIVACY.includes(privacy)) throw new Error(`YouTube: privacy must be one of ${PRIVACY.join(', ')}, skip or check (got "${privacy}")`);
   const { day, base } = JSON.parse(fs.readFileSync(path.join(out, 'latest.json'), 'utf8'));
   const cap = JSON.parse(fs.readFileSync(path.join(out, base + '.json'), 'utf8'));
   const video = path.join(out, base + '.mp4');
