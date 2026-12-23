@@ -1,0 +1,32 @@
+{
+  "release": "shorts-update-1",
+  "shorts": {
+    "update": {
+      "youtube": {
+        "title": "The update is live: new jet, named stunts, free flight · Free browser game #shorts",
+        "description": "Canyon of Glass has a new jet, posters on the towers, named stunts that pay, free flight over the whole city, and a calmer camera. A free browser game, no download or account. Tap the channel name: the link to play is on the channel page.\n\nhttps://ppolydoras.github.io/canyon-of-glass/?ref=yt\n\n#indiegame #browsergame #flightgame"
+      }
+    },
+    "jets": {
+      "youtube": {
+        "title": "Old jet vs new jet, same flight · Free browser game #shorts",
+        "publishAt": "2026-12-24T16:00:00Z",
+        "description": "The same flight twice: the old jet, then the new one. A free browser game, no download or account. Tap the channel name: the link to play is on the channel page.\n\nhttps://ppolydoras.github.io/canyon-of-glass/?ref=yt\n\n#indiegame #browsergame #flightgame"
+      }
+    },
+    "stunts": {
+      "youtube": {
+        "title": "3 stunts that pay: bridge, gap, street · Free browser game #shorts",
+        "publishAt": "2026-12-25T16:00:00Z",
+        "description": "Under the bridge, through the gap, and a street skim. Passing closer to the deck and finding a narrower gap both pay more. A free browser game, no download or account. Tap the channel name: the link to play is on the channel page.\n\nhttps://ppolydoras.github.io/canyon-of-glass/?ref=yt\n\n#indiegame #browsergame #flightgame"
+      }
+    },
+    "camera": {
+      "youtube": {
+        "title": "Old camera vs new camera, same flight · Free browser game #shorts",
+        "publishAt": "2026-12-26T16:00:00Z",
+        "description": "The same turns in the same second: the old camera on top, the new one below. A free browser game, no download or account. Tap the channel name: the link to play is on the channel page.\n\nhttps://ppolydoras.github.io/canyon-of-glass/?ref=yt\n\n#indiegame #browsergame #flightgame"
+      }
+    }
+  }
+}

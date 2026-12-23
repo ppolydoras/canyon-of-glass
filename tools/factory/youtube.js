@@ -4,6 +4,9 @@
 // again never uploads the same day twice (an upload made by hand counts too, if its title names the Daily Run).
 //
 // usage: node tools/factory/youtube.js [out] [--privacy public|private|unlisted|skip] [--dry-run]
+// A Short of its own (tools/factory/shorts.json, posted by the "Post a Short" workflow) has no day: latest.json then holds
+//   only { base }, its exact title is what counts as already uploaded, and youtube.publishAt in its captions, if still
+//   ahead, uploads it as private for YouTube to make public at that time.
 // secrets (README: "YouTube uploads"): YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN, a refresh token
 //   with the youtube.upload and youtube.readonly scopes; YOUTUBE_PRIVACY instead of --privacy (default public)
 // YouTube's rules: uploads from an API project that has not passed YouTube's audit are locked as private; and the
@@ -46,14 +49,14 @@ async function token(env) {
   return { Authorization: 'Bearer ' + t.access_token };
 }
 
-// the channel's newest uploads (private ones too: the owner sees them), looking for this day's Daily Run
-async function already(auth, day) {
+// the channel's newest uploads (private ones too: the owner sees them), looking for this day's Daily Run or this title
+async function already(auth, day, title) {
   const ch = await ok(await fetch(API + '/youtube/v3/channels?part=contentDetails&mine=true', { headers: auth }), 'YouTube channel');
   if (!ch.items || !ch.items.length) throw new Error('YouTube channel: this Google account has no channel; make the refresh token with the account (or brand account) that owns it');
   const list = ch.items[0].contentDetails.relatedPlaylists.uploads;
   const items = await ok(await fetch(API + '/youtube/v3/playlistItems?part=snippet&maxResults=25&playlistId=' + encodeURIComponent(list), { headers: auth }), 'YouTube uploads');
   const re = new RegExp('Daily Run #' + day + '(?!\\d)');
-  const hit = (items.items || []).find((it) => re.test(it.snippet.title));
+  const hit = (items.items || []).find((it) => day ? re.test(it.snippet.title) : it.snippet.title === title);
   return hit ? { id: hit.snippet.resourceId.videoId, title: hit.snippet.title } : null;
 }
 
@@ -96,21 +99,24 @@ async function main(argv = process.argv.slice(2), env = process.env) {
     snippet: { title, description, tags: TAGS, categoryId: '20', defaultLanguage: 'en' },   // 20: Gaming
     status: { privacyStatus: privacy, selfDeclaredMadeForKids: false, embeddable: true },
   };
+  const what = day ? 'Daily Run #' + day : 'This Short', when = Date.parse(cap.youtube.publishAt || '');
+  const later = privacy === 'public' && when > Date.now() + 6e4;   // YouTube takes a publish time only on a private video
+  if (later) Object.assign(meta.status, { privacyStatus: 'private', publishAt: new Date(when).toISOString() });
   const missing = NEEDS.filter((k) => !env[k]);
   if (missing.length) { console.log(`- youtube: skipped (no ${missing.join(', ')})`); return { skipped: 'secrets' }; }
-  if (DRY) { console.log(`- youtube: would upload ${base}.mp4 as ${privacy}: ${JSON.stringify(title)}`); return { dry: meta }; }
+  if (DRY) { console.log(`- youtube: would upload ${base}.mp4 as ${privacy}${later ? ' at ' + meta.status.publishAt : ''}: ${JSON.stringify(title)}`); return { dry: meta }; }
 
   const auth = await token(env);
-  const dup = await already(auth, day);
-  if (dup) { console.log(`- youtube: skipped (Daily Run #${day} is already on the channel: https://youtube.com/shorts/${dup.id})`); return { skipped: 'uploaded', id: dup.id }; }
+  const dup = await already(auth, day, title);
+  if (dup) { console.log(`- youtube: skipped (${what} is already on the channel: https://youtube.com/shorts/${dup.id})`); return { skipped: 'uploaded', id: dup.id }; }
   const v = await upload(auth, video, meta);
   const link = 'https://youtube.com/shorts/' + v.id;
-  const got = (v.status && v.status.privacyStatus) || '?';
+  const got = later && v.status && v.status.publishAt ? 'public at ' + v.status.publishAt : (v.status && v.status.privacyStatus) || '?';
   console.log(`- youtube: uploaded ${link} (${got})`);
   // for the reminder step: YouTube's API cannot set a Short's related video, so the workflow asks the owner to
-  fs.writeFileSync(path.join(out, 'youtube.json'), JSON.stringify({ day, id: v.id, link }));
+  fs.writeFileSync(path.join(out, 'youtube.json'), JSON.stringify({ day, title, id: v.id, link, status: got }));
   const notes = [`Uploaded to YouTube as ${got}: ${link}`];
-  if (privacy === 'public' && got !== 'public') {
+  if (privacy === 'public' && !got.startsWith('public')) {
     notes.push('YouTube kept it private: uploads from an API project that has not passed YouTube\'s audit are locked as private (README: "YouTube uploads").');
     console.log('  ' + notes[1]);
   }
