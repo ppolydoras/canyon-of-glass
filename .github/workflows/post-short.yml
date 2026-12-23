@@ -1,8 +1,9 @@
 name: Post a Short
 
 # Uploads one finished Short that is not a Daily Run to the game's YouTube channel. By hand only, from the Actions tab.
-# Its words and publish time are in tools/factory/shorts.json; its video is <name>.mp4 on the release named there (a
-# draft will do). A Short already on the channel under the same title is never uploaded again.
+# Its words and publish time are in tools/factory/shorts.json. Its video is tools/factory/shorts/<name>.mp4 on the branch
+# the workflow is run from (keep videos off main: it is the live site), else <name>.mp4 on the release named in
+# shorts.json (a draft will do). A Short already on the channel under the same title is never uploaded again.
 on:
   workflow_dispatch:
     inputs:
@@ -44,7 +45,9 @@ jobs:
             fs.writeFileSync('out/' + k + '.json', JSON.stringify(s.shorts[k]));
             fs.writeFileSync('out/latest.json', JSON.stringify({ base: k }));
             console.log(s.release);")
-          gh release download "$TAG" --dir out --pattern "$SHORT.mp4"
+          if [ -f "tools/factory/shorts/$SHORT.mp4" ]; then cp "tools/factory/shorts/$SHORT.mp4" out/
+          else gh release download "$TAG" --dir out --pattern "$SHORT.mp4"; fi
+          ls -l out
 
       - name: Upload to YouTube
         env:

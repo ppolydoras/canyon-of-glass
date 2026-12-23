@@ -84,7 +84,7 @@ The channel's main video (16:9, 2:20) is the film format `main`, rendered by han
 
 `tools/factory/youtube.js` uploads the day's video to the game's own channel with the YouTube title, description and tags from the post kit, in the Gaming category and declared not made for kids. A vertical clip under 3 minutes is a Short. It looks at the channel's newest uploads first and skips a day already there (a Short uploaded by hand counts, if its title names the Daily Run, e.g. `Daily Run #12`), so running the workflow again never uploads twice. Running it by hand offers **public**, **private** (to test) or **skip**.
 
-A Short that is not a Daily Run goes up with the **Post a Short** workflow (`.github/workflows/post-short.yml`), by hand only. Its title, description and optional publish time are in `tools/factory/shorts.json`, and its video is `<name>.mp4` on the release named there. With a publish time still ahead, YouTube holds it as private and makes it public then. The same title is never uploaded twice.
+A Short that is not a Daily Run goes up with the **Post a Short** workflow (`.github/workflows/post-short.yml`), by hand only. Its title, description and optional publish time are in `tools/factory/shorts.json`, and its video is `tools/factory/shorts/<name>.mp4` on the branch it is run from (not on `main`, which is the live site) or `<name>.mp4` on the release named there. With a publish time still ahead, YouTube holds it as private and makes it public then. The same title is never uploaded twice.
 
 Set it up once, signed in with the Google account that owns the channel:
 
