@@ -37,7 +37,7 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 - `presskit.html` and `press/`: the press kit (facts, trailer, screenshots, key art) at https://ppolydoras.github.io/canyon-of-glass/presskit.html
 - `tools/portal-zip.sh`: builds the zip to upload to itch.io, Newgrounds and Game Jolt (players there are credited to the portal on the stats page).
 - `kit.html`: today's post kit (video and captions), made by the Daily content workflow.
-- `tools/factory/`: the scripts that film the Daily Run, post it, and write the weekly report.
+- `tools/factory/`: the scripts that film the Daily Run, post it, write the weekly report, and check that the game starts.
 - `supabase/schema.sql`: the database for leagues, ghosts and statistics. Run it in the Supabase SQL Editor; running it again is safe.
 
 Progress is saved in the browser's local storage. A first visit opens straight into a dive; open the game in a private window to see it again.
@@ -50,6 +50,14 @@ Add these to the address, for example `index.html?debug`:
 - `?menu`: skip the opening dive and show the menu.
 - `?fps=N`: frame-rate cap. Touch screens default to 60; `?fps=0` removes the cap.
 - `?ref=NAME`: tags where a visitor came from (for example `?ref=reddit`), shown on the stats page. The game's own share links tag themselves (`daily`, `invite`, `clip`), and the installed app opens with `?ref=app`.
+
+## Does the game start?
+
+On every push the **Check the game** workflow (`.github/workflows/check-game.yml`) opens the game in a real browser as a first-time visitor and as a returning player, each on a computer and on a phone screen (`tools/factory/check-game.js`). It fails on a script error, a missing file, a flight that does not start or move, or a visit that is not counted. The check itself is never counted as a player.
+
+If the version on `main` fails, the workflow opens an issue that mentions the owner, so GitHub emails it, and closes the issue when a later version passes. It raises the alarm; it does not stop a version from going live. To check before that, push to a branch first: the check runs there too.
+
+To run it by hand: `cd tools/factory && npm ci && npx playwright install chromium && cd ../.. && node tools/factory/check-game.js`. It leaves screenshots and a report in `out-check/`.
 
 ## Automated distribution
 

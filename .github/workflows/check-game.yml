@@ -1,0 +1,63 @@
+name: Check the game
+
+# Opens the game in a browser on every push, as a first-time visitor and as a returning player, on a computer and on a
+# phone screen. If the version on main does not start, the owner is told through an issue (GitHub emails the mention).
+on:
+  push:
+    branches: ['**']   # every branch, but not the tags the daily releases make
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write   # to tell the owner
+
+concurrency: check-game-${{ github.ref }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TITLE: The live game does not start
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install the browser
+        run: cd tools/factory && npm ci && npx playwright install --with-deps chromium
+
+      - name: Open the game as a player does
+        id: game
+        run: node tools/factory/check-game.js --out out-check
+
+      - name: Keep the screenshots
+        if: ${{ !cancelled() && steps.game.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: out-check
+          retention-days: 14
+
+      # one open issue at a time: a further broken version adds a comment to it
+      - name: Tell the owner that the live game is broken
+        if: ${{ failure() && steps.game.outcome == 'failure' && github.ref == 'refs/heads/main' }}
+        run: |
+          {
+            echo "@${{ github.repository_owner }} The version on main (${GITHUB_SHA::7}) does not start for everyone:"
+            echo
+            cat out-check/report.md 2>/dev/null || echo "The check stopped before it could write its report."
+            echo
+            echo "Log and screenshots: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > issue.md
+          N=$(gh issue list --state open --limit 50 --json number,title -q ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$N" ]; then gh issue comment "$N" --body-file issue.md; else gh issue create --title "$TITLE" --body-file issue.md; fi
+
+      - name: Close the alarm once main works again
+        if: ${{ success() && github.ref == 'refs/heads/main' }}
+        run: |
+          N=$(gh issue list --state open --limit 50 --json number,title -q ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          if [ -n "$N" ]; then gh issue close "$N" --comment "The version on main (${GITHUB_SHA::7}) starts again."; fi
