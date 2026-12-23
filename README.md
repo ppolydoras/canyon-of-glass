@@ -11,7 +11,9 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 - **Loot caches and gold rings.** Grab them and a reel rolls a reward: Common, Rare, Epic or Legendary.
 - **Upgrades.** After your fourth gate, then after every sector, you pick 1 of 3 (Magnet, Razor Edge, Golden Eye, Second Chance and more). They last for the run.
 - **Crashes rewind time**, at the cost of a few seconds. Run out of clock and you get a 5-second **last gasp**: make the next gate and you are back in.
-- **Daily Run:** one route a day, the same for everyone, changing at your own midnight. Your first attempt is the official one; share it as a grid of gates (◆ Perfect, ● gate, ○ clipped, ✕ missed). From Daily Run #28 (1 January 2027) the first three gates are straight ahead and the first upgrade comes after the fourth gate, as in free flight; earlier days keep the rules they were flown with.
+- **Stunts** pay points and a call-out: *Under the bridge* (below one of the 92 skybridges, pink on the map; closer to the deck pays more), *Through the gap* (between walls at most 36 m apart; narrow and long pays more) and *Street skim*, *River skim* or *Park skim* (below 15 m, or 18 m on a phone, for more than a second). They never add seconds. The best one can be the run's replay clip.
+- **Free flight:** the button beside Fly. The whole city with no clock and no gates, for practice and for looking around. A crash only rewinds, the sky changes every two minutes, and the edge of the city turns you round. It ends from the pause screen and counts for no record, rank, contract or streak.
+- **Daily Run:** one route a day, the same for everyone, changing at your own midnight. Your first attempt is the official one; share it as a grid of gates (◆ Perfect, ● gate, ○ clipped, ✕ missed). From Daily Run #28 (1 January 2027) the first three gates are straight ahead and the first upgrade comes after the fourth gate, as in a normal run, and stunts count; earlier days keep the rules they were flown with.
 - **Friend leagues:** pick a nickname, start a league and send the invite link. You see each other's Daily Run scores and can race a friend's recorded ghost on the same route. No accounts: each device signs in anonymously to the game's Supabase database (setup in `supabase/schema.sql`).
 - **Replay clips:** the end screen replays your run's best moment (a razor shave, a Perfect streak, a clutch save) in slow motion and records it as a video you can share or save.
 - **Between runs:** XP and ranks unlock new upgrades, paints and wingtip trails. Three daily contracts keep a streak going.
@@ -30,7 +32,7 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 
 - `index.html`: the page and its markup. It loads three.js r128 from cdnjs.
 - `style.css`: all styles.
-- `game.js`: the game.
+- `game.js`: the game. The posters on the billboards are drawn in code: change the list in `drawPosters` to change the city's adverts.
 - `stats.html`: the play statistics page (totals only), at https://ppolydoras.github.io/canyon-of-glass/stats.html
 - `manifest.webmanifest`, `icon.svg`, `icon-*.png`: install to home screen.
 - `og.jpg`: the picture shown when a link to the game is shared.

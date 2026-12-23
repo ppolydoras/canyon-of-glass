@@ -88,7 +88,7 @@ details summary{cursor:pointer;color:var(--text-2);font-size:13px;margin:8px 0}
       </div>
       <section><h2>Where runs stop</h2><p class="note">Gates passed before a run ended, for players’ first runs and later ones, and before players left mid-flight. First runs get extra time that fades out over three runs.</p><table id="tGateTable"></table><p class="note" id="tQuit"></p></section>
       <div class="two">
-        <section><h2>Runs by kind</h2><p class="note">Runs started: free flight, the Daily Run (official or practice), ghost races, and the opening dive.</p><table id="tModeTable"></table></section>
+        <section><h2>Runs by kind</h2><p class="note">Runs started: normal runs, the Daily Run (official or practice), ghost races, free flight (no clock) and the opening dive.</p><table id="tModeTable"></table></section>
         <section><h2>Phone or computer</h2><p class="note">Visits by device.</p><table id="tDevTable"></table></section>
       </div>
     </div>
@@ -118,8 +118,8 @@ const URL_='https://wcdeouxeprnudotqxqsz.supabase.co/rest/v1/rpc/game_stats',KEY
 const $=id=>document.getElementById(id),fmt=n=>Number(n||0).toLocaleString('en-US'),pct=(a,b)=>b?Math.round(100*a/b)+'%':'–',sum=(a,k)=>a.reduce((t,x)=>t+Number(x[k]||0),0);
 const day=s=>{const d=new Date(s+'T00:00:00Z');return d.toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});};
 const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
-const MODES={normal:'Free flight',daily:'Daily Run (official)',practice:'Daily Run (practice)',race:'Ghost race',intro:'Opening dive'};
-const PLACES={normal:'Mid-run, free flight',daily:'Mid-run, Daily Run',practice:'Mid-run, practice',race:'Mid-run, ghost race',intro:'Opening dive','end screen':'End screen',menu:'Menu','upgrade screen':'Choosing an upgrade',replay:'Watching a replay'};
+const MODES={normal:'Normal run',free:'Free flight',daily:'Daily Run (official)',practice:'Daily Run (practice)',race:'Ghost race',intro:'Opening dive'};
+const PLACES={normal:'Mid-run, normal run',free:'Mid-flight, free flight',daily:'Mid-run, Daily Run',practice:'Mid-run, practice',race:'Mid-run, ghost race',intro:'Opening dive','end screen':'End screen',menu:'Menu','upgrade screen':'Choosing an upgrade',replay:'Watching a replay'};
 const BANDS=['0-30s','30-60s','1-2m','2-5m','5-10m','10m+'],BAND_NAME={'0-30s':'under 30 s','30-60s':'30 s to 1 min','1-2m':'1 to 2 min','2-5m':'2 to 5 min','5-10m':'5 to 10 min','10m+':'over 10 min'};
 function table(id,head,rows){const t=$(id);t.textContent='';const tr=el('tr');head.forEach(([h,n])=>tr.appendChild(el('th',h,n?'n':'')));t.appendChild(tr);
   rows.forEach(r=>{const tr=el('tr');r.forEach((v,i)=>tr.appendChild(el('td',v,head[i][1]?'n':'')));t.appendChild(tr);});
