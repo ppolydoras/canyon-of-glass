@@ -1148,7 +1148,7 @@ function startRun(opts){
   S.rival=opts.rival?Object.assign({i:0,over:false},opts.rival):null;rival.visible=false;if(S.rival)setRivalName(S.rival.nick);
   /* the first runs are gentler: more time on the clock, some time even for a missed gate, a slower clock. It fades out over
      the first three finished runs. Daily Runs and ghost races are always the same for everyone, so scores stay comparable. */
-  S.rk=daily||S.rival||FILM?0:Math.max(0,1-META.runs/3);S.time+=15*S.rk;S.g0=S.gates;
+  S.rk=daily||S.rival||FILM_Q?0:Math.max(0,1-META.runs/3);S.time+=15*S.rk;S.g0=S.gates;
   if(S.dailyOfficial){DR.day=daily;DR.started=true;DR.done=false;DR.res=null;store('cog-dr',DR);}
   S.seed=RNG.seed;S.rAcc=0;S.rankShown=rankOf(META.xp);P={};H.length=0;recReset();REELQ.length=0;REEL.on=false;REEL.show=0;reelEl.hidden=true;chipStr='';chipsEl.textContent='';
   /* the first rush of a run is always a friendly one */
