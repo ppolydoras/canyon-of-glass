@@ -579,9 +579,8 @@ const skin=new THREE.MeshStandardMaterial({color:0xe6e9ee,metalness:.15,roughnes
 /* the jet: a faceted delta with a bubble canopy, side intakes, twin tails and two burners. It fits the space of the simple
    plane it replaced (14.8 m across, 2.7 m high), which the stunt films measure their clearances by. Everything of one
    material is fused into one mesh, so it costs few draw calls, also for its two ghosts. */
-{const flat=(c,m,r)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r,flatShading:true,side:THREE.DoubleSide});
- const dark=flat(0x161c28,.45,.35),glass=flat(0x2a5f86,.6,.1);glass.emissive.setHex(0x0a2030);skin.flatShading=true;skin.side=THREE.DoubleSide;
- trim.flatShading=true;trim.side=THREE.DoubleSide;
+{const flat=(c,m,r)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r,side:THREE.DoubleSide});
+ const dark=flat(0x161c28,.45,.35),glass=flat(0x2a5f86,.6,.1);glass.emissive.setHex(0x0a2030);skin.side=trim.side=THREE.DoubleSide;
  /* a hull from cross-sections: [z, half width, height above, depth below, centre height] */
  const RIB=[[1,0],[.62,.72],[.2,1],[-.2,1],[-.62,.72],[-1,0],[-.55,-.9],[.55,-.9]],K=RIB.length,tr=[];
  const hull=S=>{const v=[],ix=[];
@@ -591,6 +590,8 @@ const skin=new THREE.MeshStandardMaterial({color:0xe6e9ee,metalness:.15,roughnes
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setIndex(ix);return g;};
  const slab=(pts,t)=>{const h=new THREE.Shape();pts.forEach((p,i)=>i?h.lineTo(p[0],p[1]):h.moveTo(p[0],p[1]));return new THREE.ExtrudeGeometry(h,{depth:t,bevelEnabled:false});};
  const M=(x,y,z,rx,ry,rz)=>new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx||0,ry||0,rz||0,'ZYX')).setPosition(x,y,z);
+ /* corners are not shared, so every facet gets its own normal. (The material's flatShading would do the same from screen
+    derivatives, but turns facets black when the camera is very close.) */
  const fuse=(L,mat)=>{const v=[];for(const [g,m] of L){const q=(g.index?g.toNonIndexed():g.clone());if(m)q.applyMatrix4(m);const a=q.attributes.position.array;for(let i=0;i<a.length;i++)v.push(a[i]);}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.computeVertexNormals();plane.add(new THREE.Mesh(g,mat));};
  const FL=Math.PI/2,sk=[[hull([[-10,.05,.05,.05,-.1],[-8.4,.42,.32,.26,-.05],[-6,.82,.6,.48,0],[-3.4,1.15,.72,.62,0],[-.5,1.85,.75,.7,0],[3,1.95,.7,.66,0],[5.7,1.65,.48,.48,0]])]],dk=[];
@@ -2545,7 +2546,7 @@ function filmStep(ms,t,total){
 const NOSE=new V3();
 function filmCam(rdt){
   if(FILM.fmt==='pilot'){   // the player's own camera, but for a stretch on the nose, rolling with the jet
-    if(!FILM.nose)return;camera.quaternion.copy(plane.quaternion);camera.position.copy(NOSE.set(0,1.05,-7.9).applyQuaternion(plane.quaternion).add(pos));
+    if(!FILM.nose)return;camera.quaternion.copy(plane.quaternion);camera.position.copy(NOSE.set(0,1.95,-6).applyQuaternion(plane.quaternion).add(pos));
     camera.fov=fovFor(80);camera.updateProjectionMatrix();
     sky.position.copy(camera.position);U.camPos.value.copy(camera.position);
     U.camCell.value.set(Math.round((camera.position.x+HALF)/CELL),Math.round((camera.position.z+HALF)/CELL));return;}
