@@ -244,7 +244,7 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #intro .box{padding-bottom:0;display:flex;flex-direction:column}
 /* debrief order: score, then the rank bar filling up, then the details */
 #dbf{display:contents}
-#dbf .kick,#welcome{order:1}#dbf .big{order:2}#dbf .best{order:3}#rankBox{order:4}#dbf .stats{order:5}.daily{order:6}#hangar{order:7}#opts{order:8}#ctrl{order:9}.go{order:10}
+#dbf .kick,#welcome{order:1}#dbf .big{order:2}#dbf .best{order:3}#rankBox{order:4}#dbf .stats{order:5}.daily{order:6}#hangar{order:7}#opts,#helpBox{order:8}#ctrl{order:9}.go{order:10}
 @media (pointer:coarse) and (orientation:portrait){#reel{top:27%}}
 .go{position:sticky;bottom:0;margin:4px -22px 0;padding:12px 22px 16px;background:rgba(11,14,23,.96);border-top:1px solid var(--line);display:flex;align-items:center;gap:12px}
 @media (pointer:coarse) and (max-height:500px){.go{margin:4px -16px 0;padding:8px 16px 10px}.rank{margin-bottom:10px}.daily{margin-bottom:10px}#dbf .big{font-size:40px;margin:2px 0 4px}#dbf .best{margin-bottom:8px}.stats li{font-size:11px;padding:2px 0}#reel b{font-size:18px}#reel{min-width:150px;padding:4px 12px 6px}}
@@ -381,3 +381,38 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 /* films hide the controls; all but the pilot's view hide the instruments and pop-ups too */
 .film #coach,.film #hint,.film #pauseBtn,.film #levelBtn,.film #boost,.film #brakeBtn,.film #stick,.film #draft,.film #dbg{display:none!important}
 .film:not(.pilot) #hud,.film:not(.pilot) #map,.film:not(.pilot) #marker,.film:not(.pilot) #banner,.film:not(.pilot) #pops,.film:not(.pilot) #reel{display:none!important}
+/* the mission line: on a phone, which has no speed and height dials, it shows the reading a mission needs */
+.mission b i{font-style:normal}
+#gGate,#mNow{display:none;font-style:normal}
+/* the marker's words sit on a dark plate, readable against a bright sky and white windows */
+#mDist{display:inline-block;padding:1px 5px;background:rgba(10,14,22,.62)}
+#mDist:empty{display:none}
+/* phones, in play: only what a pilot needs, along the top edge, so the street stays clear. The bars keep their colours and
+   lose their names; speed and height appear with the missions that need them; the gate count joins the score.
+   Films keep the full instruments. */
+@media (pointer:coarse){
+  html:not(.film) .gauge.spd,html:not(.film) .gauge.alt,html:not(.film) .gauge.gts,html:not(.film) .gauge.two span,html:not(.film) .mission span{display:none}
+  html:not(.film) .gauge.two{padding:6px 8px}
+  html:not(.film) .gauge.two .bar{width:78px;margin:3px 0}
+  html:not(.film) .mission{max-width:238px;padding:4px 7px 2px}
+  html:not(.film) .mission b{font-size:11px;text-wrap:balance}
+  html:not(.film) #gGate,html:not(.film) #mNow{display:inline}
+  html:not(.film) #mNow{color:var(--gold)}
+  /* the map leaves the street ahead: beside the bars in landscape, under them in portrait, never under a thumb */
+  html:not(.film) #map{left:calc(max(16px, env(safe-area-inset-left, 0px)) + 104px);right:auto;top:calc(10px + env(safe-area-inset-top,0px));bottom:auto;transform:none;width:92px;height:92px}
+  html:not(.film) .hint{bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+}
+/* big words stay between the map and the mission */
+@media (pointer:coarse) and (orientation:landscape){
+  html:not(.film) #banner{font-size:clamp(24px,4.2vw,36px);top:33%}
+  html:not(.film) .pop.big{font-size:clamp(24px,4.2vw,36px)}
+}
+/* portrait: bars, map and pause down the left edge; combo, score and clock in one row on the right */
+@media (pointer:coarse) and (orientation:portrait){
+  html:not(.film) #map{left:max(16px, env(safe-area-inset-left, 0px));top:calc(58px + env(safe-area-inset-top,0px))}
+  html:not(.film) #pauseBtn{left:max(16px, env(safe-area-inset-left, 0px));top:calc(158px + env(safe-area-inset-top,0px));bottom:auto}
+  html:not(.film) #levelBtn{left:calc(max(16px, env(safe-area-inset-left, 0px)) + 48px);top:calc(158px + env(safe-area-inset-top,0px));bottom:auto}
+  html:not(.film) .hud{grid-template-columns:auto 1fr;column-gap:8px}
+  html:not(.film) .cluster.right .gauge span{letter-spacing:0}
+  html:not(.film) .hint{top:36%;bottom:auto}
+}

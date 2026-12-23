@@ -8,8 +8,9 @@
 //   (the route 15 s after a 6 s pre-roll, the stunt reel about 20 s with none) unless --seconds and --preroll say otherwise
 //   --size WxH: the frame size, 720x1280 by default (a vertical Short); 1280x720 for a landscape video
 //   --no-end: leave out the closing card (for a segment of a longer video)
-//   --preroll: seconds flown before filming starts, so the video opens on the day's own route (every run starts on
-//   the same street; days part ways between 4 and 8 seconds in)
+//   --preroll: seconds flown before filming starts, so the video opens on the day's own route. Up to day 27 every
+//   run starts on the same street and days part ways between 4 and 8 seconds in; from day 28 each day has its own
+//   street, and a film skips the straight opening and starts one gate before the first corner
 //   --three, --offline: for machines that cannot reach the CDN (load three.js from a file, block other requests)
 //   --format: the film's format instead of the day's
 //   --title, --sub: the opening card's words instead of the Daily Run's; --style chase|angle|drone|cycle (cycle changes

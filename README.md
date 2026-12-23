@@ -9,16 +9,20 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 - **Gates.** Thread them to buy time. Dead centre is a *Perfect*, and every Perfect in a row plays the next note of a melody. Each sector of 8 gates starts above the roofs and dives deeper into the canyons, then climbs back out.
 - **Rush events.** Every sector peaks in one: Golden Rush, Overdrive, Rotor Alley, Low Pass, Cache Storm, Pacer Duel (race a ghost of yourself) or Chrono Crunch.
 - **Loot caches and gold rings.** Grab them and a reel rolls a reward: Common, Rare, Epic or Legendary.
-- **Upgrades.** Between sectors you pick 1 of 3 (Magnet, Razor Edge, Golden Eye, Second Chance and more). They last for the run.
+- **Upgrades.** After your fourth gate, then after every sector, you pick 1 of 3 (Magnet, Razor Edge, Golden Eye, Second Chance and more). They last for the run.
 - **Crashes rewind time**, at the cost of a few seconds. Run out of clock and you get a 5-second **last gasp**: make the next gate and you are back in.
-- **Daily Run:** one route a day, the same for everyone, changing at your own midnight. Your first attempt is the official one; share it as a grid of gates (◆ Perfect, ● gate, ○ clipped, ✕ missed).
+- **Daily Run:** one route a day, the same for everyone, changing at your own midnight. Your first attempt is the official one; share it as a grid of gates (◆ Perfect, ● gate, ○ clipped, ✕ missed). From Daily Run #28 (1 January 2027) the first three gates are straight ahead and the first upgrade comes after the fourth gate, as in free flight; earlier days keep the rules they were flown with.
 - **Friend leagues:** pick a nickname, start a league and send the invite link. You see each other's Daily Run scores and can race a friend's recorded ghost on the same route. No accounts: each device signs in anonymously to the game's Supabase database (setup in `supabase/schema.sql`).
 - **Replay clips:** the end screen replays your run's best moment (a razor shave, a Perfect streak, a clutch save) in slow motion and records it as a video you can share or save.
 - **Between runs:** XP and ranks unlock new upgrades, paints and wingtip trails. Three daily contracts keep a streak going.
 
 ## Controls
 
-**Keyboard:** S / ↓ pull up · W / ↑ push down · A D / ← → bank · Shift afterburner · Space airbrake (tighter turns) · F focus (slow time) · 1 2 3 pick an upgrade · P pause · M mute · I swap pitch direction
+**Keyboard:** S / ↓ pull up · W / ↑ push down · A D / ← → bank · Shift afterburner · Space airbrake (tighter turns) · F focus (slow time) · 1 2 3 pick an upgrade · H flight help on or off · P pause · M mute · I swap pitch direction
+
+**Flight help** levels the plane, brakes in hard turns and steers you away from walls. Phones always have it. On a keyboard it is on for the first three runs; after that, H or the switch on the start screen turns it on or off.
+
+**Finding the way:** the marker slides along the street ahead of you and settles on the gate. Its label says which way the next corner turns and how far it is, and yellow arrows hang at the corner.
 
 **Phone:** drag anywhere to steer. Let go and the plane levels out and lines up with the street. A hard turn brakes by itself, and a guardian slows time and steers you away from walls and helicopters. BOOST and BRAKE sit under the left thumb. Choose "Tilt phone" on the start screen to steer by tilting; on iPhone, Safari asks for motion access when you tap Fly.
 

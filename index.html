@@ -37,17 +37,17 @@
 
 <div class="hud" id="hud" hidden>
   <div class="cluster">
-    <div class="gauge"><b id="gSpd">430</b><span>km/h</span></div>
-    <div class="gauge"><b id="gAlt">190</b><span>alt m</span></div>
+    <div class="gauge spd"><b id="gSpd">430</b><span>km/h</span></div>
+    <div class="gauge alt"><b id="gAlt">190</b><span>alt m</span></div>
     <div class="gauge two"><span>afterburner</span><div class="bar"><i id="bBoost"></i></div><span>focus</span><div class="bar focus"><i id="bFocus"></i></div><span>fever</span><div class="bar fever"><i id="bFever"></i></div></div>
   </div>
   <div class="cluster right">
     <div class="gauge mult"><b id="gMult">×1</b><div class="bar"><i id="bCombo"></i></div></div>
-    <div class="gauge"><b id="gRings">0</b><span id="gLvl">gates</span></div>
-    <div class="gauge"><b id="gScore">0</b><span>score</span></div>
+    <div class="gauge gts"><b id="gRings">0</b><span id="gLvl">gates</span></div>
+    <div class="gauge"><b id="gScore">0</b><span>score<i id="gGate"></i></span></div>
     <div class="gauge clock" id="clock"><b id="gTime">60.0</b><span>seconds left</span></div>
     <div class="chips" id="chips"></div>
-    <div class="mission" id="mission"><span>Mission</span><b id="mText"></b><div class="bar"><i id="bMission"></i></div></div>
+    <div class="mission" id="mission"><span>Mission</span><b><i id="mText"></i><i id="mNow"></i></b><div class="bar"><i id="bMission"></i></div></div>
   </div>
   <div class="hint" id="hint">
     <span class="keys"><kbd>S</kbd> pull up &nbsp; <kbd>W</kbd> push down &nbsp; <kbd>A</kbd><kbd>D</kbd> bank &nbsp; <kbd>Shift</kbd> afterburner &nbsp; <kbd>Space</kbd> airbrake, tighter turns &nbsp; <kbd>F</kbd> focus &nbsp; <kbd>P</kbd> pause</span>
@@ -89,7 +89,7 @@
     </div>
     <div id="welcome">
       <h1 id="iTitle">Canyon of Glass</h1>
-      <p id="iText">One city, one endless run. Thread the gates (dead centre is a Perfect), shave past the glass, dive for gold rings and crack open loot caches. Clear a sector and pick an upgrade; every sector peaks in a rush event. Crash and time rewinds. Run out of clock and you get one last gasp.</p>
+      <p id="iText">One city, one endless run. Thread the gates (dead centre is a Perfect), shave past the glass, dive for gold rings and crack open loot caches. Pick upgrades as you go; every sector peaks in a rush event. Crash and time rewinds. Run out of clock and you get one last gasp.</p>
     </div>
     <div class="rank" id="rankBox"><div class="rk"><b id="rName">Rank 1 · Cadet</b><em id="rGain"></em><span id="rXP"></span></div><div class="xbar"><i id="rBar"></i></div><small id="rNext"></small></div>
     <div class="dailyrun" id="drBox">
@@ -118,6 +118,11 @@
       <div class="seg"><button type="button" id="optTilt" aria-pressed="false">Tilt phone</button><button type="button" id="optTouch" aria-pressed="true">Touch stick</button></div>
       <small id="optNote"></small>
     </div>
+    <div class="opts" id="helpBox" hidden>
+      <span class="olbl">Flight help</span>
+      <div class="seg"><button type="button" id="helpOn" aria-pressed="true">On</button><button type="button" id="helpOff" aria-pressed="false">Off</button></div>
+      <small id="helpNote"></small>
+    </div>
     <details id="ctrl"><summary>Controls</summary>
     <dl id="iKeys">
       <dt>S / ↓ · W / ↑</dt><dd>pull up · push down</dd>
@@ -125,7 +130,8 @@
       <dt>Shift</dt><dd>afterburner</dd>
       <dt>Space</dt><dd>airbrake: slower, much tighter turns</dd>
       <dt>F</dt><dd>focus: slow time while the blue meter lasts</dd>
-      <dt>1 2 3</dt><dd>pick an upgrade between sectors</dd>
+      <dt>1 2 3</dt><dd>pick an upgrade</dd>
+      <dt>H</dt><dd>flight help on or off</dd>
       <dt>I · M · P</dt><dd>swap pitch · mute · pause</dd>
     </dl>
     </details>

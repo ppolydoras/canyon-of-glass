@@ -648,14 +648,14 @@ const rankXP=n=>n<=1?0:Math.round(600*Math.pow(n-1,1.6));
 function rankOf(xp){let n=1;while(n<99&&xp>=rankXP(n+1))n++;return n;}
 function rankName(n){return n<=10?RANKS[n-1]:'Legend '+(n-9);}
 
-/* upgrades you draft between sectors; each stacks to level 3 and lasts for the run */
+/* upgrades you draft after a run's fourth gate and between sectors; each stacks to level 3 and lasts for the run */
 const PERKS={
  magnet:{n:'Magnet',r:1,d:l=>'Sparks, orbs and caches drift to you from '+(14+14*l)+' m away.'},
  wide:{n:'Wide Gates',r:1,d:l=>'Gates catch you '+(20*l)+'% wider. The Perfect window grows by '+(2*l)+' m.'},
  razor:{n:'Razor Edge',r:1,d:l=>'Close shaves and wall skimming pay '+(60*l)+'% more. Shaves count from further out.'},
  burner:{n:'Afterburner',r:1,d:l=>'Boost lasts '+(35*l)+'% longer and refills '+(50*l)+'% faster.'},
  fever:{n:'Fever Pitch',r:1,d:l=>'Fever fills '+(40*l)+'% faster and lasts '+(4*l)+' s longer.'},
- reflex:{n:'Reflex',r:1,d:l=>ASSIST?'Auto slow-motion before an impact costs '+(30*l)+'% less focus, and focus refills faster.':'Time slows by itself just before an impact'+(l>1?', costing '+(30*l)+'% less focus.':'. Uses the focus meter.')},
+ reflex:{n:'Reflex',r:1,d:l=>HELP?'Auto slow-motion before an impact costs '+(30*l)+'% less focus, and focus refills faster.':'Time slows by itself just before an impact'+(l>1?', costing '+(30*l)+'% less focus.':'. Uses the focus meter.')},
  second:{n:'Second Chance',r:1,d:l=>'Crashes cost '+(1.5*l)+' s less, and the rewind reaches further back.'},
  golden:{n:'Golden Eye',r:2,d:l=>'Gold rings appear on '+(25*l)+'% more legs and pay '+(50*l)+'% more.'},
  lucky:{n:'Lucky Charm',r:3,d:l=>'More loot caches, and each one rolls a tier higher '+(25*l)+'% of the time.'},
@@ -733,15 +733,33 @@ function ringFxFrame(rdt){if(fxT<=0)return;fxT-=rdt/.55;const k=1-Math.max(0,fxT
 /* gold rings: an optional, tighter line off the main route, worth a loot roll */
 const goldR=new THREE.Mesh(ringGeo,new THREE.MeshBasicMaterial({color:GC,transparent:true,opacity:.95}));goldR.scale.setScalar(.55);goldR.visible=false;scene.add(goldR);
 {const h=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:GC,transparent:true,opacity:.45,blending:THREE.AdditiveBlending,depthWrite:false}));h.scale.setScalar(64);goldR.add(h);}
+/* arrows over the street where the route turns: they hang in line with the jet's street and point into the next one */
+const chev=new THREE.Group();
+{const sh=new THREE.Shape();[[-6,9],[1,0],[-6,-9],[-1,-9],[6,0],[-1,9]].forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1]));const g=new THREE.ShapeGeometry(sh);
+ for(let i=0;i<3;i++){const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0xffd34d,transparent:true,opacity:1,side:THREE.DoubleSide,depthWrite:false}));m.position.x=(i-1)*13;chev.add(m);}}
+chev.visible=false;scene.add(chev);
 let course=[],route=[],routeLen=0;
 const nv=new V3(),nv2=new V3(),gN=new V3(0,0,1);
 function nodePos(n,v){return v.set(n.k*CELL-HALF,n.y,n.l*CELL-HALF);}
+/* the first gates of a run lie straight ahead, so a new player learns gates and Perfects before the first corner */
+const STRAIGHT=3;
+/* a street for the opening: straight for those gates, with a skyline to fly into */
+function startNode(){
+  let best=START,bs=-1e9;const far=STRAIGHT*5;
+  for(let t=0;t<24;t++){
+    const ax=RNG.course()<.5?0:1,sg=RNG.course()<.5?-1:1,c=3+Math.floor(RNG.course()*(N-5)),a=3+Math.floor(RNG.course()*(N-5-far)),b=sg>0?a:a+far;
+    const at=i=>ax?[c,b+sg*i]:[b+sg*i,c];let d=0;for(let i=0;i<=far;i+=3){const q=at(i);d+=densAt(q[0]*CELL-HALF,q[1]*CELL-HALF);}
+    const s=d/6+RNG.course()*.35;if(s>bs){bs=s;const q=at(0);best={k:q[0],l:q[1],y:START.y,ax,sg};}}
+  return Object.assign({},best);
+}
 function genNode(p,idx){
+  const ahead=S.rules>=2&&idx<STRAIGHT;
   const sec=Math.floor(idx/GPS),gi=idx%GPS,mMin=4,mMax=Math.min(9,5+Math.floor(idx/5));
   const ev=(gi>=4&&sec===S.sector)?S.evNext||S.ev:null;
   const yLo=Math.max(30,74-sec*8)+(S.daily?0:Math.max(0,-S.skill)*45),yHi=Math.max(140,230-sec*12);
   let best=null,bs=-1e9;
-  for(let t=0;t<40;t++){
+  if(ahead){const m=4+Math.floor(RNG.course()*2),dk=p.ax===0?p.sg*m:0,dl=p.ax===1?p.sg*m:0;best={k:p.k+dk,l:p.l+dl,dk,dl};}
+  else for(let t=0;t<40;t++){
     const dk=Math.round((RNG.course()-.5)*2*mMax),dl=Math.round((RNG.course()-.5)*2*mMax),m=Math.abs(dk)+Math.abs(dl);
     if(m<mMin||m>mMax)continue;
     const k=p.k+dk,l=p.l+dl;if(k<3||l<3||k>N-3||l>N-3)continue;
@@ -783,6 +801,35 @@ function routeAt(s){   // point and travel direction at distance s along the rou
     acc+=L;}
   const u=Math.max(0,Math.min(1,s/routeLen)),e=u*u*(3-2*u);rp.y=route[0].y+(route[route.length-1].y-route[0].y)*e;
   return rp;
+}
+/* the way ahead: how far along this leg the jet is, the corner still to come (if any), and the point the marker shows.
+   That point slides along the streets GLEAD metres ahead of the jet and comes to rest on the gate; a straight line to
+   the gate would run through a building on more than half of all legs. */
+const GLEAD=150,GD={s:0,left:0,corner:0,turn:0,p:new V3(),set:false};
+function guide(rdt){
+  let acc=0,bd=1e18,s=0;
+  for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,L=Math.abs(dx)+Math.abs(dz)||1;
+    const f=Math.max(0,Math.min(1,((pos.x-a.x)*dx+(pos.z-a.z)*dz)/(L*L))),ex=a.x+dx*f-pos.x,ez=a.z+dz*f-pos.z,d=ex*ex+ez*ez;
+    if(d<bd){bd=d;s=acc+f*L;}acc+=L;}
+  GD.s=s;GD.left=routeLen-s;GD.corner=0;GD.turn=0;
+  if(route.length===3){const a=route[0],c=route[1],b=route[2],L1=Math.abs(c.x-a.x)+Math.abs(c.z-a.z);
+    if(s<L1-20){GD.corner=L1-s;GD.turn=(c.x-a.x)*(b.z-c.z)-(c.z-a.z)*(b.x-c.x)>0?1:-1;}}   // 1 turns right, -1 left
+  /* the opening dive lines up on the gate itself */
+  if(S.introFly)tmp.copy(ringM[0].position);else tmp.copy(routeAt(Math.min(routeLen,s+GLEAD)));
+  if(!GD.set||GD.p.distanceTo(tmp)>400){GD.p.copy(tmp);GD.set=true;}else GD.p.lerp(tmp,1-Math.exp(-rdt*9));
+}
+/* hang the arrows for this leg's corner, just past the crossing if there is room, else over it */
+function layoutArrows(){
+  GD.set=false;chev.visible=false;chev.userData.on=route.length===3;if(!chev.userData.on)return;
+  const a=route[0],c=route[1],b=route[2],L1=Math.abs(c.x-a.x)+Math.abs(c.z-a.z),ux=(c.x-a.x)/L1,uz=(c.z-a.z)/L1,y=Math.max(26,routeAt(L1).y);
+  let o=44;for(const e of [-20,0,20])if(boxDist(c.x+ux*o-uz*e,y,c.z+uz*o+ux*e)<3){o=0;break;}
+  chev.position.set(c.x+ux*o,y,c.z+uz*o);chev.rotation.y=Math.atan2(-ux,-uz);chev.scale.x=(c.x-a.x)*(b.z-c.z)-(c.z-a.z)*(b.x-c.x)>0?1:-1;
+}
+function arrowsFrame(T){
+  chev.visible=!!chev.userData.on&&GD.corner>0;if(!chev.visible)return;
+  /* they fade in from afar, light up one after the other towards the turn, and clear out of the way close up */
+  const d=chev.position.distanceTo(camera.position),fade=Math.max(0,Math.min(1,(d-70)/90))*Math.max(0,Math.min(1,(1500-d)/500));
+  chev.children.forEach((m,i)=>{m.material.opacity=fade*(reduce?.9:.5+.5*Math.pow(.5+.5*Math.cos(T*6-i*1.3),2));});
 }
 function boxDist(x,y,z){
   let best=1e9;const ci=Math.floor((x+HALF)/CELL),cj=Math.floor((z+HALF)/CELL);
@@ -840,6 +887,7 @@ function layoutLeg(){
   perfRing.position.copy(ringM[0].position);perfRing.rotation.copy(ringM[0].rotation);perfRing.visible=true;
   beam.position.set(B.x,900,B.z);beamX.position.copy(beam.position);beam.visible=beamX.visible=true;
   const gold=S.ev==='gold';tintGates(gold?GC:RC);
+  layoutArrows();
   /* sparks every 32 m, weaving a little; none inside a skybridge */
   spN=0;const sec=S.sector,sc=gold?[1,.8,.3]:[.37,1,.84];
   for(let s=70;s<routeLen-45&&spN<SPK;s+=32){
@@ -1008,7 +1056,7 @@ let P={};const lv=id=>P[id]|0;
 const pos=new V3(),camBase=new V3();
 const fwd=new V3(),tmp=new V3(),up=new V3(),look=new V3(),rel=new V3();
 const hud=$('hud'),intro=$('intro'),marker=$('marker'),mDist=$('mDist'),hint=$('hint'),pops=$('pops'),vig=$('vig'),tint=$('tint'),bb=$('boost'),mapEl=$('map'),mctx=mapEl.getContext('2d');
-const gSpd=$('gSpd'),gAlt=$('gAlt'),gMult=$('gMult'),gScore=$('gScore'),gTime=$('gTime'),gRings=$('gRings'),gLvl=$('gLvl'),bBoost=$('bBoost'),bFocus=$('bFocus'),bFever=$('bFever'),bCombo=$('bCombo'),clock=$('clock'),mText=$('mText'),bMission=$('bMission'),chipsEl=$('chips'),otEl=$('ot');
+const gSpd=$('gSpd'),gAlt=$('gAlt'),gMult=$('gMult'),gScore=$('gScore'),gTime=$('gTime'),gRings=$('gRings'),gLvl=$('gLvl'),gGate=$('gGate'),mNow=$('mNow'),bBoost=$('bBoost'),bFocus=$('bFocus'),bFever=$('bFever'),bCombo=$('bCombo'),clock=$('clock'),mText=$('mText'),bMission=$('bMission'),chipsEl=$('chips'),otEl=$('ot');
 const runXP=()=>Math.round(S.score/60)+S.xpB;
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 function fxNow(){return (S.feverOn?2:1)*(S.bX2>0?2:1)*(S.ev==='gold'?2:1)*(S.ev==='crunch'?1.5:1)*(1+.4*lv('dare'));}
@@ -1109,8 +1157,8 @@ function placePlane(x,y,z,h,p,v){
 }
 function introEnd(){
   if(!S.introFly)return;S.introFly=null;S.inv=Math.min(S.inv,1.5);
-  coach('steer',COARSE?'Your turn: drag anywhere to steer. Let go to fly straight.':'Your turn: A and D turn, S climbs, W dives, Shift boosts.');
-  coach('sparks','Follow the sparks and the diamond to the next gate.');
+  coach('steer',COARSE?'Your turn: drag anywhere to steer. Let go to fly straight.':'Your turn: A and D turn, S climbs, W dives.'+(HELP?' Let go and the plane levels out.':''));
+  coach('sparks','Follow the diamond: it leads you along the streets to the next gate.');
 }
 function baseSpeed(){return Math.min(190,112+S.sector*6+Math.min(S.gates,80)*.45);}
 const MISS=[
@@ -1150,23 +1198,33 @@ function startRun(opts){
      the first three finished runs. Daily Runs and ghost races are always the same for everyone, so scores stay comparable. */
   S.rk=daily||S.rival||FILM_Q?0:Math.max(0,1-META.runs/3);S.time+=15*S.rk;S.g0=S.gates;
   if(S.dailyOfficial){DR.day=daily;DR.started=true;DR.done=false;DR.res=null;store('cog-dr',DR);}
+  S.rules=daily&&daily<DAILY2?1:2;S.pick='';S.rushSay=false;unlater(passGate.t);
+  /* flight help on a keyboard: on by itself for the first runs, then the player's own choice (phones always have it) */
+  HELP=helpWanted();if(HELP&&!COARSE&&!META.helped){META.helped=true;store('cog-meta',META);}
   S.seed=RNG.seed;S.rAcc=0;S.rankShown=rankOf(META.xp);P={};H.length=0;recReset();REELQ.length=0;REEL.on=false;REEL.show=0;reelEl.hidden=true;chipStr='';chipsEl.textContent='';
   /* the first rush of a run is always a friendly one */
   S.evNext=['gold','storm','over'][Math.floor(RNG.course()*3)];S.lastEv=S.evNext;
   dailyRoll();applyPaint();
-  S.last=Object.assign({},START);
+  /* the opening dive keeps its own street; every other run opens on one of its own (Daily Runs from DAILY2 on) */
+  S.last=S.rules>=2&&!opts.intro?startNode():Object.assign({},START);
   /* a first visit opens on a dive: the first gate sits low in the canyon, straight down the start street */
   S.introFly=opts.intro?{t:0,h:0}:null;
   course=[S.introFly?{k:START.k,l:START.l-5,y:105,xFirst:false,ax:1,sg:-1}:genNode(S.last,S.gates)];course.push(genNode(course[0],S.gates+1));
   intro.hidden=true;hud.hidden=false;marker.hidden=false;bb.hidden=false;kb.hidden=false;mapEl.hidden=false;
   $('paused').hidden=true;$('draft').hidden=true;$('rw').hidden=true;$('pauseBtn').hidden=false;$('levelBtn').hidden=false;$('levelBtn').classList.toggle('on',TILT.on);setHint();
   track('run_start',{mode:runMode(),sector:S.sector});
+  /* a film skips the straight opening: it starts one gate before the first corner, on the day's own route */
+  if(opts.film&&S.rules>=2){S.evNext=null;for(let i=1;i<STRAIGHT;i++){layoutLeg();S.last=course.shift();S.gates++;course.push(genNode(course[0],S.gates+1));}S.g0=S.gates;}
   layoutLeg();spawn();S.inv=.5;newMission();boltNext=4+Math.random()*4;fwQueue=0;coachClear();
   if(S.introFly){const G=ringM[0].position;S.introFly.h=Math.atan2(-gN.x,-gN.z);placePlane(G.x-gN.x*640,360,G.z-gN.z*640,S.introFly.h,-.42,150);S.inv=6;
     banner('Canyon of Glass','');coach('perfect','Fly through the glowing centre of a gate for a Perfect.');hint.style.opacity=0;return;}
   if(S.rival)banner('Racing '+S.rival.nick,'Daily Run #'+S.daily+' · their score '+fmt(S.rival.score)+(S.dailyOfficial?' · your official attempt':' · practice'));
   else if(S.daily)banner('Daily Run #'+S.daily,S.dailyOfficial?'Your first attempt today counts. Same route for everyone.':'Practice run. Your official score stays.');
   else banner('Sector '+(S.sector+1)+' · '+ENVS[S.sector%ENVS.length].name,META.runs<2?'Follow the sparks. Dead centre of a gate is a Perfect.':'Rush event after gate 4: '+EVENTS[S.evNext].n);
+  if(!HELP&&META.helped&&PREF.help===null)coach('helpoff','Flight help is off from now on. Press H to turn it back on.');
+  /* a phone screen has no room to spare: its steering hint shows once for each way of steering */
+  const hk=TILT.on?'hint-tilt':'hint-touch';if(COARSE&&META.tips.includes(hk)){hint.style.opacity=0;return;}
+  if(COARSE){META.tips.push(hk);store('cog-meta',META);}
   hint.style.opacity=1;clearTimeout(startRun.t);startRun.t=setTimeout(()=>{hint.style.opacity=0;},10000);
 }
 const keys={};
@@ -1180,7 +1238,18 @@ window.addEventListener('keyup',e=>{keys[e.code]=false;});
 window.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
 /* touch: a floating stick appears under the thumb, with a dead zone and a soft response curve;
    drag past the rim and the stick follows the thumb so it is never lost */
-const ASSIST=COARSE;
+const ASSIST=COARSE;   // wider catch and pick-up ranges, for thumbs on glass
+/* flight help: levels the plane, lines it up with the street, brakes in hard turns and steers away from walls.
+   Always on with touch and tilt. On a keyboard it is on for the first HELP_RUNS runs; H or the menu switches it. */
+const HELP_RUNS=3;let HELP=COARSE;
+const helpWanted=()=>COARSE||(PREF.help===null?META.runs<HELP_RUNS:PREF.help);
+function helpSet(v){PREF.help=v;savePref();HELP=helpWanted();renderHelp();if(S.mode==='fly'&&!S.paused)pop('Flight help '+(HELP?'on':'off'),'foc');}
+function helpNote(){return COARSE?'':' Flight help is '+(HELP?'on':'off')+': H switches it.';}
+function renderHelp(){
+  if(COARSE)return;const v=helpWanted();$('helpOn').setAttribute('aria-pressed',v?'true':'false');$('helpOff').setAttribute('aria-pressed',v?'false':'true');
+  $('helpNote').textContent='Levels the plane, brakes in hard turns and steers you away from walls. '+(PREF.help===null?(v?'On for your first '+HELP_RUNS+' runs.':'It was on for your first '+HELP_RUNS+' runs.')+' ':'')+'H switches it in flight.';
+  if(S.paused)$('pNote').textContent='The clock is stopped.'+helpNote();
+}
 const stick={x:0,y:0,id:null,bx:0,by:0,R:70},stEl=$('stick'),knob=stEl.firstElementChild;
 const shape=v=>{const a=Math.max(0,Math.abs(v)-.1)/.9;return Math.sign(v)*a*(.55+.45*a);};
 function stickEnd(){stick.id=null;stick.x=stick.y=0;stEl.classList.remove('on');}
@@ -1225,8 +1294,8 @@ function onOri(e){
 }
 function listenOri(){if(!TILT.listening&&window.DeviceOrientationEvent){window.addEventListener('deviceorientation',onOri);TILT.listening=true;}}
 const NEEDS_ASK=!!(window.DeviceOrientationEvent&&typeof window.DeviceOrientationEvent.requestPermission==='function');
-let PREF={steer:null};
-try{const p=JSON.parse(localStorage.getItem('cog-pref')||'null');if(p&&(p.steer==='tilt'||p.steer==='touch'))PREF.steer=p.steer;}catch(_){}
+let PREF={steer:null,help:null};
+try{const p=JSON.parse(localStorage.getItem('cog-pref')||'null');if(p&&(p.steer==='tilt'||p.steer==='touch'))PREF.steer=p.steer;if(p&&typeof p.help==='boolean')PREF.help=p.help;}catch(_){}
 function savePref(){try{localStorage.setItem('cog-pref',JSON.stringify(PREF));}catch(_){}}
 function steerMode(){if(TILT.avail===false)return 'touch';return PREF.steer||(TILT.avail===true||NEEDS_ASK?'tilt':'touch');}
 function renderOpts(){
@@ -1238,6 +1307,8 @@ function renderOpts(){
 }
 $('optTilt').addEventListener('click',()=>{PREF.steer='tilt';savePref();renderOpts();});
 $('optTouch').addEventListener('click',()=>{PREF.steer='touch';savePref();renderOpts();});
+if(!COARSE){$('helpBox').hidden=false;$('helpOn').addEventListener('click',()=>helpSet(true));$('helpOff').addEventListener('click',()=>helpSet(false));renderHelp();
+  window.addEventListener('keydown',e=>{if(!typing(e)&&e.code==='KeyH'&&!e.repeat&&S.mode!=='intro'&&S.mode!=='over'&&S.mode!=='replay'&&!S.draft)helpSet(!HELP);});}
 if(COARSE){
   $('opts').hidden=false;
   /* listening needs no permission: where the sensor already flows, tilt is known to work before take-off */
@@ -1262,7 +1333,7 @@ function goFull(){
 
 /* pause: a button on phones, P or Esc on a keyboard, and automatically when the page is hidden */
 function pause(){if(S.mode!=='fly'||S.paused||S.draft)return;S.paused=true;$('paused').hidden=false;stickEnd();touchBoost=touchFocus=touchBrake=false;bb.classList.remove('held');kb.classList.remove('held');
-  $('pNote').textContent=TILT.on?'The clock is stopped. Hold the phone the way you want to fly, then resume: that becomes level.':'The clock is stopped.';}
+  $('pNote').textContent=TILT.on?'The clock is stopped. Hold the phone the way you want to fly, then resume: that becomes level.':'The clock is stopped.'+helpNote();}
 function resume(){if(!S.paused)return;S.paused=false;$('paused').hidden=true;if(TILT.on)TILT.needCal=true;S.slowT=Math.max(S.slowT,.6);}
 $('pauseBtn').addEventListener('click',pause);
 $('resumeBtn').addEventListener('click',resume);
@@ -1297,7 +1368,7 @@ function coachFrame(rdt){
 }
 function coachClear(){coachQ.length=0;coachT=0;coachEl.style.opacity=0;}
 function coachCheck(){
-  if(S.gates>=1&&route.length===3){const c=route[1],dx=c.x-pos.x,dz=c.z-pos.z;if(dx*dx+dz*dz<260*260&&dx*fwd.x+dz*fwd.z>0)coach('corner',ASSIST?'Corner ahead: turn hard and the plane brakes by itself.':'Corner ahead: hold Space to brake and turn tighter.');}
+  if(S.gates>=1&&route.length===3){const c=route[1],dx=c.x-pos.x,dz=c.z-pos.z;if(dx*dx+dz*dz<260*260&&dx*fwd.x+dz*fwd.z>0)coach('corner',HELP?'Corner ahead: turn hard and the plane brakes by itself.':'Corner ahead: hold Space to brake and turn tighter.');}
   for(const c of caches)if(c.visible&&c.position.distanceTo(pos)<350){coach('cache','Purple cube ahead: fly into it to open a loot cache.');break;}
   if(goldR.visible&&goldR.position.distanceTo(pos)<350)coach('gold','Gold ring: a riskier line off the route, for a bigger reward.');
   if(S.gates>=2)coach('boost',COARSE?'Hold BOOST to fly faster. Skimming walls refills it.':'Hold Shift to boost. Skimming walls refills it.');
@@ -1468,13 +1539,17 @@ function passGate(grade){
     tone(523,.2,.3,'triangle');tone(659,.2,.3,'triangle',0,.15);tone(784,.5,.3,'triangle',0,.3);
     if(sec>PROG.sector&&sec<ENVS.length){PROG.sector=sec;saveProg();}
     layoutLeg();
-    clearTimeout(passGate.t);passGate.t=setTimeout(openDraft,700);
+    S.pick='sector';unlater(passGate.t);passGate.t=later(.7,openDraft);
     return;
   }
   if(gi===3&&S.evNext){banner('Incoming',EVENTS[S.evNext].n+' after the next gate');siren();}
-  if(gi===4&&S.evNext){S.ev=S.evNext;S.evNext=null;banner(EVENTS[S.ev].n,EVENTS[S.ev].d);siren();tone(220,.6,.2,'sawtooth',440,.7);}
+  /* the first upgrade of a run comes with the first rush, after its fourth gate; the rush is announced once you have picked */
+  const early=S.rules>=2&&S.gates-S.g0===4&&!FILM_Q;
+  if(gi===4&&S.evNext){S.ev=S.evNext;S.evNext=null;if(early)S.rushSay=true;else sayRush();}
   layoutLeg();
+  if(early){S.pick='early';unlater(passGate.t);passGate.t=later(.7,openDraft);}
 }
+function sayRush(){S.rushSay=false;if(!S.ev||S.mode==='over')return;banner(EVENTS[S.ev].n,EVENTS[S.ev].d);siren();tone(220,.6,.2,'sawtooth',440,.7);}
 function goldHit(){
   moment('gold',S.ft,70,'Gold ring','the risky line pays off');
   goldR.visible=false;ringBurst(goldR,GC);S.golds++;cAdd('gold',1);S.xpB+=15;
@@ -1483,7 +1558,7 @@ function goldHit(){
   rollCache(0,.35);
 }
 
-/* ---------- upgrade draft between sectors ---------- */
+/* ---------- upgrade draft: after the fourth gate of a run, then between sectors ---------- */
 function draftChoices(){
   const rk=rankOf(META.xp+runXP()),pool=Object.keys(PERKS).filter(id=>(S.daily||PERKS[id].r<=rk)&&lv(id)<3),out=[];
   while(out.length<3&&pool.length){
@@ -1493,11 +1568,12 @@ function draftChoices(){
   return out;
 }
 function openDraft(){dbgTag('upgrade screen');
-  if(S.mode!=='fly'||S.draft)return;
-  if(S.paused){setTimeout(openDraft,400);return;}
-  const ch=draftChoices();if(!ch.length)return;
+  if(S.mode==='over'||S.mode==='intro'||S.mode==='replay'||S.draft)return;
+  if(S.paused||S.mode!=='fly'){passGate.t=later(.4,openDraft);return;}   // paused, or a crash right behind the gate: the upgrade waits
+  const ch=draftChoices();if(!ch.length){if(S.rushSay)sayRush();return;}
   S.draft=true;stickEnd();touchBoost=touchBrake=false;bb.classList.remove('held');kb.classList.remove('held');
-  $('dSub').textContent='Sector '+S.sector+' cleared · +'+Math.max(4,12-2*S.sector)+' s';
+  const early=S.pick==='early';
+  $('dSub').textContent=early?'Four gates down':'Sector '+S.sector+' cleared · +'+Math.max(4,12-2*S.sector)+' s';
   const box=$('cards');box.textContent='';
   ch.forEach((id,i)=>{const d=PERKS[id],l=lv(id)+1,b=document.createElement('button');b.type='button';b.className='card';
     const nw=!META.seen.includes(id);
@@ -1505,7 +1581,8 @@ function openDraft(){dbgTag('upgrade screen');
     b.querySelector('.ck').textContent=String(i+1);b.querySelector('b').textContent=d.n+(l>1?' '+ROMAN[l]:'');b.querySelector('p').textContent=d.d(l);
     b.querySelectorAll('.pips i').forEach((p,k)=>{if(k<l)p.className='on';});
     b.style.animationDelay=(i*.08)+'s';b.addEventListener('click',()=>pickPerk(id));box.appendChild(b);});
-  $('dNote').textContent='Next: sector '+(S.sector+1)+', '+ENVS[S.sector%ENVS.length].name+'. A rush event starts after its fourth gate. Upgrades last for the rest of this run.';
+  $('dNote').textContent=early?(S.ev?'Next: '+EVENTS[S.ev].n+'. '+EVENTS[S.ev].d+' ':'')+'Upgrades last for the rest of this run; the next one comes when you clear the sector.'
+    :'Next: sector '+(S.sector+1)+', '+ENVS[S.sector%ENVS.length].name+'. A rush event starts after its fourth gate. Upgrades last for the rest of this run.';
   const dr=$('draft');dr.hidden=false;dr.classList.remove('ready');clearTimeout(openDraft.t);openDraft.t=setTimeout(()=>dr.classList.add('ready'),550);
   $('pauseBtn').hidden=true;tone(392,.3,.14,'triangle');tone(523,.4,.14,'triangle',0,.12);
 }
@@ -1513,6 +1590,7 @@ function pickPerk(id){
   const dr=$('draft');if(!S.draft||!dr.classList.contains('ready'))return;
   P[id]=lv(id)+1;if(!META.seen.includes(id)){META.seen.push(id);store('cog-meta',META);}
   S.draft=false;dr.hidden=true;$('pauseBtn').hidden=false;S.slowT=1;S.inv=Math.max(S.inv,.3);
+  if(S.rushSay)later(.9,sayRush);   // the upgrade's name first, then the rush
   pop(PERKS[id].n+(P[id]>1?' '+ROMAN[P[id]]:''),'ring big');tone(660,.15,.22,'triangle');tone(990,.3,.22,'triangle',0,.1);buzz(20);
 }
 
@@ -1556,6 +1634,9 @@ function renderHangar(){
    every upgrade screen offers the same cards. The first attempt of the day is the official one, from the moment it
    starts, so quitting cannot re-roll it; later attempts are practice. */
 const DR0=Date.UTC(2026,11,5);
+/* from this day on the Daily Run opens on a street of its own with three gates straight ahead, and gives an upgrade after
+   gate 4. Earlier days keep the old rules, so a day's scores and ghosts always belong to one and the same route. */
+const DAILY2=28;   // 1 January 2027
 function dailyNum(d){d=d||new Date();return Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-DR0)/864e5)+1;}
 function dailySeed(n){let h=Math.imul(n,0x9E3779B1)>>>0;h^=h>>>15;h=Math.imul(h,0x2C1B3C6D)>>>0;h^=h>>>12;return h>>>0;}
 const DR=load('cog-dr',{day:0,started:false,done:false,res:null,streak:0,last:0});
@@ -1797,7 +1878,7 @@ window.addEventListener('keydown',e=>{if(e.code==='Escape'&&!$('clipUI').hidden)
    only after a yes: a random id per device (not the sign-in id), a session id, and events such as visits, runs, shares,
    installs and where a session ends. Before a yes, nothing about statistics is kept on the device except the answer and
    how many times the question was shown; a no, or the browser's Global Privacy Control, stops both kinds. */
-const VERSION='0.4';
+const VERSION='0.5';
 const STAT=load('cog-stat',{consent:'',device:'',ref:'',q:[],asked:0});
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,()=>(Math.random()*16|0).toString(16));
 const SESSION=uuid(),REF=(()=>{const r=(QS.get('ref')||'').toLowerCase();if(/^[a-z0-9-]{1,32}$/.test(r))return r;
@@ -1899,7 +1980,7 @@ function endRun(kick){
   if(S.mode==='over'||S.mode==='intro')return;
   S.mode='over';S.draft=false;S.ot=0;plane.visible=false;pacer.visible=false;trailsOff();ringM.forEach(m=>{m.visible=false;});ghost.visible=beam.visible=beamX.visible=perfRing.visible=rival.visible=false;sparks.visible=false;
   orbs.forEach(o=>{o.visible=false;});caches.forEach(c=>{c.visible=false;});goldR.visible=false;helis.forEach(h=>{h.visible=false;});
-  REELQ.length=0;REEL.on=false;reelEl.hidden=true;$('draft').hidden=true;$('rw').hidden=true;$('banner').style.opacity=0;clearTimeout(passGate.t);
+  REELQ.length=0;REEL.on=false;reelEl.hidden=true;$('draft').hidden=true;$('rw').hidden=true;$('banner').style.opacity=0;unlater(passGate.t);chev.visible=false;
   const sc=Math.round(S.score),prevBest=PROG.best,nb=sc>prevBest&&sc>0;
   if(nb)PROG.best=sc;PROG.sector=Math.max(PROG.sector,Math.min(ENVS.length-1,S.sector));PROG.gates=Math.max(PROG.gates,S.gates);saveProg();
   cAdd('score',sc,true);cAdd('sector',S.sector+1,true);
@@ -1942,7 +2023,7 @@ const HP=Math.PI/2;
 const FCAP=QS.has('fps')?(Number(QS.get('fps'))||0):(COARSE?60:0);let due=0;
 let qCeil=PRMAX,qLast=0;
 function setPR(v,now){PR=v;renderer.setPixelRatio(PR);resize();qLast=now;dbgTag('resolution');if(DBG)DBG.rc++;}
-let last=performance.now(),hudTick=0,vigNow=0,ts=1,GT=0,ema=16,qTick=0,focusing=false,chipStr='',otBeat=0;
+let last=performance.now(),hudTick=0,vigNow=0,ts=1,GT=0,ema=16,qTick=0,focusing=false,chipStr='',markTxt='',otBeat=0;
 function chaseCam(rdt,boosting,close,gust){
   up.set(0,1,0).applyQuaternion(plane.quaternion);
   tmp.copy(pos).addScaledVector(fwd,boosting?-25:-30).addScaledVector(up,4.5);tmp.y+=4.5;
@@ -2010,16 +2091,16 @@ function frame(now){
     boosting=!!want&&!S.lock;
     S.boost=Math.max(0,Math.min(1,S.boost+(boosting?-.26/(1+.35*lv('burner')):.04*(1+.5*lv('burner')))*dt));
     S.focus=Math.max(0,Math.min(1,S.focus+(focusing?-.3*rdt:.012*(1+.5*lv('reflex'))*rdt)));
-    /* the guardian: on touch it always rides along, on a keyboard it comes with the Reflex upgrade */
-    if(S.inv<=0&&(ASSIST||lv('reflex'))&&S.focus>.03){
+    /* the guardian: it rides along with flight help, and comes with the Reflex upgrade without it */
+    if(S.inv<=0&&(HELP||lv('reflex'))&&S.focus>.03){
       const th=predict();
       if(th){if(S.reflexT<=0)tone(160,.4,.12,'sine',60);S.reflexT=.22;S.focus=Math.max(0,S.focus-rdt*.55*(1-.3*lv('reflex')));
-        if(ASSIST){const k=Math.min(1,(1-th.tq/.6)*1.6+.25);autoB=Math.max(autoB,k*.8);ix=Math.max(-1,Math.min(1,ix*(1-k*.7)+th.ax*k*1.3));iy=Math.max(-1,Math.min(1,iy*(1-k*.7)+th.ay*k*1.3));}}
+        if(HELP){const k=Math.min(1,(1-th.tq/.6)*1.6+.25);autoB=Math.max(autoB,k*.8);ix=Math.max(-1,Math.min(1,ix*(1-k*.7)+th.ax*k*1.3));iy=Math.max(-1,Math.min(1,iy*(1-k*.7)+th.ay*k*1.3));}}
     }
-    /* flight assist on touch and tilt: the stick asks for a turn and a climb angle;
+    /* flight help: the stick (or the keys) asks for a turn and a climb angle;
        let go and the plane levels out, lines up with the street and leans towards the gate */
     let rollCmd=ix*1.3;const G=ringM[0].position;
-    if(ASSIST){
+    if(HELP){
       const neutral=Math.max(0,1-Math.abs(ix)/.25),card=Math.round(S.heading/HP)*HP,ce=wrapA(card-S.heading);
       let hT=null,gw=0,gd=1e9;
       if(ringM[0].visible){const gdx=G.x-pos.x,gdz=G.z-pos.z,gh=Math.atan2(-gdx,-gdz),ge=wrapA(gh-S.heading);gd=Math.hypot(gdx,gdz);
@@ -2036,14 +2117,16 @@ function frame(now){
     }else{
       S.pitch+=iy*1.05*dt;if(Math.abs(iy)<.06)S.pitch*=(1-dt*.35);
     }
-    /* on touch and tilt a hard turn brakes by itself, so street corners are makeable without a third thumb */
-    if(ASSIST&&!boosting)autoB=Math.max(autoB,Math.max(0,Math.min(1,(Math.abs(ix)-.55)/.35)));
+    /* a hard turn brakes by itself, so street corners are makeable without a third thumb. A key is always pressed fully, so
+       on a keyboard it takes a steep bank with the marker well off the nose: correcting the line never costs speed */
+    if(HELP&&!boosting){const c=v=>Math.max(0,Math.min(1,v));
+      autoB=Math.max(autoB,ASSIST?c((Math.abs(ix)-.55)/.35):c((Math.abs(S.roll)/1.3-.55)/.35)*c((Math.abs(wrapA(Math.atan2(pos.x-GD.p.x,pos.z-GD.p.z)-S.heading))-.45)/.4));}
     rollCmd=Math.max(-1.35,Math.min(1.35,rollCmd));
     S.pitch=Math.max(-1.25,Math.min(1.25,S.pitch));
     if(pos.y>1200&&S.pitch>0)S.pitch*=(1-dt*3);
     S.roll+=(rollCmd-S.roll)*(1-Math.exp(-dt*4.2));
     /* the airbrake trades speed for a much tighter turn */
-    const bk=brake?1:autoB;S.heading-=Math.sin(S.roll)*dt*((ASSIST?1.25:1.1)+.6*bk);
+    const bk=brake?1:autoB;S.heading-=Math.sin(S.roll)*dt*((HELP?1.25:1.1)+.6*bk);
     let base=baseSpeed()*(S.ev==='over'?1.3:1)+(S.feverOn?22:0);if(S.ot>0)base*=.78;
     const bT=Math.min(78,base*.62),target=boosting?base+115:base+(bT-base)*bk;
     S.speed+=(target-S.speed)*(1-Math.exp(-dt*(boosting?2.4:bk>.05?2.2:1.4)));
@@ -2156,12 +2239,13 @@ function frame(now){
       const fx=fxNow(),mm=S.mult*fx;
       gSpd.textContent=Math.round(S.speed*3.6);gAlt.textContent=Math.round(pos.y);
       gMult.textContent='×'+(Number.isInteger(mm)?mm:mm.toFixed(1));gScore.textContent=fmt(S.score);gTime.textContent=S.time.toFixed(1);
-      gRings.textContent=S.gates;gLvl.textContent=(COARSE?'gates · S':'gates · sector ')+(S.sector+1);
+      gRings.textContent=S.gates;gGate.textContent=' · gate '+(S.gates%GPS+1)+'/'+GPS;gLvl.textContent=(COARSE?'gates · S':'gates · sector ')+(S.sector+1);
       bBoost.style.transform='scaleX('+S.boost.toFixed(3)+')';bBoost.style.opacity=S.lock?.35:1;
       bFocus.style.transform='scaleX('+S.focus.toFixed(3)+')';bFocus.style.opacity=S.focusLock?.35:1;
       bFever.style.transform='scaleX('+S.fever.toFixed(3)+')';
       bCombo.style.transform='scaleX('+S.combo.toFixed(3)+')';
       bMission.style.transform='scaleX('+(S.mission?Math.min(1,S.mission.prog/S.mission.goal):1).toFixed(3)+')';
+      if(COARSE){const k=S.mission&&S.mission.k;mNow.textContent=k==='low'?' · '+Math.round(pos.y)+' m':k==='fast'?' · '+Math.round(S.speed*3.6):'';}
       clock.classList.toggle('low',S.time<8);document.body.classList.toggle('fever',S.feverOn);
       let c=S.daily?'<span class="chip">Daily #'+S.daily+(S.dailyOfficial||FILM?'':' practice')+'</span>':'';
       if(S.rival)c+='<span class="chip ev">vs '+esc(S.rival.nick)+'</span>';
@@ -2176,12 +2260,15 @@ function frame(now){
       if((hudTick&15)===1){const rk=rankOf(META.xp+runXP());if(rk>S.rankShown){S.rankShown=rk;const u=unlocksAt(rk);banner('Rank up · '+rankName(rk),u.length?'Unlocked: '+u.join(', '):'');fwQueue+=3;fanfare();buzz([30,30,60]);}}
       if((hudTick&7)===1)drawMap();
     }
-    tmp.copy(ringM[0].position).project(camera);let x=tmp.x,y=tmp.y;
+    guide(rdt);arrowsFrame(T);
+    tmp.copy(GD.p).project(camera);let x=tmp.x,y=tmp.y;
     if(tmp.z>1){x=-x;y=-y;const s=1/Math.max(Math.abs(x),Math.abs(y),1e-3);x*=s;y*=s;}
     x=Math.max(-.9,Math.min(.9,x));y=Math.max(-.78,Math.min(.8,y));
-    const rd=ringM[0].position.distanceTo(pos);
     marker.style.left=((x*.5+.5)*window.innerWidth)+'px';marker.style.top=((-y*.5+.5)*window.innerHeight)+'px';
-    marker.style.opacity=rd<130?0:1;mDist.textContent=rd>=1000?(rd/1000).toFixed(1)+' km':Math.round(rd)+' m';
+    marker.style.opacity=ringM[0].position.distanceTo(pos)<130?0:1;
+    /* before a corner the label says which way and how far; after it, how far to the gate */
+    const md=GD.corner||GD.left,mt=(GD.corner?(GD.turn>0?'right in ':'left in '):'')+(md>=1000?(md/1000).toFixed(1)+' km':(GD.corner?Math.round(md/10)*10:Math.round(md))+' m');
+    if(mt!==markTxt){markTxt=mt;mDist.textContent=mt;}
   }
   /* streaks: air rushing past, or rain when the weather turns */
   {const fl=S.mode==='fly',sp=fl&&!frozen?S.speed:0,cn=RAIN>0?SN:170;
@@ -2301,7 +2388,7 @@ function filmCam(rdt){
     camera.fov=fovFor(80);camera.updateProjectionMatrix();
     sky.position.copy(camera.position);U.camPos.value.copy(camera.position);
     U.camCell.value.set(Math.round((camera.position.x+HALF)/CELL),Math.round((camera.position.z+HALF)/CELL));return;}
-  beam.visible=beamX.visible=ghost.visible=false;   // the guide-light pillar and see-through ring help players, not trailers
+  beam.visible=beamX.visible=ghost.visible=chev.visible=false;   // the guide-light pillar, see-through ring and corner arrows help players, not trailers
   if(FILM.reel){stuntCam(rdt);return;}
   const G=ringM[0].position,dx=pos.x-G.x,dy=pos.y-G.y,dz=pos.z-G.z,sd=dx*gN.x+dy*gN.y+dz*gN.z,lat=Math.sqrt(Math.max(0,dx*dx+dy*dy+dz*dz-sd*sd));
   if(!FILM.shot&&sd>-110&&sd<-30&&lat<30){const c=FILM.camP.copy(G).addScaledVector(gN,38);c.y+=5;
@@ -2341,7 +2428,7 @@ function filmSilent(n,each){
     FILM.t+=1000/30;FILM.stepping=true;try{frame(FILM.t);}finally{FILM.stepping=false;}}}
   finally{window.__noRender=quiet;A.ctx=ctx;touchBoost=false;}
   /* tidy up after the unseen flight: its pop-ups, banner, fireworks, debris and timers */
-  $('pops').textContent='';$('banner').style.opacity=0;FILM_Q.jobs.length=0;fLife.fill(0);fwQueue=0;eLife=0;expl.visible=false;clearTimeout(passGate.t);
+  $('pops').textContent='';$('banner').style.opacity=0;FILM_Q.jobs.length=0;fLife.fill(0);fwQueue=0;eLife=0;expl.visible=false;unlater(passGate.t);
 }
 function duelGhost(day,secs){
   startRun({daily:day,film:true});S.inv=1e9;FILM.lane=DUEL_LANE[0];FILM.ghosting=true;
