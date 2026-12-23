@@ -1109,7 +1109,7 @@ const S={mode:'intro',startSector:0,sector:0,gates:0,heading:0,pitch:0,roll:0,sp
   ot:0,shield:false,bMag:0,bX2:0,ev:null,evNext:null,evDeck:[],lastEv:null,perf:0,streak:0,maxStreak:0,motif:0,golds:0,caches:0,razors:0,shaves:0,skill:0,parK:1.08,duel:null,
   inv:0,slowT:0,reflexT:0,razorT:0,punch:0,rwStack:0,lastGateFT:0,lastRwFT:-99,gSd:-1,xpB:0,cDone:0,rankShown:1,bestRazor:99,bestRazorV:0,crashes:0,duelW:0,lastNear:99,overAt:0,crashFT:0};
 let P={};const lv=id=>P[id]|0;
-const pos=new V3(),camBase=new V3();
+const pos=new V3();
 const fwd=new V3(),tmp=new V3(),up=new V3(),look=new V3(),rel=new V3();
 const hud=$('hud'),intro=$('intro'),marker=$('marker'),mDist=$('mDist'),hint=$('hint'),pops=$('pops'),vig=$('vig'),tint=$('tint'),bb=$('boost'),mapEl=$('map'),mctx=mapEl.getContext('2d');
 const gSpd=$('gSpd'),gAlt=$('gAlt'),gMult=$('gMult'),gScore=$('gScore'),gTime=$('gTime'),gRings=$('gRings'),gLvl=$('gLvl'),gGate=$('gGate'),mNow=$('mNow'),bBoost=$('bBoost'),bFocus=$('bFocus'),bFever=$('bFever'),bCombo=$('bCombo'),clock=$('clock'),mText=$('mText'),bMission=$('bMission'),chipsEl=$('chips'),otEl=$('ot');
@@ -1204,13 +1204,13 @@ function spawn(){
   S.heading=Math.abs(dx)>Math.abs(dz)?(dx>0?-Math.PI/2:Math.PI/2):(dz>0?Math.PI:0);
   S.pitch=0;S.roll=0;S.speed=baseSpeed();S.mode='fly';plane.visible=true;plane.position.copy(pos);plane.rotation.set(0,S.heading,0,'YXZ');
   fwd.set(-Math.sin(S.heading),0,-Math.cos(S.heading));
-  camBase.copy(pos).addScaledVector(fwd,-30);camBase.y+=9;camera.position.copy(camBase);
+  camSnap();
   H.length=0;S.gSd=rel.copy(pos).sub(ringM[0].position).dot(gN);trailReset();
 }
 const TCAP=85;   // the clock never banks more than this, so the pressure never fully lifts
 function placePlane(x,y,z,h,p,v){
   pos.set(x,y,z);S.heading=h;S.pitch=p;S.roll=0;S.speed=v;plane.position.copy(pos);plane.rotation.set(p,h,0,'YXZ');fwd.set(0,0,-1).applyQuaternion(plane.quaternion);
-  camBase.copy(pos).addScaledVector(fwd,-30);camBase.y+=9;camera.position.copy(camBase);H.length=0;S.gSd=rel.copy(pos).sub(ringM[0].position).dot(gN);trailReset();
+  camSnap();H.length=0;S.gSd=rel.copy(pos).sub(ringM[0].position).dot(gN);trailReset();
 }
 function introEnd(){
   if(!S.introFly)return;S.introFly=null;S.inv=Math.min(S.inv,1.5);
@@ -1964,7 +1964,7 @@ function clipStart(){
   if(!CLIP.cv){CLIP.cv=document.createElement('canvas');CLIP.cv.id='clipCv';CLIP.cx=CLIP.cv.getContext('2d');document.body.appendChild(CLIP.cv);}
   const ar=innerWidth/innerHeight,LONG=720;CLIP.cv.width=Math.round(ar>=1?LONG:LONG*ar)&~1;CLIP.cv.height=Math.round(ar>=1?LONG/ar:LONG)&~1;CLIP.cv.hidden=false;
   clipPose(CLIP.t0);plane.visible=true;burn.visible=true;trailReset();
-  up.set(0,1,0).applyQuaternion(plane.quaternion);camBase.copy(pos).addScaledVector(fwd,-30).addScaledVector(up,4.5);camBase.y+=4.5;
+  camSnap();
   intro.hidden=true;$('clipUI').hidden=false;clipUI('rec');S.mode='replay';CLIP.on=true;
   CLIP.mr=null;
   if(CLIP_TYPE){try{const mr=new MediaRecorder(CLIP.cv.captureStream(30),{mimeType:CLIP_TYPE,videoBitsPerSecond:4e6});
@@ -1980,9 +1980,8 @@ function clipFrame(rdt){
   /* the gate being threaded at this point of the run */
   let g=null;for(const q of S.gateLog)if(q.t>=CLIP.t-.25){g=q;break;}
   const r0=ringM[0];if(g&&g.t-CLIP.t<5){r0.position.set(g.x,g.y,g.z);r0.rotation.set(0,g.ry,0);r0.scale.setScalar(1);r0.visible=true;}else r0.visible=false;
-  /* the chase target keeps moving during the side shot, so the cut back is clean */
-  up.set(0,1,0).applyQuaternion(plane.quaternion);tmp.copy(pos).addScaledVector(fwd,-30).addScaledVector(up,4.5);tmp.y+=4.5;
-  if(CLIP.side&&near){camBase.copy(tmp);camera.position.copy(CLIP.camP);camera.up.set(0,1,0);camera.lookAt(pos);
+  /* the chase camera keeps up during the side shot, so the cut back is clean */
+  if(CLIP.side&&near){camSnap();camera.position.copy(CLIP.camP);camera.up.set(0,1,0);camera.lookAt(pos);
     camera.fov+=(fovFor(48)-camera.fov)*Math.min(1,rdt*10);camera.updateProjectionMatrix();}
   else chaseCam(rdt,false,0,0);
   trailFrame(rdt*CLIP.spd,.7,performance.now()/1000);
@@ -2182,14 +2181,28 @@ const FCAP=QS.has('fps')?(Number(QS.get('fps'))||0):(COARSE?60:0);let due=0;
 let qCeil=PRMAX,qLast=0;
 function setPR(v,now){PR=v;renderer.setPixelRatio(PR);resize();qLast=now;dbgTag('resolution');if(DBG)DBG.rc++;}
 let last=performance.now(),hudTick=0,vigNow=0,ts=1,GT=0,ema=16,qTick=0,focusing=false,chipStr='',markTxt='',otBeat=0;
+/* the chase camera: it follows the jet with a motion of its own, so a key press or a release never jolts the view. Its
+   direction, tilt and distance each ease in and out (critically damped springs, on real time, so slow motion stays
+   smooth too). It looks a little ahead into a turn, so a steady turn shows as much of the next street as it would on a
+   camera fixed to the jet; and it leans only a part of the jet's bank, so the horizon stays readable. */
+const CAM={y:0,yv:0,p:0,pv:0,r:0,rv:0,d:30,dv:0,h:0,at:new V3()},camE=new THREE.Euler(0,0,0,'YXZ'),camQ=new THREE.Quaternion();
+const CAMW={turn:5.5,lead:.2,pitch:5.5,tilt:4.4,lean:.24,dist:5};
+function camSnap(){CAM.y=CAM.h=S.heading;CAM.p=S.pitch;CAM.r=S.roll*CAMW.lean;CAM.d=30;CAM.yv=CAM.pv=CAM.rv=CAM.dv=0;CAM.at.copy(pos);camPlace();}
+function camEase(k,to,w,dt){const v=k+'v',e=Math.exp(-w*dt),d=CAM[k]-to,t=(CAM[v]+w*d)*dt;CAM[v]=(CAM[v]-w*t)*e;CAM[k]=to+(d+t)*e;}
+function camPlace(){
+  camQ.setFromEuler(camE.set(CAM.p,CAM.y,-CAM.r));up.set(0,1,0).applyQuaternion(camQ);look.set(0,0,-1).applyQuaternion(camQ);
+  camera.position.copy(pos).addScaledVector(look,-CAM.d).addScaledVector(up,4.5);camera.position.y+=4.5;
+  camera.up.copy(up);look.multiplyScalar(26).add(pos);
+}
 function chaseCam(rdt,boosting,close,gust){
-  up.set(0,1,0).applyQuaternion(plane.quaternion);
-  tmp.copy(pos).addScaledVector(fwd,boosting?-25:-30).addScaledVector(up,4.5);tmp.y+=4.5;
-  camBase.lerp(tmp,1-Math.exp(-rdt*6.5));
+  const dt=Math.max(rdt,1e-4),turn=wrapA(S.heading-CAM.h)/dt,v=tmp.copy(pos).sub(CAM.at).dot(fwd)/dt;CAM.h=S.heading;CAM.at.copy(pos);
+  camEase('y',CAM.y+wrapA(S.heading+Math.max(-.6,Math.min(.6,turn*CAMW.lead))-CAM.y),CAMW.turn,dt);
+  camEase('p',S.pitch,CAMW.pitch,dt);camEase('r',S.roll*CAMW.lean,CAMW.tilt,dt);
+  camEase('d',Math.max(20,Math.min(75,(boosting?25:30)+v/6.5)),CAMW.dist,dt);   // farther back at speed, closer in slow motion
+  camPlace();
   const sh=reduce?0:((boosting?.3:0)+close*close*.55+gust+(S.feverOn?.12:0))*ts;
-  camera.position.set(camBase.x+(Math.random()-.5)*sh,camBase.y+(Math.random()-.5)*sh,camBase.z+(Math.random()-.5)*sh);
-  camera.up.set(0,1,0).lerp(up,.45).normalize();
-  look.copy(pos).addScaledVector(fwd,26);camera.lookAt(look);
+  camera.position.x+=(Math.random()-.5)*sh;camera.position.y+=(Math.random()-.5)*sh;camera.position.z+=(Math.random()-.5)*sh;
+  camera.lookAt(look);
   camera.fov+=(fovFor(64)+(S.speed-120)*.16-(focusing?7:0)+(S.ev==='over'?6:0)+S.punch*7-camera.fov)*(1-Math.exp(-rdt*5));camera.updateProjectionMatrix();
 }
 function frame(now){
