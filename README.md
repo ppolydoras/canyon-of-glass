@@ -22,7 +22,7 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 
 **Keyboard:** S / ↓ pull up · W / ↑ push down · A D / ← → bank · Shift afterburner · Space airbrake (tighter turns) · F focus (slow time) · 1 2 3 pick an upgrade · H flight help on or off · P pause · M mute · I swap pitch direction
 
-**Flight help** levels the plane, brakes in hard turns and steers you away from walls. Phones always have it. On a keyboard it is on for the first three runs; after that, H or the switch on the start screen turns it on or off.
+**Flight help** levels the plane, brakes in hard turns and steers you away from walls. Phones always have it. On a keyboard it is off until you turn it on with H or the switch on the start screen, and it never steers against a key you are holding.
 
 **Finding the way:** the marker slides along the street ahead of you and settles on the gate. Its label says which way the next corner turns and how far it is, and yellow arrows hang at the corner.
 

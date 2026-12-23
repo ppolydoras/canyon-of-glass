@@ -1289,8 +1289,7 @@ function startRun(opts){
   S.rk=daily||S.rival||FILM_Q?0:Math.max(0,1-META.runs/3);S.time+=15*S.rk;S.g0=S.gates;
   if(S.dailyOfficial){DR.day=daily;DR.started=true;DR.done=false;DR.res=null;store('cog-dr',DR);}
   S.rules=daily&&daily<DAILY2?1:2;S.pick='';S.rushSay=false;unlater(passGate.t);
-  /* flight help on a keyboard: on by itself for the first runs, then the player's own choice (phones always have it) */
-  HELP=helpWanted();if(HELP&&!COARSE&&!META.helped){META.helped=true;store('cog-meta',META);}
+  HELP=helpWanted();S.hits=0;
   S.seed=RNG.seed;S.rAcc=0;S.rankShown=rankOf(META.xp);P={};H.length=0;recReset();REELQ.length=0;REEL.on=false;REEL.show=0;reelEl.hidden=true;chipStr='';chipsEl.textContent='';
   /* the first rush of a run is always a friendly one */
   S.evNext=['gold','storm','over'][Math.floor(RNG.course()*3)];S.lastEv=S.evNext;
@@ -1312,7 +1311,6 @@ function startRun(opts){
   if(S.rival)banner('Racing '+S.rival.nick,'Daily Run #'+S.daily+' · their score '+fmt(S.rival.score)+(S.dailyOfficial?' · your official attempt':' · practice'));
   else if(S.daily)banner('Daily Run #'+S.daily,S.dailyOfficial?'Your first attempt today counts. Same route for everyone.':'Practice run. Your official score stays.');
   else banner('Sector '+(S.sector+1)+' · '+ENVS[S.sector%ENVS.length].name,META.runs<2?'Follow the sparks. Dead centre of a gate is a Perfect.':'Rush event after gate 4: '+EVENTS[S.evNext].n);
-  if(!HELP&&META.helped&&PREF.help===null)coach('helpoff','Flight help is off from now on. Press H to turn it back on.');
   showHint();
 }
 /* a phone screen has no room to spare: its steering hint shows once for each way of steering */
@@ -1334,15 +1332,16 @@ window.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
    drag past the rim and the stick follows the thumb so it is never lost */
 const ASSIST=COARSE;   // wider catch and pick-up ranges, for thumbs on glass
 /* flight help: levels the plane, lines it up with the street, brakes in hard turns and steers away from walls.
-   Always on with touch and tilt. On a keyboard it is on for the first HELP_RUNS runs; H or the menu switches it. */
-const HELP_RUNS=3;let HELP=COARSE;
-const helpWanted=()=>COARSE||(PREF.help===null?META.runs<HELP_RUNS:PREF.help);
+   Always on with touch and tilt. On a keyboard it is off unless the player asks for it (H or the menu), and it never
+   steers against a key that is held down: the keys always win. */
+let HELP=COARSE;
+const helpWanted=()=>COARSE||PREF.help===true;
 function helpSet(v){PREF.help=v;savePref();HELP=helpWanted();renderHelp();if(S.mode==='fly'&&!S.paused)pop('Flight help '+(HELP?'on':'off'),'foc');}
 function pauseNote(){return (S.free?'Take your time.':'The clock is stopped.')+(TILT.on?' Hold the phone the way you want to fly, then resume: that becomes level.':helpNote());}
 function helpNote(){return COARSE?'':' Flight help is '+(HELP?'on':'off')+': H switches it.';}
 function renderHelp(){
   if(COARSE)return;const v=helpWanted();$('helpOn').setAttribute('aria-pressed',v?'true':'false');$('helpOff').setAttribute('aria-pressed',v?'false':'true');
-  $('helpNote').textContent='Levels the plane, brakes in hard turns and steers you away from walls. '+(PREF.help===null?(v?'On for your first '+HELP_RUNS+' runs.':'It was on for your first '+HELP_RUNS+' runs.')+' ':'')+'H switches it in flight.';
+  $('helpNote').textContent='Levels the plane, brakes in hard turns and steers away from walls when you let go of the keys. H switches it in flight.';
   if(S.paused)$('pNote').textContent=pauseNote();
 }
 const stick={x:0,y:0,id:null,bx:0,by:0,R:70},stEl=$('stick'),knob=stEl.firstElementChild;
@@ -1558,6 +1557,7 @@ function crash(){
   S.crashFT=S.ft;
   if(S.shield){S.shield=false;banner('Shield','The hit bounced off. Rewinding…');buzz(40);tone(300,.4,.3,'triangle',900);flashScreen(.4);startRewind(1.6);return;}
   if(!S.free)coach('crash','Crashes rewind time, but cost seconds off the clock.');
+  if(++S.hits===3&&!HELP&&PREF.help===null)coach('help','Hitting walls? Press H for flight help: let go of the keys and the plane levels out.');
   S.mode='crash';S.crashes++;plane.visible=false;trailsOff();explode();boom();buzz([70,40,140]);stickEnd();flashScreen(.9);
   S.mult=1;S.combo=0;S.chain=0;S.armed=false;S.minNear=99;S.razorFired=false;S.feverOn=false;S.fever=0;S.streak=0;S.motif=0;S.skill=Math.max(-1,S.skill-.25);
   sMat.opacity=RAIN*.3;
@@ -2244,16 +2244,18 @@ function frame(now){
       const k=1-Math.exp(-rdt*12);TILT.sx+=(r-TILT.sx)*k;TILT.sy+=(p-TILT.sy)*k;ix+=TILT.sx;iy+=TILT.sy;
     }
     ix=Math.max(-1,Math.min(1,ix));iy=Math.max(-1,Math.min(1,iy));if(S.invert)iy=-iy;
+    const keyed=!!(keys.KeyA||keys.KeyD||keys.KeyW||keys.KeyS||keys.ArrowLeft||keys.ArrowRight||keys.ArrowUp||keys.ArrowDown);
     let autoB=0;const brake=!!(keys.Space||touchBrake),want=(keys.ShiftLeft||keys.ShiftRight||touchBoost)&&!brake&&S.ot<=0;
     if(S.boost<=0)S.lock=true;else if(S.boost>.15)S.lock=false;
     boosting=!!want&&!S.lock;
     S.boost=Math.max(0,Math.min(1,S.boost+(boosting?-.26/(1+.35*lv('burner')):.04*(1+.5*lv('burner')))*dt));
     S.focus=Math.max(0,Math.min(1,S.focus+(focusing?-.3*rdt:.012*(1+.5*lv('reflex'))*rdt)));
-    /* the guardian: it rides along with flight help, and comes with the Reflex upgrade without it */
+    /* the guardian: it rides along with flight help, and comes with the Reflex upgrade without it. It slows time; it steers
+       only with help on and never while a steering key is down */
     if(S.inv<=0&&(HELP||lv('reflex'))&&S.focus>.03){
       const th=predict();
       if(th){if(S.reflexT<=0)tone(160,.4,.12,'sine',60);S.reflexT=.22;S.focus=Math.max(0,S.focus-rdt*.55*(1-.3*lv('reflex')));
-        if(HELP){const k=Math.min(1,(1-th.tq/.6)*1.6+.25);autoB=Math.max(autoB,k*.8);ix=Math.max(-1,Math.min(1,ix*(1-k*.7)+th.ax*k*1.3));iy=Math.max(-1,Math.min(1,iy*(1-k*.7)+th.ay*k*1.3));}}
+        if(HELP&&!keyed){const k=Math.min(1,(1-th.tq/.6)*1.6+.25);autoB=Math.max(autoB,k*.8);ix=Math.max(-1,Math.min(1,ix*(1-k*.7)+th.ax*k*1.3));iy=Math.max(-1,Math.min(1,iy*(1-k*.7)+th.ay*k*1.3));}}
     }
     /* flight help: the stick (or the keys) asks for a turn and a climb angle;
        let go and the plane levels out, lines up with the street and leans towards the gate */
