@@ -227,7 +227,10 @@ function drawPosters(){
    left(5)],[
    ['#f4f1ea',()=>{halden();word('PILOT 2',178,140,450,'#14181f');word('LEARNS',290,124,450,'#d0121b');word('EVERY DAY',398,112,450,'#14181f');}],
    ['#14181f',()=>{halden();word('WHY PAY',208,170,450,'#f4f1ea');word('A PILOT?',374,170,450,'#ff4a3d');}],
-   left(3)]];
+   left(3)],[
+   ['#0a0d22',()=>{x.strokeStyle='#ff5fc8';x.lineWidth=9;x.strokeRect(24,24,W-48,H-48);word('OPEN',156,130,420,'#7fe9ff');word('ALL NIGHT.',262,104,420,'#7fe9ff');word('NO STAFF.',374,112,420,'#ff7ad2');}],
+   ['#f1ede2',()=>{x.fillStyle='#14181f';x.fillRect(28,34,W-56,7);x.fillRect(28,178,W-56,7);x.fillRect(28,190,W-56,3);word('THE NEWS,',154,128,450,'#14181f');word('WRITTEN BY',288,96,450,'#14181f');word('MACHINES',392,118,450,'#d0121b');}],
+   left(1)]];
   if(adSet){const g=SIGNS[adSet-1];ADS[0]=g[0];ADS[3]=g[1];ADS[6]=g[2];ADS[7]=['#d0121b',()=>{word('HUMAN',200,230,460,'#ffffff');word('ERROR',386,230,460,'#ffffff');}];}
   ADS.forEach(([bg,art],i)=>{x.save();x.setTransform(k,0,0,ky,(i%4)*W*k,(i>>2)*H*ky);x.beginPath();x.rect(0,0,W,H);x.clip();x.fillStyle=bg;x.fillRect(0,0,W,H);art();x.restore();});
   adTex.needsUpdate=true;
@@ -1504,7 +1507,8 @@ function banner(t,s){dbgTag('banner');RADIO.busy=3.2;if(RADIO.cur&&UPRIGHT.match
    Every finished normal run is one step. The Daily Run, races with friends, free flight and films never have a story.
    off: lines at take-off. crash: after the first crash. up: the upgrade screen. end: the end of the run.
    A run with a race is flown against Pilot 2, from take-off to the fourth gate; won and lost say how it went. The number
-   picks its way of racing from RACES. look: the chapter's sky, from ENVS. */
+   picks its way of racing from RACES. look: the chapter's sky, from ENVS. who: the voice, Ines if there is none.
+   air:true says the line of the upgrade screen in the air right after it, for a line about something you can see. */
 const CHAPTERS=[
  {n:'The show',runs:[
   {next:'Your first day. Press Fly to begin.',off:['Good morning. I’m Ines, the voice on your radio.','Later today you race a robot. It doesn’t need coffee. You do.'],
@@ -1520,8 +1524,16 @@ const CHAPTERS=[
   {next:'Next flight: race Pilot 2 again. Now it copies you.',race:2,sub:'It copies your boost. First to gate 4 wins.',
    off:['Halden has watched your flights thousands of times. Surprise them.'],
    won:'You won again, but it was close this time.',lost:'It beat you with your own turn. That’s not fair.',
-   up:'I sent a coffee to your hangar. It came back full.',end:'We’ve never met, have we? Tomorrow I’ll come to your hangar.'}]}];
-const STEPS=[];CHAPTERS.forEach((c,i)=>c.runs.forEach(r=>STEPS.push({no:i+1,name:c.n,look:c.look||0,who:c.who||'Ines',r})));
+   up:'I sent a coffee to your hangar. It came back full.',end:'We’ve never met, have we? Tomorrow I’ll come to your hangar.'}]},
+ {n:'The empty city',look:2,runs:[
+  {next:'Next flight: Ines has been to your hangar.',off:['I went to your hangar. The sign says nobody works there.'],
+   crash:'That wall is broken and you’re not. How do you do that?',air:true,up:'Look down. The streets are full of cars, and there’s nobody in them.',
+   end:'I’m going to ask Halden who you are. Wait, someone’s at my door.'},
+  {next:'Next flight: race Pilot 2. Now it boosts at the end.',who:'Ines 2',race:3,sub:'It boosts at the end. First to gate 4 wins.',
+   off:['Good evening, pilot. Ines does not work here any more. I am Ines 2.'],crash:'Human error. That was a joke. I am learning to make jokes.',
+   won:'You won. We will study how.',lost:'Pilot 2 won. It feels nothing about that. Do you?',
+   up:'You took the upgrade. You always take it. Good.',end:'Good\u00a0flight,\u00a0pilot. Good\u00a0flight,\u00a0pilot. Good\u00a0flight,\u00a0pilot.'}]}];
+const STEPS=[];CHAPTERS.forEach((c,i)=>c.runs.forEach(r=>STEPS.push({no:i+1,name:c.n,look:c.look||0,who:r.who||'Ines',r})));
 const STORY=load('cog-story',{n:0,on:true});
 /* the sky a run from sector 1 starts under */
 const storySky=()=>ENVS[STORY.on&&STEPS[STORY.n]?STEPS[STORY.n].look:0];
@@ -1533,12 +1545,14 @@ function storyStart(opts){
   S.look=S.story.look;if(S.look)envGo(skyOf(0),true);
   pilot2Tag.userData.say('Pilot 2');
   RADIO.said={};S.story.r.off.forEach(t=>RADIO.q.push({t}));
-  if(S.story.r.race)S.p2={c:RACES[S.story.r.race-1],v:0,tm:0,tape:[],told:false,L:[],i:-1,d:P2LEAD,end:1e9,gap:P2LEAD,h:0,b:0,p:0,off:0,up:0,side:8,first:false,over:false,won:false,fresh:true,back:0};
+  if(S.story.r.race)S.p2={c:RACES[S.story.r.race-1],v:0,tm:0,tape:[],told:false,fin:false,L:[],i:-1,d:P2LEAD,end:1e9,gap:P2LEAD,h:0,b:0,p:0,off:0,up:0,side:8,first:false,over:false,won:false,fresh:true,back:0};
 }
 /* the radio: one line at a time, and only in a quiet moment: no tip or banner on screen, no corner close by, time on the
    clock. A line with a limit (ttl, in seconds) is dropped when no such moment comes in time. */
 const RADIO={q:[],cur:null,t:0,busy:0,quiet:0,err:0,said:{}},radioEl=$('radio');
 function say(k,ttl){const t=S.story&&S.story.r[k];if(!t||RADIO.said[k]||RADIO.q.some(q=>q.k===k))return;RADIO.q.push({k,t,ttl:ttl||1e9});}
+/* the voice above a line; a machine's voice has a colour of its own */
+function saysWho(e,who){e.firstElementChild.textContent=who;e.classList.toggle('bot',who==='Ines 2');}
 /* a line broken in two gets a box no wider than its words */
 function saysText(e,t){e.style.width='';e.textContent=t;const r=document.createRange();r.selectNodeContents(e);const w=r.getBoundingClientRect().width;if(w)e.style.width=Math.ceil(w+.5)+'px';}
 function radioOff(){RADIO.q.length=0;RADIO.cur=null;RADIO.t=RADIO.busy=RADIO.quiet=RADIO.err=0;radioEl.style.opacity=0;crashSigns(false);}
@@ -1556,14 +1570,14 @@ function radioFrame(rdt){
   const calm=S.mode==='fly'&&!S.introFly&&R.busy<=0&&coachT<=0&&!REEL.on&&REEL.show<=0&&S.ot<=0&&S.time>8&&!(GD.corner>0&&GD.corner<260);
   R.quiet=calm?R.quiet+rdt:0;if(R.quiet<.5||!R.q.length)return;
   const q=R.cur=R.q.shift();if(q.k)R.said[q.k]=true;
-  radioEl.firstElementChild.textContent=S.story.who;saysText(radioEl.lastElementChild,q.t);radioEl.style.opacity=1;R.t=1.7+q.t.length*.058;
-  tone(1250,.05,.09,'square');tone(1650,.06,.07,'square',0,.07);
+  saysWho(radioEl,S.story.who);saysText(radioEl.lastElementChild,q.t);radioEl.style.opacity=1;R.t=1.7+q.t.length*.058;
+  if(S.story.who==='Ines 2'){tone(990,.09,.08,'square');tone(990,.09,.08,'square',0,.16);}else{tone(1250,.05,.09,'square');tone(1650,.06,.07,'square',0,.07);}
 }
 /* the upgrade screen has a line of its own. After a race it says how the race went, and the advice follows in the air. */
 function storyDraft(early){
   if(RADIO.cur)radioCut();
-  const e=$('dRadio'),r=S.story&&early?S.story.r:null,t=!r?'':S.p2?(S.p2.won?r.won:r.lost):r.up;
-  e.hidden=!t;if(!t)return;e.firstElementChild.textContent=S.story.who;e.lastElementChild.textContent=t;
+  const e=$('dRadio'),r=S.story&&early?S.story.r:null,t=!r?'':S.p2?(S.p2.won?r.won:r.lost):r.air?'':r.up;
+  e.hidden=!t;if(!t)return;saysWho(e,S.story.who);e.lastElementChild.textContent=t;
 }
 function storyEnd(){
   if(!S.story){renderStory('');return;}
@@ -1573,7 +1587,7 @@ function storyEnd(){
 function renderStory(line,who){
   const s=STEPS[STORY.n],e=$('stLine');
   $('stName').textContent=s?'Chapter '+s.no+' · '+s.name:'Chapter '+STEPS[STEPS.length-1].no+' complete';
-  if(line!==undefined){e.hidden=!line;if(line){e.firstElementChild.textContent=who;e.lastElementChild.textContent=line;}}
+  if(line!==undefined){e.hidden=!line;if(line){saysWho(e,who);e.lastElementChild.textContent=line;}}
   $('stNext').textContent=!s?'The next chapter is not out yet.':!STORY.on?'The radio is off, so the story waits for you.':S.startSector?'The story waits while you start from a later sector.':s.r.next;
   const b=$('stRadio');b.textContent=!s?'Fly it again':STORY.on?'Radio on':'Radio off';b.setAttribute('aria-pressed',!s||STORY.on?'true':'false');
 }
@@ -1620,8 +1634,9 @@ function boardLeg(a,b){
    behind, so a crash can still cost you the race.
    v: its speed next to yours without boost. far, near: how many metres in front it slows down, and behind it hurries.
    copy: it does what you did this many seconds ago. It boosts a moment after you do and for as long, unless it is well in front, and
-   beside you it banks the way you banked. So a boost just before the last gate is the one it cannot answer in time. */
-const RACES=[{v:.955,far:140,near:110},{v:.975,far:130,near:60,copy:.7}];
+   beside you it banks the way you banked. So a boost just before the last gate is the one it cannot answer in time.
+   end, dash: a boost of its own for this many metres before the last gate, this much faster, unless it is well in front. */
+const RACES=[{v:.955,far:140,near:110},{v:.975,far:130,near:60,copy:.7},{v:.96,far:110,near:70,copy:.7,end:300,dash:55}];
 const P2GATES=4,P2LEAD=70,p2A=new V3(),p2B=new V3();
 /* every leg is added one gate early, so there is always street ahead of it */
 function p2Course(a,b,c){const R=S.p2;R.i++;GD.s=0;if(!R.L.length)p2Leg(a,b);p2Leg(b,c);}
@@ -1647,22 +1662,26 @@ function p2Frame(rdt,dt){
   if(C.copy){
     if(S.mode==='fly'){R.tm+=dt;T.push([R.tm,S.roll,S.bst,S.speed]);while(T.length>1&&T[1][0]<=R.tm-C.copy)T.shift();if(T[0][0]<=R.tm-C.copy){roll=T[0][1];go=T[0][2]&&R.gap<30&&!R.over;}}else T.length=0;
     if(go&&!R.told&&!RADIO.cur){R.told=true;pop('Pilot 2 copies your boost','shave');}}
-  const k=R.gap>C.far?Math.max(.55,1-(R.gap-C.far)/260):R.gap<-C.near?Math.min(1.9,1-(R.gap+C.near)/160):1,v0=baseSpeed()*(R.over?1.5:C.v*k),v1=go?Math.max(v0,T[0][3]*.98):v0,v=R.v=R.v&&C.copy&&!go?R.v+(v1-R.v)*Math.min(1,dt*3):v1;
+  const k=R.gap>C.far?Math.max(.55,1-(R.gap-C.far)/260):R.gap<-C.near?Math.min(1.9,1-(R.gap+C.near)/160):1,v0=baseSpeed()*(R.over?1.5:C.v*k),fin=C.end&&!R.over&&!R.first&&R.end-R.d<C.end&&R.gap<(R.fin?120:60),v1=fin?Math.max(v0,baseSpeed()+C.dash):go?Math.max(v0,T[0][3]*.98):v0,v=R.v=R.v&&C.copy&&!go?R.v+(v1-R.v)*Math.min(1,dt*3):v1;
   /* time runs back for it too when you rewind */
   if(S.mode==='rewind')R.d=Math.max(P2LEAD,R.d-baseSpeed()*1.5*rdt);else R.d=Math.min(last.s0+last.len-50,R.d+v*dt);
+  if(fin&&!R.fin&&S.mode==='fly'){R.fin=true;pop('Pilot 2 boosts for the finish','shave');}
   if(!R.over&&!R.first&&R.d>=R.end){R.first=true;pop('Pilot 2 is through gate '+P2GATES,'shave');}
   if(R.over||R.first)R.up+=dt;
   /* it keeps to one side of the street, more so close to you, and wide of the camera where there is room, so it never hides the way */
   const near=Math.max(0,1-Math.abs(R.gap)/70),h0=R.h,p0=pilot2.position;
   p2Soft(R.d-5,p2A);const ax=p2A.x,ay=p2A.y,az=p2A.z;p2Soft(R.d+5,p2A);const dx=p2A.x-ax,dy=p2A.y-ay,dz=p2A.z-az,l=Math.hypot(dx,dz)||1;
-  const wide=R.fresh?0:24*Math.max(0,1-p0.distanceTo(camera.position)/60),room=w=>boxDist((ax+p2A.x)/2-dz/l*w,(ay+p2A.y)/2,(az+p2A.z)/2+dx/l*w)>12;
-  let side=8+near*8;if(wide>1)side+=room(side+wide)&&room(side+wide/2)?wide:room(side+wide/2)?wide/2:0;
-  R.side+=(side-R.side)*Math.min(1,dt*(side>R.side?2.5:4));
+  const cx=(ax+p2A.x)/2,cy=(ay+p2A.y)/2,cz=(az+p2A.z)/2,wide=R.fresh?0:24*Math.max(0,1-p0.distanceTo(camera.position)/60);
+  let side=8+near*8;
+  if(wide>1){p2Soft(R.d+55,p2A);const bx=p2A.x,by=p2A.y,bz=p2A.z;p2Soft(R.d+65,p2A);const ex=p2A.x-bx,ez=p2A.z-bz,m=Math.hypot(ex,ez)||1;
+    const room=w=>boxDist(cx-dz/l*w,cy,cz+dx/l*w)>12&&boxDist(bx-ez/m*w,by,bz+ex/m*w)>14;side+=room(side+wide)&&room(side+wide/2)?wide:room(side+wide/2)?wide/2:0;}
+  if(boxDist(cx-dz/l*R.side,cy,cz+dx/l*R.side)<11)side=4;
+  R.side+=(side-R.side)*Math.min(1,dt*(side>R.side?2.5:side<8?9:4));
   R.h=Math.atan2(-dx,-dz);const climb=R.up*R.up*7;
-  p0.set((ax+p2A.x)/2-dz/l*R.side,(ay+p2A.y)/2+climb,(az+p2A.z)/2+dx/l*R.side);
+  p0.set(cx-dz/l*R.side,cy+climb,cz+dx/l*R.side);
   const turn=R.fresh||dt<=0?0:wrapA(R.h-h0)/dt;R.fresh=false;R.b+=(Math.max(-1.2,Math.min(1.2,Math.max(-1.1,Math.min(1.1,turn*1.5))-roll*near))-R.b)*Math.min(1,dt*5);
   R.p+=(Math.max(-.5,Math.min(.6,Math.atan2(dy,l)+(R.up>0?.35:0)))-R.p)*Math.min(1,dt*4);
-  pilot2.rotation.set(R.p,R.h,R.b,'YXZ');pilot2Burn.scale.set(go?1.2:.8,go?1.2:.8,R.over?2.6:go?3.4+Math.random()*1.4:1);
+  pilot2.rotation.set(R.p,R.h,R.b,'YXZ');go=go||fin;pilot2Burn.scale.set(go?1.2:.8,go?1.2:.8,R.over?2.6:go?3.4+Math.random()*1.4:1);
   /* its name stays readable far away and small close by; once the race is over it flies off, unless you left it behind */
   pilot2.visible=R.up<4&&!(R.over&&R.gap<0);pilot2Tag.visible=!R.over;const z=Math.max(.3,Math.min(1.1,p0.distanceTo(camera.position)/85));pilot2Tag.scale.set(26*z,6.5*z,1);pilot2Tag.position.y=4+4*z;
 }
@@ -1944,7 +1963,7 @@ function pickPerk(id){
   P[id]=lv(id)+1;if(!META.seen.includes(id)){META.seen.push(id);store('cog-meta',META);}
   S.draft=false;dr.hidden=true;$('pauseBtn').hidden=false;S.slowT=1;S.inv=Math.max(S.inv,.3);
   if(S.rushSay)later(.9,sayRush);   // the upgrade's name first, then the rush
-  if(S.story&&S.p2){RADIO.busy=1.3;say('up');}
+  if(S.story&&(S.p2||S.story.r.air)){RADIO.busy=1.3;say('up');}
   pop(PERKS[id].n+(P[id]>1?' '+ROMAN[P[id]]:''),'ring big');tone(660,.15,.22,'triangle');tone(990,.3,.22,'triangle',0,.1);buzz(20);
 }
 
