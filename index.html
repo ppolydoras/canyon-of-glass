@@ -65,6 +65,7 @@
 </div>
 <div id="pops"></div>
 <div id="coach" aria-live="polite"></div>
+<div id="radio" class="says" aria-live="polite"><b></b><span></span></div>
 <div id="banner" aria-live="polite"><span id="bnT"></span><small id="bnS"></small></div>
 <div id="reel" hidden><small id="reelTier">Loot cache</small><b id="reelTxt"></b></div>
 <div id="marker" hidden><i></i><span id="mDist"></span></div>
@@ -74,6 +75,7 @@
 <div id="rw" hidden><b>◀◀ Rewind</b></div>
 <div id="draft" hidden>
   <div class="dh"><span id="dSub">Sector cleared</span><b>Choose an upgrade</b></div>
+  <p class="says" id="dRadio" hidden><b></b><span></span></p>
   <div class="cards" id="cards"></div>
   <small id="dNote"></small>
 </div>
@@ -90,6 +92,10 @@
     <div id="welcome">
       <h1 id="iTitle">Canyon of Glass</h1>
       <p id="iText">One city, one endless run. Thread the gates (dead centre is a Perfect), shave past the glass, dive for gold rings and crack open loot caches. Pick upgrades as you go; every sector peaks in a rush event. Crash and time rewinds. Run out of clock and you get one last gasp.</p>
+    </div>
+    <div class="story" id="stBox">
+      <span id="stName"></span><p id="stNext"></p><button id="stRadio" type="button" aria-pressed="true">Radio on</button>
+      <p class="says" id="stLine" hidden><b></b><span></span></p>
     </div>
     <div class="rank" id="rankBox"><div class="rk"><b id="rName">Rank 1 · Cadet</b><em id="rGain"></em><span id="rXP"></span></div><div class="xbar"><i id="rBar"></i></div><small id="rNext"></small></div>
     <div class="dailyrun" id="drBox">
