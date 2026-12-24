@@ -284,6 +284,24 @@ body.free #clock,body.free #mission{display:none}
   :root{--panel:rgba(11,14,23,.74)}
   .gauge,.mission,.chip,.tbtn,#brakeBtn,#boost,#reel,#coach{backdrop-filter:none;-webkit-backdrop-filter:none}
 }
+/* the story: a voice on the radio, in the air, on the upgrade screen and in the menu */
+.says{font:700 17px/1.3 var(--display);letter-spacing:.03em;color:var(--ink);background:rgba(11,14,23,.86);border-left:3px solid #ffb347;padding:7px 14px 8px;margin:0;text-align:left;text-wrap:balance}
+.says b{display:block;font:500 11px/1.4 var(--data);letter-spacing:.14em;text-transform:uppercase;color:#ffb347}
+.says span{display:block}
+#radio{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom,0px));width:max-content;max-width:min(calc(100vw - 420px),440px);pointer-events:none;opacity:0;transition:opacity .3s;z-index:3}
+#dRadio{max-width:min(92vw,520px)}
+.chip.p2{color:#ff8a7a;border-color:rgba(255,90,70,.6)}
+.story{order:3;margin:0 0 14px;border:1px solid rgba(255,179,71,.5);background:rgba(255,179,71,.05);padding:7px 10px;display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px}
+#stName{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#ffb347}
+.story button{pointer-events:auto;font:700 12px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--ink);background:transparent;border:1px solid var(--line);padding:4px 10px;cursor:pointer}
+.story button[aria-pressed="false"]{color:var(--dim)}
+.story button:focus-visible{outline:2px solid #ffb347;outline-offset:2px}
+#intro .story .says{flex:1 1 100%;margin:0 0 2px;max-width:none;font:700 17px/1.3 var(--display);color:var(--ink);background:rgba(0,0,0,.3)}
+#intro #stNext{flex:1;margin:0;max-width:none;font:400 12px/1.5 var(--data);color:var(--ink)}
+@media (max-width:640px){#radio{max-width:calc(100vw - 32px)}#stName{flex:1}#intro #stNext{order:1;flex:1 1 100%}#stLine{order:2}}
+@media (pointer:coarse){#radio{bottom:calc(14px + env(safe-area-inset-bottom,0px));font-size:15px;max-width:min(52vw,400px)}}
+@media (pointer:coarse) and (orientation:portrait){#radio{top:27%;bottom:auto;max-width:calc(100vw - 48px)}}
+@media (max-height:460px){#dRadio{font-size:14px;padding:4px 12px 5px}#dRadio b{display:inline;margin-right:8px}#dRadio span{display:inline}}
 /* the Daily Run card: one route a day for everyone */
 .dailyrun{order:4;margin:0 0 14px;border:1px solid rgba(95,255,215,.45);background:rgba(95,255,215,.05);padding:9px 10px 10px}
 .dailyrun .dt{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--ring)}
@@ -385,7 +403,7 @@ body.free #clock,body.free #mission{display:none}
 .filmcard span{display:block;margin-top:12px;font:500 clamp(18px,5vw,30px)/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase}
 .filmcard em{display:block;margin-top:14px;font:500 clamp(14px,3.6vw,22px)/1.2 var(--data);font-style:normal;color:var(--ring)}
 /* films hide the controls; all but the pilot's view hide the instruments and pop-ups too */
-.film #coach,.film #hint,.film #pauseBtn,.film #levelBtn,.film #boost,.film #brakeBtn,.film #stick,.film #draft,.film #dbg{display:none!important}
+.film #coach,.film #radio,.film #hint,.film #pauseBtn,.film #levelBtn,.film #boost,.film #brakeBtn,.film #stick,.film #draft,.film #dbg{display:none!important}
 .film:not(.pilot) #hud,.film:not(.pilot) #map,.film:not(.pilot) #marker,.film:not(.pilot) #banner,.film:not(.pilot) #pops,.film:not(.pilot) #reel{display:none!important}
 /* the mission line: on a phone, which has no speed and height dials, it shows the reading a mission needs */
 .mission b i{font-style:normal}
