@@ -1886,7 +1886,9 @@ function chant(k){const C=CROWD;if(!C.g)return;const t=A.ctx.currentTime,[,a,b,a
   C.f1.frequency.setValueAtTime(a,t);C.f1.frequency.linearRampToValueAtTime(a2,t+d);C.f2.frequency.setValueAtTime(b,t);C.f2.frequency.linearRampToValueAtTime(b2,t+d);
   C.v.gain.cancelScheduledValues(t);C.v.gain.setTargetAtTime(k===3?1.1:1.5,t,.025);C.v.gain.setTargetAtTime(0,t+d,.05);}
 /* long soft notes under a scene */
-function pad(L,dur,vol){if(!A.ctx)return;const c=A.ctx,t=c.currentTime;for(const f of L){const o=c.createOscillator(),g=c.createGain(),b=c.createBiquadFilter();o.type='sawtooth';o.frequency.value=f*(1+(Math.random()-.5)*.004);b.type='lowpass';b.frequency.value=f*3.2;
+let PADS=[];
+function padStop(){if(A.ctx){const t=A.ctx.currentTime;PADS.forEach(([o,g])=>{g.gain.cancelScheduledValues(t);g.gain.setTargetAtTime(0,t,.05);try{o.stop(t+.3);}catch(_){}});}PADS=[];}
+function pad(L,dur,vol){if(!A.ctx)return;const c=A.ctx,t=c.currentTime;for(const f of L){const o=c.createOscillator(),g=c.createGain(),b=c.createBiquadFilter();o.type='sawtooth';o.frequency.value=f*(1+(Math.random()-.5)*.004);b.type='lowpass';b.frequency.value=Math.max(480,f*3.2);PADS.push([o,g]);
   g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+dur*.3);g.gain.setValueAtTime(vol,t+dur*.6);g.gain.linearRampToValueAtTime(.0001,t+dur);o.connect(b);b.connect(g);g.connect(A.master);o.start(t);o.stop(t+dur+.1);}}
 function endSay(who,t,sec){RADIO.cur={t};RADIO.t=sec||2.2+t.length*.06;saysWho(radioEl,who);saysText(radioEl.lastElementChild,t);radioEl.style.opacity=1;
   if(who==='Ines 2'){tone(990,.09,.08,'square');tone(990,.09,.08,'square',0,.16);}else if(who!=='The crowd')burst(3200,700,.35,.12);}
@@ -1964,7 +1966,7 @@ function endFrame(rdt){
   eBlack.style.opacity=(t<F?eS(F-1.1,F-.3,t):t<F+2?1-eS(F+.2,F+1.6,t):eS(E.black-.25,E.black,t)).toFixed(3);
   if(t>=E.done)endStop();
 }
-function endClear(){
+function endClear(){padStop();
   crowd(false);END.i=ENDT.length;eBoards.forEach(m=>{m.visible=false;});eTowers.visible=eGlass.visible=false;pilot2.visible=false;pilot2Tag.visible=true;bMat.uniforms.power.value=1;eSkip.hidden=true;document.body.classList.remove('end');eBlack.style.opacity=0;radioEl.style.transition='';fwQueue=0;
   if(END.rt){END.rt.dispose();END.rt=null;eGlassMat.uniforms.t.value=null;}
 }
