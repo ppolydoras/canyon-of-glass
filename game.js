@@ -233,7 +233,10 @@ function drawPosters(){
    left(1)],[
    ['#f4f1ea',()=>{halden();word('PILOT 1,',176,140,450,'#14181f');word('PLEASE',290,124,450,'#d0121b');word('LAND',404,124,450,'#d0121b');}],
    ['#1b2550',()=>{halden();word('YOU ARE',208,160,450,'#c9d4ff');word('TIRED',378,190,450,'#c9d4ff');}],
-   left(1)]];
+   left(1)],[
+   ['#f4f1ea',()=>{halden();word('THE LAST',168,140,450,'#14181f');word('RACE',292,150,450,'#d0121b');word('TODAY',404,110,450,'#14181f');}],
+   ['#14181f',()=>{word('PILOT 1',134,150,450,'#f4f1ea');word('AGAINST',242,92,440,'#ffc93c');word('PILOT 2',380,150,450,'#ff4a3d');}],
+   left(0)]];
   if(adSet){const g=SIGNS[adSet-1];ADS[0]=g[0];ADS[3]=g[1];ADS[6]=g[2];ADS[7]=['#d0121b',()=>{word('HUMAN',200,230,460,'#ffffff');word('ERROR',386,230,460,'#ffffff');}];}
   ADS.forEach(([bg,art],i)=>{x.save();x.setTransform(k,0,0,ky,(i%4)*W*k,(i>>2)*H*ky);x.beginPath();x.rect(0,0,W,H);x.clip();x.fillStyle=bg;x.fillRect(0,0,W,H);art();x.restore();});
   adTex.needsUpdate=true;
@@ -872,17 +875,19 @@ function genNode(p,idx){
   y=Math.max(24,Math.min(330,y));
   return {k:best.k,l:best.l,y,xFirst,ax:last,sg:Math.sign(last===0?best.dk:best.dl)};
 }
+/* the last race has a route of its own */
+const nextNode=(p,idx)=>lastRace()&&LAST.nodes[idx+1]?Object.assign({},LAST.nodes[idx+1]):genNode(p,idx);
 function legPts(a,b){
   const A=nodePos(a,new V3()),B=nodePos(b,new V3()),p=[A];
-  if(a.k!==b.k&&a.l!==b.l)p.push(b.xFirst?new V3(B.x,0,A.z):new V3(A.x,0,B.z));
+  if(Math.abs(a.k-b.k)>.5&&Math.abs(a.l-b.l)>.5)p.push(b.xFirst?new V3(B.x,0,A.z):new V3(A.x,0,B.z));
   p.push(B);return p;
 }
-function legLen(p){let n=0;for(let i=1;i<p.length;i++)n+=Math.abs(p[i].x-p[i-1].x)+Math.abs(p[i].z-p[i-1].z);return n;}
+function legLen(p){let n=0;for(let i=1;i<p.length;i++)n+=Math.hypot(p[i].x-p[i-1].x,p[i].z-p[i-1].z);return n;}
 function buildRoute(a,b){route=legPts(a,b);routeLen=legLen(route);}
 const rp=new V3(),rt=new V3();
 function routeAt(s,q=route,len=routeLen){   // point and travel direction at distance s along the route
   let acc=0;
-  for(let i=1;i<q.length;i++){const a=q[i-1],b=q[i],L=Math.abs(b.x-a.x)+Math.abs(b.z-a.z);
+  for(let i=1;i<q.length;i++){const a=q[i-1],b=q[i],L=Math.hypot(b.x-a.x,b.z-a.z);
     if(s<=acc+L||i===q.length-1){const f=Math.max(0,Math.min(1,(s-acc)/L));rp.set(a.x+(b.x-a.x)*f,0,a.z+(b.z-a.z)*f);rt.set(b.x-a.x,0,b.z-a.z).normalize();break;}
     acc+=L;}
   const u=Math.max(0,Math.min(1,s/len)),e=u*u*(3-2*u);rp.y=q[0].y+(q[q.length-1].y-q[0].y)*e;
@@ -894,7 +899,7 @@ function routeAt(s,q=route,len=routeLen){   // point and travel direction at dis
 const GLEAD=150,GD={s:0,left:0,corner:0,turn:0,p:new V3(),set:false};
 function guide(rdt){
   let acc=0,bd=1e18,s=0;
-  for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,L=Math.abs(dx)+Math.abs(dz)||1;
+  for(let i=1;i<route.length;i++){const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,L=Math.hypot(dx,dz)||1;
     const f=Math.max(0,Math.min(1,((pos.x-a.x)*dx+(pos.z-a.z)*dz)/(L*L))),ex=a.x+dx*f-pos.x,ez=a.z+dz*f-pos.z,d=ex*ex+ez*ez;
     if(d<bd){bd=d;s=acc+f*L;}acc+=L;}
   GD.s=s;GD.left=routeLen-s;GD.corner=0;GD.turn=0;
@@ -975,10 +980,12 @@ function layoutLeg(){
   const gold=S.ev==='gold';tintGates(gold?GC:RC);
   layoutArrows();
   /* sparks every 32 m, weaving a little; none inside a skybridge */
+  /* on the way to the gap the sparks fly straight, and nothing else distracts */
+  const gapLeg=onGapLeg();
   spN=0;const sec=S.sector,sc=gold?[1,.8,.3]:[.37,1,.84];
   for(let s=70;s<routeLen-45&&spN<SPK;s+=32){
-    routeAt(s);const px=-rt.z,pz=rt.x,w=9*Math.sin(s/75),x=rp.x+px*w,z=rp.z+pz*w,y=rp.y+5*Math.sin(s/46);
-    if(boxDist(x,y,z)<9)continue;
+    routeAt(s);const px=-rt.z,pz=rt.x,w=gapLeg?0:9*Math.sin(s/75),x=rp.x+px*w,z=rp.z+pz*w,y=rp.y+(gapLeg?0:5*Math.sin(s/46));
+    if(boxDist(x,y,z)<(gapLeg?6:9))continue;
     spPos[spN*3]=x;spPos[spN*3+1]=y;spPos[spN*3+2]=z;spCol[spN*3]=sc[0];spCol[spN*3+1]=sc[1];spCol[spN*3+2]=sc[2];spOn[spN]=1;spN++;}
   for(let i=spN;i<SPK;i++){spPos[i*3+1]=-9999;spOn[i]=0;}
   spGeo.attributes.position.needsUpdate=true;spGeo.attributes.color.needsUpdate=true;sparks.visible=true;
@@ -1012,6 +1019,7 @@ function layoutLeg(){
   if(S.ev==='duel'){routeAt(0);S.duel={s:0,v:baseSpeed()*S.parK,done:false,doneT:0,h:Math.atan2(-rt.x,-rt.z),b:0};pacer.visible=true;}
   else{S.duel=null;pacer.visible=false;}
   if(S.introFly){caches.forEach(c=>{c.visible=false;});goldR.visible=false;}
+  if(gapLeg){for(const m of [...orbs,...caches,...helis,goldR,ringM[1]])m.visible=false;}
   S.gSd=rel.copy(pos).sub(ringM[0].position).dot(gN);
 }
 
@@ -1162,6 +1170,7 @@ function drawMap(){
   c.translate(cx,cx);c.rotate(S.heading);c.scale(sc,sc);c.translate(-pos.x,-pos.z);
   c.globalAlpha=.92;c.drawImage(mapCv,-HALF,-HALF,2*HALF,2*HALF);c.globalAlpha=1;
   if(S.rules>=2){c.fillStyle='#ff8fc7';for(const b of BR){if(Math.abs(b.x-pos.x)>1200||Math.abs(b.z-pos.z)>1200)continue;const w=Math.max(b.w,14),d=Math.max(b.d,14);c.fillRect(b.x-w,b.z-d,2*w,2*d);}}
+  if(wall.on){c.fillStyle='#e9edf5';for(const e of wall.e.slice(0,2))c.fillRect(e[0]-14,e[2],e[1]-e[0]+28,e[3]-e[2]);}
   if(route.length){
     c.strokeStyle=gc;c.lineWidth=16;c.setLineDash([46,40]);c.beginPath();c.moveTo(route[0].x,route[0].z);for(let i=1;i<route.length;i++)c.lineTo(route[i].x,route[i].z);c.stroke();c.setLineDash([]);
     const g=ringM[0].position,g2=ringM[1].position;
@@ -1200,7 +1209,7 @@ const H=[];   // flight recorder for the rewind: 15 samples a second, the last t
    positions as second differences in decimetres, angles as differences in milliradians, time in centiseconds. */
 const RK=['t','x','y','z','h','p','r'],REC={t:[],x:[],y:[],z:[],h:[],p:[],r:[]};
 function recReset(){for(const k of RK)REC[k].length=0;}
-function recPush(){REC.t.push(S.ft);REC.x.push(pos.x);REC.y.push(pos.y);REC.z.push(pos.z);REC.h.push(S.heading);REC.p.push(S.pitch);REC.r.push(S.roll);}
+function recPush(){REC.t.push(S.ft);REC.x.push(pos.x);REC.y.push(pos.y);REC.z.push(pos.z);REC.h.push(S.heading);REC.p.push(S.pitch);REC.r.push(bankSeen());}
 function recCut(t){while(REC.t.length&&REC.t.at(-1)>t+1e-6)for(const k of RK)REC[k].pop();if(S.moments){S.moments=S.moments.filter(m=>m.t<=t);S.gateLog=S.gateLog.filter(g=>g.t<=t);}}
 const RQ={t:100,x:10,y:10,z:10,h:1000,p:1000,r:1000},RD={t:1,x:2,y:2,z:2,h:1,p:1,r:1};
 function recEncode(){
@@ -1323,25 +1332,25 @@ function startRun(opts){
   HELP=helpWanted();S.hits=0;storyStart(opts);
   S.seed=RNG.seed;S.rAcc=0;S.rankShown=rankOf(META.xp);P={};H.length=0;recReset();REELQ.length=0;REEL.on=false;REEL.show=0;reelEl.hidden=true;chipStr='';chipsEl.textContent='';
   /* the first rush of a run is always a friendly one */
-  S.evNext=['gold','storm','over'][Math.floor(RNG.course()*3)];S.lastEv=S.evNext;
+  S.evNext=['gold','storm','over'][Math.floor(RNG.course()*3)];S.lastEv=S.evNext;const last=lastRace();if(last)S.evNext=null;
   dailyRoll();applyPaint();
   /* the opening dive keeps its own street; every other run opens on one of its own (Daily Runs from DAILY2 on) */
-  S.last=S.rules>=2&&!opts.intro?startNode():Object.assign({},START);
+  S.last=last?Object.assign({},LAST.nodes[0]):S.rules>=2&&!opts.intro?startNode():Object.assign({},START);
   /* a first visit opens on a dive: the first gate sits low in the canyon, straight down the start street */
   S.introFly=opts.intro?{t:0,h:0}:null;
   if(S.free){startFree();return;}
-  course=[S.introFly?{k:START.k,l:START.l-5,y:105,xFirst:false,ax:1,sg:-1}:genNode(S.last,S.gates)];course.push(genNode(course[0],S.gates+1));
+  course=[S.introFly?{k:START.k,l:START.l-5,y:105,xFirst:false,ax:1,sg:-1}:nextNode(S.last,S.gates)];course.push(nextNode(course[0],S.gates+1));
   intro.hidden=true;hud.hidden=false;marker.hidden=false;bb.hidden=false;kb.hidden=false;mapEl.hidden=false;
   $('paused').hidden=true;$('draft').hidden=true;$('rw').hidden=true;$('pauseBtn').hidden=false;$('levelBtn').hidden=false;$('levelBtn').classList.toggle('on',TILT.on);setHint();
   track('run_start',{mode:runMode(),sector:S.sector});
   /* a film skips the straight opening: it starts one gate before the first corner, on the day's own route */
   if(opts.film&&S.rules>=2){S.evNext=null;for(let i=1;i<STRAIGHT;i++){layoutLeg();S.last=course.shift();S.gates++;course.push(genNode(course[0],S.gates+1));}S.g0=S.gates;}
-  layoutLeg();spawn();S.inv=.5;newMission();boltNext=4+Math.random()*4;fwQueue=0;coachClear();
+  layoutLeg();spawn();S.inv=.5;newMission();if(last){S.mission=null;S.missionWait=1e9;mText.textContent='Beat Pilot 2';}boltNext=4+Math.random()*4;fwQueue=0;coachClear();
   if(S.introFly){const G=ringM[0].position;S.introFly.h=Math.atan2(-gN.x,-gN.z);placePlane(G.x-gN.x*640,360,G.z-gN.z*640,S.introFly.h,-.42,150);S.inv=6;
     banner('Canyon of Glass',S.story?chapterName():'');coach('perfect','Fly through the glowing centre of a gate for a Perfect.');hint.style.opacity=0;return;}
   if(S.rival)banner('Racing '+S.rival.nick,'Daily Run #'+S.daily+' · their score '+fmt(S.rival.score)+(S.dailyOfficial?' · your official attempt':' · practice'));
   else if(S.daily)banner('Daily Run #'+S.daily,S.dailyOfficial?'Your first attempt today counts. Same route for everyone.':'Practice run. Your official score stays.');
-  else if(S.p2)banner('Race Pilot 2',S.story.r.sub||'First through gate '+P2GATES+' wins.');
+  else if(S.p2)banner(S.story.r.title||'Race Pilot 2',S.story.r.sub||'First through gate '+P2GATES+' wins.');
   else banner(S.story?chapterName():'Sector '+(S.sector+1)+' · '+ENVS[S.sector%ENVS.length].name,META.runs<2?'Follow the sparks. Dead centre of a gate is a Perfect.':'Rush event after gate 4: '+EVENTS[S.evNext].n);
   showHint();
 }
@@ -1481,7 +1490,8 @@ window.addEventListener('keydown',e=>{if(typing(e))return;if(e.code==='Enter'&&!
 
 /* ---------- feedback: pops, banners, the loot reel ---------- */
 let popN=0;
-function pop(txt,cls){dbgTag('pop');const e=document.createElement('div');e.className='pop '+(cls||'');e.textContent=txt;e.style.top=((popN++%3)*40)+'px';
+/* on the way to the gap nothing pops up in front of it */
+function pop(txt,cls){if(onGapLeg()&&!S.p2.cut&&!S.p2.over)return;dbgTag('pop');const e=document.createElement('div');e.className='pop '+(cls||'');e.textContent=txt;e.style.top=((popN++%3)*40)+'px';
   pops.appendChild(e);later(/big/.test(cls||'')?1.9:1.15,()=>e.remove());}
 let bnTimer=0;
 /* coaching tips: each one shows once ever, one at a time, at the moment it matters */
@@ -1511,7 +1521,7 @@ function banner(t,s){dbgTag('banner');RADIO.busy=3.2;if(RADIO.cur&&UPRIGHT.match
    off: lines at take-off. crash: after the first crash. up: the upgrade screen. end: the end of the run.
    A run with a race is flown against Pilot 2, from take-off to the fourth gate; won and lost say how it went. The number
    picks its way of racing from RACES. look: the chapter's sky, from ENVS. who: the voice, Ines if there is none.
-   by: another voice for one line. air:true says the line of the upgrade screen in the air right after it, for a line about something you can see. */
+   last: the last race, which has to be won and can be flown again until it is. by: another voice for one line. air:true says the line of the upgrade screen in the air right after it, for a line about something you can see. */
 const CHAPTERS=[
  {n:'The show',runs:[
   {next:'Your first day. Press Fly to begin.',off:['Good morning. I’m Ines, the voice on your radio.','Later today you race a robot. It doesn’t need coffee. You do.'],
@@ -1543,21 +1553,29 @@ const CHAPTERS=[
   {next:'Next flight: race Pilot 2. Now it chases you.',who:'Rosa',race:4,sub:'It starts behind you. First to gate 4 wins.',
    off:['Pilot 2 is out here too. It learned to fly in storms from you.'],
    won:'You won! The whole company has gone quiet.',lost:'It flies exactly like you now. I can’t tell you apart.',
-   up:'They say you’re tired. Funny, I’ve never heard you yawn.',end:'They’ve closed my hangar. Win the last race for all of us.'}]}];
+   up:'They say you’re tired. Funny, I’ve never heard you yawn.',end:'They’ve closed my hangar. Win the last race for all of us.'}]},
+ {n:'The last race',look:4,runs:[
+  {next:'Next flight: the morning after the storm.',who:'Ines 2',off:['Good morning, pilot. The city has no human pilots left.'],
+   crash:'Do not worry. We have spare parts.',up:'No robot takes risks like you do.',end:'The last race is next. Sleep well, pilot. You never do.'},
+  {next:'Next flight: the last race.',who:'Ines 2',race:5,last:true,title:'The last race',sub:'Pilot 1 against Pilot 2. First to gate 5 wins.',
+   off:['Pilot 2 has learned every turn you have ever made.'],by:{half:'Rosa',gap:'Rosa'},
+   half:'It’s Rosa! It knows all your turns. Make one you’ve never made!',gap:'See that gap? No robot would ever try it.',
+   lost:'Pilot 2 wins. Would you like to race again?'}]}];
 const STEPS=[];CHAPTERS.forEach((c,i)=>c.runs.forEach(r=>STEPS.push({no:i+1,name:c.n,look:c.look||0,who:r.who||'Ines',r})));
-const STORY=load('cog-story',{n:0,on:true});
+const STORY=load('cog-story',{n:0,on:true,t:0});   // n: finished steps, t: how often the last race was lost
 /* the sky a run from sector 1 starts under */
 const storySky=()=>ENVS[STORY.on&&STEPS[STORY.n]?STEPS[STORY.n].look:0];
 const chapterName=()=>'Chapter '+S.story.no+' · '+S.story.name;
 function storyStart(opts){
-  radioOff();S.p2=null;pilot2.visible=false;
+  radioOff();S.p2=null;pilot2.visible=false;S.knife=0;S.lastWon=false;wallSet(false);
   S.story=STORY.on&&!opts.film&&!FILM_Q&&!S.daily&&!S.rival&&!S.free&&!S.startSector?STEPS[STORY.n]||null:null;
   boardsOff();setSigns(S.story?S.story.no:0);if(!S.story)return;
   S.look=S.story.look;if(S.look)envGo(skyOf(0),true);
   pilot2Tag.userData.say('Pilot 2');
   RADIO.said={};S.story.r.off.forEach(t=>RADIO.q.push({t}));
-  if(S.story.r.race)S.p2={c:RACES[S.story.r.race-1],v:0,tm:0,tape:[],told:false,fin:false,L:[],i:-1,d:0,end:1e9,gap:0,h:0,b:0,p:0,off:0,up:0,side:8,first:false,over:false,won:false,fresh:true,back:0};
-  if(S.p2){const q=S.p2;q.d=q.gap=q.lead=q.c.lead||P2LEAD;}
+  if(S.story.r.last){seedRun(LAST.seed);wallSet(true);envGo(LASTSKY,true);}
+  if(S.story.r.race)S.p2={c:RACES[S.story.r.race-1],v:0,tm:0,tape:[],told:false,fin:false,L:[],i:-1,d:0,end:1e9,gap:0,h:0,b:0,p:0,off:0,up:0,side:8,first:false,over:false,won:false,cut:false,in:false,slow:false,log:[],pa:0,pv:112,fresh:true,back:0};
+  if(S.p2){const q=S.p2;q.d=q.gap=q.lead=q.c.lead||P2LEAD;q.gates=q.c.gates||P2GATES;}
 }
 /* the radio: one line at a time, and only in a quiet moment: no tip or banner on screen, no corner close by, time on the
    clock. A line with a limit (ttl, in seconds) is dropped when no such moment comes in time. */
@@ -1580,7 +1598,8 @@ function radioFrame(rdt){
   if(!R.q.length)return;
   for(const q of R.q)if(q.ttl)q.ttl-=rdt;
   R.q=R.q.filter(q=>!q.ttl||q.ttl>0);
-  const calm=S.mode==='fly'&&!S.introFly&&R.busy<=0&&coachT<=0&&!REEL.on&&REEL.show<=0&&S.ot<=0&&S.time>8&&!(GD.corner>0&&GD.corner<260);
+  /* the line about the gap cannot wait: the gap is only seconds away */
+  const now=R.q[0]&&R.q[0].k==='gap',calm=S.mode==='fly'&&(now||!S.introFly&&R.busy<=0&&coachT<=0&&!REEL.on&&REEL.show<=0&&S.ot<=0&&S.time>8&&!(GD.corner>0&&GD.corner<260));
   R.quiet=calm?R.quiet+rdt:0;if(R.quiet<.5||!R.q.length)return;
   const q=R.cur=R.q.shift();if(q.k)R.said[q.k]=true;
   const w=voice(q.k);saysWho(radioEl,w);saysText(radioEl.lastElementChild,q.t);radioEl.style.opacity=1;R.t=1.7+q.t.length*.058;
@@ -1593,8 +1612,10 @@ function storyDraft(early){
   e.hidden=!t;if(!t)return;saysWho(e,voice(k));e.lastElementChild.textContent=t;
 }
 function storyEnd(){
-  if(!S.story){renderStory('');return;}
-  const s=S.story;S.story=null;STORY.n++;store('cog-story',STORY);renderStory(s.r.end,s.who);
+  if(!S.story){renderStory('');return false;}
+  const s=S.story,again=!!s.r.last&&!S.lastWon;S.story=null;
+  if(again)STORY.t=(STORY.t||0)+1;else{STORY.n++;STORY.t=0;}
+  store('cog-story',STORY);renderStory((again?s.r.lost:s.r.end)||'',s.who);return again;
 }
 /* the story's box in the menu and on the end screen: the chapter, what comes next, and the switch of the radio */
 function renderStory(line,who){
@@ -1617,7 +1638,7 @@ const boards=[];{const face=new THREE.MeshBasicMaterial({map:adTex}),dark=new TH
 let boardN=0;
 function boardFree(b){if(b.list){const i=b.list.indexOf(b.e);if(i>=0)b.list.splice(i,1);b.list=null;}b.g.visible=false;}
 function boardsOff(){boards.forEach(boardFree);boardN=0;}
-function crashSigns(on){bMat.uniforms.adErr.value=on?1:0;boards.forEach(b=>{b.face.geometry=boardGeo[on?3:b.c];});}
+function crashSigns(on){bMat.uniforms.adErr.value=on?1:0;boards.forEach(b=>{b.face.geometry=boardGeo[on?3:b.c];});wall.signs.forEach((m,i)=>{m.geometry=boardGeo[on?3:i];});}
 function boardsAhead(a,b,c){if(!boardN)boardLeg(a,b);boardLeg(b,c);}
 function boardLeg(a,b){
   const p=legPts(a,b),len=legLen(p);
@@ -1649,18 +1670,92 @@ function boardLeg(a,b){
    copy: it does what you did this many seconds ago. It boosts a moment after you do and for as long, unless it is well in front, and
    beside you it banks the way you banked. So a boost just before the last gate is the one it cannot answer in time.
    end, dash: a boost of its own for this many metres before the last gate, this much faster, unless it is well in front. */
-const RACES=[{v:.955,far:140,near:110},{v:.975,far:130,near:60,copy:.7},{v:.96,far:110,near:70,copy:.7,end:300,dash:55},{v:1.01,lead:-130,far:60,near:45,copy:.4,end:260,dash:35}];
+const RACES=[{v:.955,far:140,near:110},{v:.975,far:130,near:60,copy:.7},{v:.96,far:110,near:70,copy:.7,end:300,dash:55},{v:1.01,lead:-130,far:60,near:45,copy:.4,end:260,dash:35},{v:1,far:140,near:60,copy:.3,gates:5,last:true}];
 const STORYWIND=.6;   // a storm in the first sector of a story run blows less hard
 const P2GATES=4,P2LEAD=70,p2A=new V3(),p2B=new V3();
+/* ---------- the last race ----------
+   Always the same route. Two towers stand right across its final avenue, with one narrow gap between them and the rising
+   sun behind it. Pilot 2 turns off and flies round the block; it makes up its time on every other way, over the top too, so
+   the gap is the only way to win. Time slows before it and the jet turns its wings upright by itself: that is only the
+   look of it, the steering stays with you. A crash takes Pilot 2 back in time with you, so you can try for as long as the
+   clock lasts. After a lost race the gap is a little wider. */
+const LAST={seed:20261225,slow:.42,w:[18,19.5,21,22.5,24],
+ nodes:[[10,11,220,0,1],[10,15,200,0,1],[14,17,150,0,0],[18,20,125,1,1],[22,23.06,115,0,0],[29,22.8733,110,1,0],[34,22.8733,260,1,0]].map(([k,l,y,xf,ax])=>({k,l,y,xFirst:!!xf,ax,sg:1})),
+ z:-1012,s:900,dep:22,wide:110,turn:800,back:1000,row:24};   // z: the middle of the gap, a little to the left of gate 4, so nobody gets there by just flying on. Metres from gate 4: the towers' middle, where Pilot 2 turns off and where it is back; row: the street it takes
+LAST.x0=LAST.nodes[4].k*CELL-HALF;LAST.len=(LAST.nodes[5].k-LAST.nodes[4].k)*CELL;
+const LASTSKY=Object.assign({},ENVS[4],{sun:[.985,.115,0]});
+const lastRace=()=>!!(S.story&&S.story.r.last),onGapLeg=()=>!!S.p2&&!!S.p2.c.last&&S.p2.i===S.p2.gates-1;
+/* the bank you see: the jet's own, or wings upright in the gap */
+const bankSeen=()=>S.knife>.001?S.roll+(Math.PI/2-S.roll)*S.knife:S.roll;
+/* the two towers: a block on legs over the street, and a narrower one on top of it, either side of the gap */
+const wall={on:false,w:0,e:[],signs:[],m:null};
+{const g=new THREE.BoxGeometry(1,1,1),n=4;g.setAttribute('iScale',new THREE.InstancedBufferAttribute(new Float32Array(n*3),3));g.setAttribute('iSeed',new THREE.InstancedBufferAttribute(new Float32Array([296,296,841,841].map(v=>v/1024)),1));
+ wall.m=new THREE.InstancedMesh(g,bMat,n);wall.m.frustumCulled=false;wall.m.visible=false;scene.add(wall.m);
+ for(let i=0;i<2;i++){const m=new THREE.Mesh(boardGeo[i],boards[0].face.material);m.scale.set(1.9,1.9,1);m.rotation.y=-Math.PI/2;m.visible=false;scene.add(m);wall.signs.push(m);}}
+function wallSet(on){
+  if(wall.on)for(const e of wall.e){const i=e.list.indexOf(e);if(i>=0)e.list.splice(i,1);}
+  wall.on=on;wall.m.visible=on;wall.signs.forEach(m=>{m.visible=on;});if(!on)return;
+  const w=wall.w=LAST.w[Math.min(LAST.w.length-1,STORY.t||0)],x=LAST.x0+LAST.s,z=LAST.z,mid=23*CELL-HALF,M=new THREE.Matrix4(),sc=wall.m.geometry.attributes.iScale;wall.e=[];
+  [[-1,372,452],[1,338,430]].forEach(([q,h,H2],i)=>{
+    const a=z+q*w/2,b=mid+q*LAST.wide,z0=Math.min(a,b),z1=Math.max(a,b),L=grid[Math.floor(((a+b)/2+HALF)/CELL)*N+Math.floor((x+HALF)/CELL)];
+    [[z0,z1,8,h,LAST.dep],[q<0?z1-46:z0,q<0?z1:z0+46,h,H2,LAST.dep*.7]].forEach(([c,d,y0,y1,dp],k)=>{
+      const n=i*2+k;M.makeScale(dp*2,y1-y0,d-c);M.setPosition(x,(y0+y1)/2,(c+d)/2);wall.m.setMatrixAt(n,M);sc.setXYZ(n,dp*2,y1-y0,d-c);
+      const e=[x-dp,x+dp,c,d,y0,y1];e.list=L;L.push(e);if(k)wall.e.push(e);else wall.e.splice(i,0,e);});
+    wall.signs[i].position.set(x-LAST.dep-1,150,(a+b)/2);});
+  wall.m.instanceMatrix.needsUpdate=true;sc.needsUpdate=true;
+}
+/* Pilot 2's way round the block */
+function lastRound(a,b){
+  const A=nodePos(a,new V3()),B=nodePos(b,new V3()),z=LAST.row*CELL-HALF,at=m=>A.z+(B.z-A.z)*m/LAST.len,p=[A,new V3(A.x+LAST.turn,0,at(LAST.turn)),new V3(A.x+LAST.turn,0,z),new V3(A.x+LAST.back,0,z),new V3(A.x+LAST.back,0,at(LAST.back)),B];
+  S.p2.at=[1,2,3,4].map(i=>legLen(p.slice(0,i+1)));return p;
+}
+function lastFrame(rdt,dt){
+  const R=S.p2,a=pos.x-LAST.x0,d=a-LAST.s,l=pos.z-LAST.z,on=onGapLeg()&&!R.over,w=wall.w/2;R.slow=false;
+  if(on){
+    /* how far it is in front, measured along your street, and once you are through the gap by the way both have left */
+    let s=R.d-R.L[R.i].s0;const c=R.at;s=s<c[0]?s:s<c[1]?LAST.turn:s<c[2]?LAST.turn+s-c[1]:s<c[3]?LAST.back:LAST.back+s-c[3];
+    R.gap=R.cut?R.d-R.end+LAST.len-a:s-a;
+    if(S.mode==='fly'){
+      if(dt>0){R.pv+=((a-R.pa)/dt-R.pv)*Math.min(1,dt*2);R.pa=a;}
+      if(Math.abs(d)<=LAST.dep&&Math.abs(l)<w&&pos.y<wall.e[0][5]&&pos.y>wall.e[0][4])R.in=true;
+      else if(R.in){R.in=false;if(d>0)R.cut=true;}
+      R.log.push([S.ft,R.d,R.cut]);if(R.log.length>1500)R.log.shift();}
+    R.slow=d>-190&&d<LAST.dep+6&&Math.abs(l)<34;}
+  const up=on&&d>-125&&d<LAST.dep+10&&Math.abs(l)<15&&Math.abs(wrapA(S.heading+Math.PI/2))<.4;
+  S.knife+=((up?1:0)-S.knife)*(1-Math.exp(-dt*(up?9:6)));
+}
+/* it does as you do, always a little in front, until it turns off. It is back in your street just after you come out of the
+   gap and arrives behind you, however slowly you got through; on any other way it is there before you */
+function lastPace(){
+  const R=S.p2,b=baseSpeed(),a=pos.x-LAST.x0,v=S.mode==='fly'?S.speed:b*.6,lim=(x,m,n)=>Math.max(m*b,Math.min(n*b,x)),t=m=>Math.max(.25,(m-a)/Math.max(35,R.pv));
+  if(!onGapLeg()||R.d-R.L[R.i].s0<LAST.turn&&!R.cut)return lim(v+((onGapLeg()?95:75)-R.gap)*1.1,.45,2.2);
+  return R.cut?lim((R.end-55-R.d)/t(LAST.len),.25,2.4):R.in||a<LAST.s+LAST.dep?lim((R.L[R.i].s0+R.at[3]-150-R.d)/t(LAST.s+LAST.dep),.25,1.3):lim((R.end+30-R.d)/t(LAST.len),1,3.2);
+}
+/* time runs back: Pilot 2 is again where it was at that moment of the flight */
+function lastRewind(){
+  const R=S.p2,L=R.log,u=RWD.u,e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2,t=RWD.from+(RWD.to-RWD.from)*e;
+  while(L.length>1&&L[L.length-1][0]>t)L.pop();
+  if(L.length&&onGapLeg()){R.d+=(L[L.length-1][1]-R.d)*Math.min(1,.15+e);R.cut=L[L.length-1][2];R.in=false;R.pa=pos.x-LAST.x0;R.pv=baseSpeed();}
+}
+/* back to the last gate, and it is there too */
+function lastBack(){const R=S.p2;R.d=R.L[R.i].s0+75;R.cut=R.in=R.first=false;R.up=0;R.pa=pos.x-LAST.x0;R.pv=baseSpeed();R.log.length=0;}
+function lastGate(over){
+  const n=S.gates-S.g0;
+  if(n===2)say('half',30);
+  if(n===4){RADIO.q.length=0;RADIO.cur=null;RADIO.quiet=0;coachClear();say('gap',9);}
+  if(over)lastOver(S.p2.won);
+}
+/* the race is decided: the flight ends a moment later */
+function lastOver(won){const R=S.p2;if(won)S.lastWon=true;later(won?3:2.2,()=>{if(S.p2===R&&S.mode!=='over'&&S.mode!=='intro'&&(won||!R.won))endRun(won?'You beat Pilot 2':'Pilot 2 wins');});}
 /* every leg is added one gate early, so there is always street ahead of it */
 function p2Course(a,b,c){const R=S.p2;R.i++;GD.s=0;if(!R.L.length)p2Leg(a,b);p2Leg(b,c);}
 function p2Leg(a,b){
-  const R=S.p2,q=R.L[R.L.length-1],p=legPts(a,b),len=legLen(p),n=Math.ceil(len/20)+1,o=new Float32Array(n);
+  const R=S.p2,q=R.L[R.L.length-1],p=R.c.last&&R.L.length===R.gates-1?lastRound(a,b):legPts(a,b),len=legLen(p),n=Math.ceil(len/20)+1,o=new Float32Array(n);
   for(let i=0;i<n;i++){routeAt(Math.min(len,i*20),p,len);
     for(const e of [0,8,-8,16,-16,24,-24,32,40,50])if(rp.y+e>22&&boxDist(rp.x,rp.y+e,rp.z)>13){o[i]=e;break;}}
   /* it starts to climb or sink well before the bridge */
   const w=o.map((v,i)=>{let m=v;for(let k=Math.max(0,i-4);k<=Math.min(n-1,i+4);k++)if(Math.abs(o[k])>Math.abs(m))m=o[k];return m;});
-  R.L.push({p,len,o:w,s0:q?q.s0+q.len:0});if(R.L.length===P2GATES)R.end=R.L[P2GATES-1].s0+len;
+  R.L.push({p,len,o:w,s0:q?q.s0+q.len:0});if(R.L.length===R.gates)R.end=R.L[R.gates-1].s0+len;
 }
 function p2At(d,out){
   const L=S.p2.L;let i=0;while(i<L.length-1&&d>L[i].s0+L[i].len)i++;
@@ -1671,16 +1766,16 @@ function p2At(d,out){
 function p2Soft(d,out){out.set(0,0,0);for(let e=-72;e<=72;e+=24)out.add(p2At(Math.max(0,d+e),p2B));return out.multiplyScalar(1/7);}
 function p2Frame(rdt,dt){
   const R=S.p2,L=R.L;if(!L.length)return;
-  const me=L[Math.min(R.i,L.length-1)].s0+GD.s,last=L[L.length-1];R.gap=R.d-me;
+  const me=L[Math.min(R.i,L.length-1)].s0+GD.s,last=L[L.length-1];R.gap=R.d-me;if(R.c.last)lastFrame(rdt,dt);
   const C=R.c,T=R.tape;let roll=0,go=false;
   if(C.copy){
-    if(S.mode==='fly'){R.tm+=dt;T.push([R.tm,S.roll,S.bst,S.speed]);while(T.length>1&&T[1][0]<=R.tm-C.copy)T.shift();if(T[0][0]<=R.tm-C.copy){roll=T[0][1];go=T[0][2]&&R.gap<30&&!R.over;}}else T.length=0;
+    if(S.mode==='fly'){R.tm+=dt;T.push([R.tm,S.roll,S.bst,S.speed]);while(T.length>1&&T[1][0]<=R.tm-C.copy)T.shift();if(T[0][0]<=R.tm-C.copy){roll=T[0][1];go=T[0][2]&&(R.gap<30||C.last&&R.i<R.gates-1)&&!R.over;}}else T.length=0;
     if(go&&!R.told&&!RADIO.cur){R.told=true;pop('Pilot 2 copies your boost','shave');}}
-  const k=R.gap>C.far?Math.max(.55,1-(R.gap-C.far)/260):R.gap<-C.near?Math.min(1.9,1-(R.gap+C.near)/160):1,v0=baseSpeed()*(R.over?1.5:C.v*k),fin=C.end&&!R.over&&!R.first&&R.end-R.d<C.end&&R.gap<(R.fin?120:60),v1=fin?Math.max(v0,baseSpeed()+C.dash):go?Math.max(v0,T[0][3]*.98):v0,v=R.v=R.v&&C.copy&&!go?R.v+(v1-R.v)*Math.min(1,dt*3):v1;
+  const k=R.gap>C.far?Math.max(.55,1-(R.gap-C.far)/260):R.gap<-C.near?Math.min(1.9,1-(R.gap+C.near)/160):1,v0=baseSpeed()*(R.over?1.5:C.v*k),fin=C.end&&!R.over&&!R.first&&R.end-R.d<C.end&&R.gap<(R.fin?120:60),v1=C.last&&!R.over?lastPace():fin?Math.max(v0,baseSpeed()+C.dash):go?Math.max(v0,T[0][3]*.98):v0,v=R.v=R.v&&C.copy&&!go?R.v+(v1-R.v)*Math.min(1,dt*3):v1;
   /* time runs back for it too when you rewind */
-  if(S.mode==='rewind')R.d=Math.max(R.lead,R.d-baseSpeed()*1.5*rdt);else R.d=Math.min(last.s0+last.len-50,R.d+v*dt-(S.mode==='fly'&&S.wx?S.wx*Math.sin(R.h)+S.wz*Math.cos(R.h):0));   // the wind pushes it as it pushes you
+  if(S.mode==='rewind'&&C.last)lastRewind();else if(S.mode==='rewind')R.d=Math.max(R.lead,R.d-baseSpeed()*1.5*rdt);else R.d=Math.min(last.s0+last.len-50,R.d+v*dt-(S.mode==='fly'&&S.wx?S.wx*Math.sin(R.h)+S.wz*Math.cos(R.h):0));   // the wind pushes it as it pushes you
   if(fin&&!R.fin&&S.mode==='fly'){R.fin=true;pop('Pilot 2 boosts for the finish','shave');}
-  if(!R.over&&!R.first&&R.d>=R.end){R.first=true;pop('Pilot 2 is through gate '+P2GATES,'shave');}
+  if(!R.over&&!R.first&&R.d>=R.end){R.first=true;pop('Pilot 2 is through gate '+R.gates,'shave');if(C.last)lastOver(false);}
   if(R.over||R.first)R.up+=dt;
   /* it keeps to one side of the street, more so close to you, and wide of the camera where there is room, so it never hides the way */
   const near=Math.max(0,1-Math.abs(R.gap)/70),h0=R.h,p0=pilot2.position;
@@ -1810,7 +1905,7 @@ function startRewind(back){dbgTag('rewind');
   S.rwStack=quick?Math.min(4,S.rwStack+1.2):0;
   const to=Math.max(tc-back-S.rwStack,S.lastGateFT+.35,H.length?H[0].t:tc);
   /* never a loop of the same crash: a second quick one restarts cleanly at the gate, a third one in ghost mode */
-  if(S.qc>=2||tc-to<.5||H.length<4){S.rwStack=0;if(S.free)freeSpawn();else spawn();const ghost=S.qc>=3;S.inv=ghost?2.6:.9;S.slowT=1;S.lastRwFT=S.ft;
+  if(S.qc>=2||tc-to<.5||H.length<4){S.rwStack=0;if(S.free)freeSpawn();else spawn();const ghost=S.qc>=3&&!lastRace();if(lastRace())lastBack();S.inv=ghost?2.6:.9;S.slowT=1;S.lastRwFT=S.ft;
     pop(ghost?'Ghost mode · fly through anything':S.free?'Back in clear air':'Back to the last gate','ring');return;}
   RWD.u=0;RWD.from=tc;RWD.to=to;S.mode='rewind';plane.visible=true;$('rw').hidden=false;burst(2600,180,.9,.3);tone(880,.85,.12,'sawtooth',110);
 }
@@ -1818,7 +1913,7 @@ function rewindFrame(rdt){
   RWD.u=Math.min(1,RWD.u+rdt/.85);const u=RWD.u,e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
   sampleH(RWD.from+(RWD.to-RWD.from)*e,HS);
   pos.set(HS.x,HS.y,HS.z);S.heading=HS.h;S.pitch=HS.p;S.roll=HS.r;S.speed=HS.v;ST.on=false;
-  plane.rotation.set(S.pitch,S.heading,-S.roll,'YXZ');plane.position.copy(pos);fwd.set(0,0,-1).applyQuaternion(plane.quaternion);
+  plane.rotation.set(S.pitch,S.heading,-bankSeen(),'YXZ');plane.position.copy(pos);fwd.set(0,0,-1).applyQuaternion(plane.quaternion);
   chaseCam(rdt,false,0,0);
   if(u>=1){
     while(H.length>1&&H[H.length-1].t>RWD.to)H.pop();
@@ -1897,11 +1992,11 @@ function passGate(grade){
   if(S.duel){
     if(!S.duel.done){duelWon=true;tb+=2;const p=Math.round(2000*S.mult*fx/10)*10;S.score+=p;S.duelW++;S.xpB+=12;S.parK=Math.min(1.7,S.parK+.05);duelTxt='Beat the pacer +'+fmt(p)+' · +2 s';}
     else{S.parK=Math.max(.85,S.parK-.04);duelTxt='The pacer won by '+(S.ft-S.duel.doneT).toFixed(1)+' s';}}
-  const race=S.p2&&!S.p2.over&&S.gates+1-S.g0===P2GATES;
-  if(race){S.p2.over=true;S.p2.by=S.p2.gap/Math.max(60,S.p2.gap<0?S.p2.v:S.speed);S.p2.won=grade>0&&!S.p2.first;if(S.p2.won){tb+=2;S.xpB+=25;const p=Math.round(2000*S.mult*fx/10)*10;S.score+=p;duelTxt='You beat Pilot 2 +'+fmt(p)+' · +2 s';duelWon=true;}else duelTxt='Pilot 2 wins the race';}
+  const race=S.p2&&!S.p2.over&&S.gates+1-S.g0===S.p2.gates;
+  if(race){S.p2.over=true;S.p2.by=S.p2.gap/Math.max(60,S.p2.gap<0?S.p2.v:S.speed);S.p2.won=(S.p2.c.last?S.p2.cut:grade>0)&&!S.p2.first;if(S.p2.won){tb+=2;S.xpB+=25;const p=Math.round(2000*S.mult*fx/10)*10;S.score+=p;duelTxt='You beat Pilot 2 +'+fmt(p)+' · +2 s';duelWon=true;}else duelTxt='Pilot 2 wins the race';}
   S.gateLog.push({t:S.ft,x:G.position.x,y:G.position.y,z:G.position.z,ry:G.rotation.y});
   if(clutch)moment('clutch',S.ft,160,'Clutch save','through the gate on the last gasp');
-  S.grades.push(grade);S.last=course.shift();S.gates++;S.lastGateFT=S.ft;course.push(genNode(course[course.length-1],S.gates+1));
+  S.grades.push(grade);S.last=course.shift();S.gates++;S.lastGateFT=S.ft;course.push(nextNode(course[course.length-1],S.gates+1));
   const pts=Math.round([0,150,500,1000][grade]*S.mult*fx);
   S.score+=pts;S.time=Math.min(TCAP,S.time+tb);
   if(grade>=1){S.boost=Math.min(1,S.boost+.3);S.focus=Math.min(1,S.focus+.15);S.fever=Math.min(1,S.fever+.1*feverK());S.xpB+=10;}
@@ -1929,10 +2024,11 @@ function passGate(grade){
   }
   if(gi===3&&S.evNext){banner('Incoming',EVENTS[S.evNext].n+' after the next gate');siren();}
   /* the first upgrade of a run comes with the first rush, after its fourth gate; the rush is announced once you have picked */
-  const early=S.rules>=2&&S.gates-S.g0===4&&!FILM_Q;
+  const early=S.rules>=2&&S.gates-S.g0===4&&!FILM_Q&&!lastRace();
   if(gi===4&&S.evNext){S.ev=S.evNext;S.evNext=null;if(early)S.rushSay=true;else sayRush();}
   layoutLeg();
   if(early){S.pick='early';unlater(passGate.t);passGate.t=later(.7,openDraft);}
+  if(lastRace())lastGate(race);
 }
 function sayRush(){S.rushSay=false;if(!S.ev||S.mode==='over')return;banner(EVENTS[S.ev].n,EVENTS[S.ev].d);siren();tone(220,.6,.2,'sawtooth',440,.7);}
 function goldHit(){
@@ -2398,8 +2494,8 @@ function endRun(kick){
   const build=Object.keys(P).map(id=>PERKS[id].n+(P[id]>1?' '+ROMAN[P[id]]:'')).join(', ');if(build)st.push(['Build',build]);
   const ul=$('dStats');ul.textContent='';st.forEach(([k,v])=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('b');a.textContent=k;b.textContent=v;li.appendChild(a);li.appendChild(b);ul.appendChild(li);});
   $('rGain').textContent='+'+fmt(gain)+' XP';renderRank(xp0);animateRank(xp0,META.xp);
-  renderDaily();renderHangar();renderDR();storyEnd();
-  $('start').textContent='Fly again';renderGo();tone(440,.5,.25,'triangle',110);
+  renderDaily();renderHangar();renderDR();
+  $('start').textContent=storyEnd()?'Race again':'Fly again';renderGo();tone(440,.5,.25,'triangle',110);
   $('iKeys').hidden=true;S.startSector=Math.min(S.startSector,PROG.sector);buildLevels();intro.hidden=false;S.overAt=performance.now();
   try{intro.querySelector('.box').scrollTop=0;}catch(_){}
 }
@@ -2462,7 +2558,7 @@ function frame(now){
   /* time itself bends: focus, the guardian, razor shaves, a fresh rewind and the last gasp all slow it */
   let tsT=1;
   if(flying){if(FILM&&FILM.reel)tsT=FILM.slow;   // a stunt reel keeps its own time: slow motion only in its replays
-    else{if(focusing)tsT=.3;if(S.reflexT>0)tsT=Math.min(tsT,.33);if(S.razorT>0)tsT=Math.min(tsT,.42);if(S.slowT>0)tsT=Math.min(tsT,1-.62*S.slowT);if(S.ot>0)tsT=Math.min(tsT,.7);}}
+    else{if(focusing)tsT=.3;if(S.reflexT>0)tsT=Math.min(tsT,.33);if(S.razorT>0)tsT=Math.min(tsT,.42);if(S.slowT>0)tsT=Math.min(tsT,1-.62*S.slowT);if(S.ot>0)tsT=Math.min(tsT,.7);if(S.p2&&S.p2.slow)tsT=Math.min(tsT,LAST.slow);}}
   ts+=(tsT-ts)*(1-Math.exp(-rdt*(tsT<ts?16:5)));
   const dt=frozen?0:rdt*ts;GT+=dt;
   if(!frozen){S.reflexT=Math.max(0,S.reflexT-rdt);S.razorT=Math.max(0,S.razorT-rdt);S.slowT=Math.max(0,S.slowT-rdt/1.4);S.punch*=Math.exp(-rdt*5);}
@@ -2518,7 +2614,7 @@ function frame(now){
       const pt=iy*.9+(1-Math.abs(iy))*pg*gw;
       S.pitch+=(pt-S.pitch)*(1-Math.exp(-dt*3.2));
       /* street sense: flying straight down an avenue, drift gently to its middle */
-      if(neutral>.6&&gw<.25&&Math.abs(ce)<.1&&S.lastNear<55&&pos.y<320){
+      if(neutral>.6&&gw<.25&&Math.abs(ce)<.1&&S.lastNear<55&&pos.y<320&&!onGapLeg()){
         if(Math.abs(Math.cos(card))>.5){const o=pos.x-Math.round(pos.x/CELL)*CELL;if(Math.abs(o)<45)pos.x-=o*Math.min(1,dt*.8);}
         else{const o=pos.z-Math.round(pos.z/CELL)*CELL;if(Math.abs(o)<45)pos.z-=o*Math.min(1,dt*.8);}}
     }else{
@@ -2548,7 +2644,7 @@ function frame(now){
       if(IF.t>9)introEnd();}
     if(S.free)freeFrame(dt);
     if(FILM&&STUNT.cur)stuntFly(dt);   // a stunt reel flies the jet along its rail
-    plane.rotation.set(S.pitch,S.heading,-S.roll,'YXZ');
+    plane.rotation.set(S.pitch,S.heading,-bankSeen(),'YXZ');
     fwd.set(0,0,-1).applyQuaternion(plane.quaternion);
     if(!(FILM&&STUNT.cur))pos.addScaledVector(fwd,S.speed*dt);plane.position.copy(pos);
     if(!S.free)S.rAcc+=dt;if(S.rAcc>=.1){S.rAcc-=.1;recPush();}
@@ -2622,6 +2718,7 @@ function frame(now){
         /* graded only where you actually cross the gate's plane, from either side (a wrong-side pass never counts as a miss) */
         const fwdX=S.gSd<0&&sd>=0,backX=S.gSd>0&&sd<=0;
         if(fwdX||backX){const lat=Math.sqrt(Math.max(0,dist*dist-sd*sd));grade=lat<=perfR?3:lat<=catchR?2:lat<=catchR+22?1:(fwdX&&lat<=95)?0:-1;}
+        if(fwdX&&grade<1&&S.p2&&S.p2.cut)grade=1;   // the last race: once you are through the gap, the finish is as wide as the street
         S.gSd=sd;
         {const vd=fwd.x*gN.x+fwd.y*gN.y+fwd.z*gN.z;let lined=false;
           if(sd<0&&vd>.2&&-sd<420){const k=-sd/vd,lx=pos.x+fwd.x*k-G.x,ly=pos.y+fwd.y*k-G.y,lz=pos.z+fwd.z*k-G.z;lined=lx*lx+ly*ly+lz*lz<perfR*perfR;}
@@ -2649,7 +2746,7 @@ function frame(now){
       gSpd.textContent=Math.round(S.speed*3.6);gAlt.textContent=Math.round(pos.y);
       gMult.textContent='×'+(Number.isInteger(mm)?mm:mm.toFixed(1));gScore.textContent=fmt(S.score);gTime.textContent=S.time.toFixed(1);
       if(S.free){const n=S.stunts.b+S.stunts.g+S.stunts.s,w=n===1?'stunt':'stunts';gRings.textContent=n;gLvl.textContent=w;gGate.textContent=COARSE?' · '+n+' '+w:'';}
-      else{gRings.textContent=S.gates;gGate.textContent=' · gate '+(S.gates%GPS+1)+'/'+GPS;gLvl.textContent=(COARSE?'gates · S':'gates · sector ')+(S.sector+1);}
+      else{gRings.textContent=S.gates;gGate.textContent=lastRace()?' · gate '+Math.min(5,S.gates-S.g0+1)+'/5':' · gate '+(S.gates%GPS+1)+'/'+GPS;gLvl.textContent=(COARSE?'gates · S':'gates · sector ')+(S.sector+1);}
       bBoost.style.transform='scaleX('+S.boost.toFixed(3)+')';bBoost.style.opacity=S.lock?.35:1;
       bFocus.style.transform='scaleX('+S.focus.toFixed(3)+')';bFocus.style.opacity=S.focusLock?.35:1;
       bFever.style.transform='scaleX('+S.fever.toFixed(3)+')';
@@ -2668,7 +2765,7 @@ function frame(now){
       if(S.streak>1)c+='<span class="chip pf">Perfect ×'+S.streak+'</span>';
       if(c!==chipStr){chipStr=c;chipsEl.innerHTML=c;}
       /* rank up in the middle of a run: new upgrades can turn up in the very next draft */
-      if((hudTick&15)===1&&!S.free){const rk=rankOf(META.xp+runXP());if(rk>S.rankShown){S.rankShown=rk;const u=unlocksAt(rk);banner('Rank up · '+rankName(rk),u.length?'Unlocked: '+u.join(', '):'');fwQueue+=3;fanfare();buzz([30,30,60]);}}
+      if((hudTick&15)===1&&!S.free&&!lastRace()){const rk=rankOf(META.xp+runXP());if(rk>S.rankShown){S.rankShown=rk;const u=unlocksAt(rk);banner('Rank up · '+rankName(rk),u.length?'Unlocked: '+u.join(', '):'');fwQueue+=3;fanfare();buzz([30,30,60]);}}
       if((hudTick&7)===1)drawMap();
     }
     if(!S.free){   // the way to the gate
