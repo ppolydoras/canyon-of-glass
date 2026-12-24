@@ -197,7 +197,7 @@ const bGeo=new THREE.BoxGeometry(1,1,1);
 const aScale=new Float32Array(count*3),aSeed=new Float32Array(count);
 /* the posters: eight made-up adverts in one texture, four across and two down. Change the list to change the city's ads. */
 const adCv=document.createElement('canvas');adCv.width=COARSE?1024:2048;adCv.height=adCv.width/2;
-let adSet=0;   // 0: the usual eight. 1 and up: a chapter's three signs take the place of three adverts, and the crash sign the last one
+let adSet=0;   // 0: the usual eight. 1 to 5: a chapter's three signs take the place of three adverts, and the crash sign the last one. 6: the ending. 7: the usual ones and a crash sign
 const adTex=new THREE.CanvasTexture(adCv);adTex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
 function drawPosters(){
   const x=adCv.getContext('2d'),W=512,H=426,k=adCv.width/4/W,ky=adCv.height/2/H;
@@ -237,20 +237,22 @@ function drawPosters(){
    ['#f4f1ea',()=>{halden();word('THE LAST',168,140,450,'#14181f');word('RACE',292,150,450,'#d0121b');word('TODAY',404,110,450,'#14181f');}],
    ['#14181f',()=>{word('PILOT 1',134,150,450,'#f4f1ea');word('AGAINST',242,92,440,'#ffc93c');word('PILOT 2',380,150,450,'#ff4a3d');}],
    left(0)]];
-  if(adSet){const g=SIGNS[adSet-1];ADS[0]=g[0];ADS[3]=g[1];ADS[6]=g[2];ADS[7]=['#d0121b',()=>{word('HUMAN',200,230,460,'#ffffff');word('ERROR',386,230,460,'#ffffff');}];}
+  if(adSet){const g=SIGNS[adSet-1];if(g){ADS[0]=g[0];ADS[3]=g[1];ADS[6]=g[2];}
+    ADS[7]=adSet===6?['#14181f',()=>{word('THANK YOU.',150,130,450,'#f4f1ea');word('TRAINING',282,124,450,'#ffc93c');word('COMPLETE.',394,124,450,'#ffc93c');}]:
+      STORY.done?['#d0121b',()=>{word('ERROR',290,260,460,'#ffffff');}]:['#d0121b',()=>{word('HUMAN',200,230,460,'#ffffff');word('ERROR',386,230,460,'#ffffff');}];}
   ADS.forEach(([bg,art],i)=>{x.save();x.setTransform(k,0,0,ky,(i%4)*W*k,(i>>2)*H*ky);x.beginPath();x.rect(0,0,W,H);x.clip();x.fillStyle=bg;x.fillRect(0,0,W,H);art();x.restore();});
   adTex.needsUpdate=true;
 }
 drawPosters();
 /* the lettering again once the page's own typeface has arrived */
 if(document.fonts&&document.fonts.load)document.fonts.load('700 80px "Barlow Condensed"').then(f=>{if(f.length)drawPosters();}).catch(()=>{});
-const bMat=new THREE.ShaderMaterial({uniforms:mkU({adTex:{value:adTex},adN:{value:7.999},adErr:{value:0}}),extensions:{derivatives:true},
+const bMat=new THREE.ShaderMaterial({uniforms:mkU({adTex:{value:adTex},adN:{value:7.999},adErr:{value:0},power:{value:1}}),extensions:{derivatives:true},
 vertexShader:`attribute vec3 iScale;attribute float iSeed;
 varying vec3 vLocal;varying vec3 vN;varying vec3 vWorld;varying vec3 vScale;varying float vSeedV;
 void main(){vLocal=position;vN=normal;vScale=iScale;vSeedV=iSeed<0.?-1.:floor(iSeed*1024.+.5);
   vec4 wp=modelMatrix*instanceMatrix*vec4(position,1.);vWorld=wp.xyz;gl_Position=projectionMatrix*viewMatrix*wp;}`,
 fragmentShader:COMMON+`
-uniform sampler2D adTex;uniform float adN,adErr;varying vec3 vLocal;varying vec3 vN;varying vec3 vWorld;varying vec3 vScale;varying float vSeedV;
+uniform sampler2D adTex;uniform float adN,adErr,power;varying vec3 vLocal;varying vec3 vN;varying vec3 vWorld;varying vec3 vScale;varying float vSeedV;
 vec3 pal4(float h,vec3 a,vec3 b,vec3 c,vec3 d){return h<.25?a:h<.5?b:h<.75?c:d;}
 void main(){
   vec3 n=normalize(vN);vec3 V=normalize(vWorld-camPos);float dist=length(vWorld-camPos);
@@ -322,6 +324,7 @@ void main(){
     float fl=hash(vec2(cell.y,seed*53.));
     float score=hash(cell+seed*91.7)*.6+zn*.4+step(.86,fl)*.35-step(fl,.12)*.3;
     float litP=mix(.10,.30,night)*mix(.3,1.45,fract(seed*37.7));
+    litP*=power;   // how much of the city has its lights on: only the ending changes it
     float lit=mix(step(1.-litP,score),litP,lod);
     vec3 lc=mix(vec3(1.,.72,.40),vec3(.74,.82,.92),step(.45,fract(seed*23.1)+(hash(cell.yx+seed*13.)-.5)*.5));
     vec3 emis=lc*(.45+.9*hash(cell+3.3))*lit*mix(.5,1.05,night)*(.55+.6*by);
@@ -658,7 +661,7 @@ const pilot2Tag=nameTag(pilot2,'#ff8a7a'),pilot2Burn=pilot2.getObjectByName('bur
 
 /* ---------- hangar: paints and wingtip trails, unlocked by rank ---------- */
 const PAINTS={arctic:{n:'Arctic',r:1,c:0xe6e9ee,m:.15,ro:.42},ember:{n:'Ember',r:2,c:0xff6a3a,m:.2,ro:.38},midnight:{n:'Midnight',r:5,c:0x243152,m:.45,ro:.3},
-  racing:{n:'Racing Red',r:7,c:0xd0242c,m:.3,ro:.3},gold:{n:'Gold Leaf',r:8,c:0xe0b04a,m:.6,ro:.28},chrome:{n:'Chrome',r:9,c:0xe8edf2,m:.55,ro:.12}};
+  racing:{n:'Racing Red',r:7,c:0xd0242c,m:.3,ro:.3},gold:{n:'Gold Leaf',r:8,c:0xe0b04a,m:.6,ro:.28},chrome:{n:'Chrome',r:9,c:0xe8edf2,m:.55,ro:.12},metal:{n:'Bare Metal',story:true,c:0x9aa1aa,m:.62,ro:.3}};
 const TRAILS={vapor:{n:'Vapour',r:1,c:[[.85,.9,1]]},aurora:{n:'Aurora',r:3,c:[[.3,1,.8],[.55,.35,1]]},neon:{n:'Neon',r:6,c:[[1,.25,.85],[.3,.6,1]]},
   gold:{n:'Gold Dust',r:8,c:[[1,.8,.3],[1,.45,.15]]},prism:{n:'Prism',r:10,rainbow:true}};
 /* wingtip vapour: two camera-facing ribbons that thicken when you pull hard, burn or skim */
@@ -1046,7 +1049,7 @@ function launch(cx,cy,cz,v0){dbgTag('fireworks');
   tone(140,.5,.3,'sine',45);tone(900+Math.random()*600,.25,.07,'square',200,.02);
 }
 function fwFrame(dt){
-  if(fwQueue>0&&S.mode==='fly'){fwNext-=dt;if(fwNext<=0){fwQueue--;fwNext=.3;
+  if(fwQueue>0&&(S.mode==='fly'||S.mode==='end')){fwNext-=dt;if(fwNext<=0){fwQueue--;fwNext=.3;
     const d=450+Math.random()*250,a=(Math.random()-.5)*.9;launch(pos.x+(fwd.x*Math.cos(a)-fwd.z*Math.sin(a))*d,pos.y+90+Math.random()*120,pos.z+(fwd.z*Math.cos(a)+fwd.x*Math.sin(a))*d,85);}}
   let any=false;
   for(let s=0;s<FS;s++){
@@ -1562,14 +1565,14 @@ const CHAPTERS=[
    half:'It’s Rosa! It knows all your turns. Make one you’ve never made!',gap:'See that gap? No robot would ever try it.',
    lost:'Pilot 2 wins. Would you like to race again?'}]}];
 const STEPS=[];CHAPTERS.forEach((c,i)=>c.runs.forEach(r=>STEPS.push({no:i+1,name:c.n,look:c.look||0,who:r.who||'Ines',r})));
-const STORY=load('cog-story',{n:0,on:true,t:0});   // n: finished steps, t: how often the last race was lost
+const STORY=load('cog-story',{n:0,on:true,t:0,done:0});   // n: finished steps, t: how often the last race was lost, done: how often the ending was seen
 /* the sky a run from sector 1 starts under */
 const storySky=()=>ENVS[STORY.on&&STEPS[STORY.n]?STEPS[STORY.n].look:0];
 const chapterName=()=>'Chapter '+S.story.no+' · '+S.story.name;
 function storyStart(opts){
   radioOff();S.p2=null;pilot2.visible=false;S.knife=0;S.lastWon=false;wallSet(false);
   S.story=STORY.on&&!opts.film&&!FILM_Q&&!S.daily&&!S.rival&&!S.free&&!S.startSector?STEPS[STORY.n]||null:null;
-  boardsOff();setSigns(S.story?S.story.no:0);if(!S.story)return;
+  boardsOff();setSigns(S.story?S.story.no:STORY.done&&!opts.film&&!FILM_Q&&!S.daily&&!S.rival&&!S.free?7:0);if(!S.story)return;
   S.look=S.story.look;if(S.look)envGo(skyOf(0),true);
   pilot2Tag.userData.say('Pilot 2');
   RADIO.said={};S.story.r.off.forEach(t=>RADIO.q.push({t}));
@@ -1622,10 +1625,10 @@ function renderStory(line,who){
   const s=STEPS[STORY.n],e=$('stLine');
   $('stName').textContent=s?'Chapter '+s.no+' · '+s.name:'Chapter '+STEPS[STEPS.length-1].no+' complete';
   if(line!==undefined){e.hidden=!line;if(line){saysWho(e,who);e.lastElementChild.textContent=line;}}
-  $('stNext').textContent=!s?'The next chapter is not out yet.':!STORY.on?'The radio is off, so the story waits for you.':S.startSector?'The story waits while you start from a later sector.':s.r.next;
+  $('stNext').textContent=!s?'You can fly the story again. New paint in the hangar: Bare Metal.':!STORY.on?'The radio is off, so the story waits for you.':S.startSector?'The story waits while you start from a later sector.':s.r.next;
   const b=$('stRadio');b.textContent=!s?'Fly it again':STORY.on?'Radio on':'Radio off';b.setAttribute('aria-pressed',!s||STORY.on?'true':'false');
 }
-$('stRadio').addEventListener('click',()=>{if(STORY.n>=STEPS.length){STORY.n=STEPS.findIndex(s=>s.no===STEPS[STEPS.length-1].no);STORY.on=true;}else STORY.on=!STORY.on;store('cog-story',STORY);if(!S.startSector)envGo(storySky(),true);buildLevels();renderStory('');});
+$('stRadio').addEventListener('click',()=>{if(STORY.n>=STEPS.length){STORY.n=0;STORY.t=0;STORY.on=true;}else STORY.on=!STORY.on;store('cog-story',STORY);if(!S.startSector)envGo(storySky(),true);buildLevels();renderStory('');});
 
 /* rooftop signs along the way, in story runs: they face you, so the words can be read, and they are as solid as a wall.
    Each leg gets up to three, one leg before you reach it, on roofs beside the street and in plain sight from it. */
@@ -1746,7 +1749,7 @@ function lastGate(over){
   if(over)lastOver(S.p2.won);
 }
 /* the race is decided: the flight ends a moment later */
-function lastOver(won){const R=S.p2;if(won)S.lastWon=true;later(won?3:2.2,()=>{if(S.p2===R&&S.mode!=='over'&&S.mode!=='intro'&&(won||!R.won))endRun(won?'You beat Pilot 2':'Pilot 2 wins');});}
+function lastOver(won){const R=S.p2;if(won)S.lastWon=true;const go=()=>{if(S.p2!==R||S.mode==='over'||S.mode==='intro'||!won&&R.won)return;if(S.paused)later(.3,go);else if(won)endStart();else endRun('Pilot 2 wins');};later(won?1.8:2.2,go);}
 /* every leg is added one gate early, so there is always street ahead of it */
 function p2Course(a,b,c){const R=S.p2;R.i++;GD.s=0;if(!R.L.length)p2Leg(a,b);p2Leg(b,c);}
 function p2Leg(a,b){
@@ -1794,6 +1797,186 @@ function p2Frame(rdt,dt){
   /* its name stays readable far away and small close by; once the race is over it flies off, unless you left it behind */
   pilot2.visible=R.d>0&&R.up<4&&!(R.over&&R.gap<0);pilot2Tag.visible=!R.over;const z=Math.max(.3,Math.min(1.1,p0.distanceTo(camera.position)/85));pilot2Tag.scale.set(26*z,6.5*z,1);pilot2Tag.position.y=4+4*z;
 }
+/* ---------- the ending ----------
+   It plays by itself after the last race is won: a timeline (seconds, what happens), one path for the jet and one for the
+   camera, both functions of the time alone. A cut goes back to the park in front of the skyline; from there it is one long
+   flight to the gap. Only someone who has seen it before gets a button to skip it. */
+const END={t:0,i:0,rt:null,cam:new THREE.PerspectiveCamera(),mat:new THREE.Matrix4(),n:0,c0:new V3(),q0:new THREE.Quaternion(),f0:60,x:0,y:0,z:0,h:0,p:0,r:0,v:0,power:1,say:'',
+ cut:11.4,side:31,hush:45.24,out:56,black:71.6,done:74,glass:-1030,lane:-1014};
+const DAWN=ENVS[4],LOOKS={
+ dark:Object.assign({},DAWN,{sun:[.985,.09,0],sunCol:[.05,.05,.07],amb:[.022,.026,.04],hor:[.075,.06,.07],mid:[.02,.022,.04],zen:[.006,.008,.02],night:1,lamp:.06,cloud:.4,shadowK:0,stars:.5,discI:0,dens:.3,hemi:.32,sunLI:.35,fogK:.00016}),
+ hope:Object.assign({},DAWN,{sun:[.985,.09,0],sunCol:[.5,.3,.22],amb:[.07,.075,.12],hor:[.62,.32,.24],mid:[.17,.16,.28],zen:[.03,.05,.14],night:.9,lamp:1,shadowK:.3,stars:.4,discI:0,hemi:.55,sunLI:.8,fogK:.00014}),
+ rise:Object.assign({},DAWN,{sun:[.968,.15,-.2],sunCol:[3.3,1.95,1.45],amb:[.17,.17,.24],hor:[1.02,.62,.44],mid:[.50,.47,.66],night:.2,lamp:.3,hemi:.85,sunLI:2,fogK:.00014}),
+ cold:Object.assign({},DAWN,{sun:[.985,.12,0],sunCol:[.62,.62,.7],amb:[.10,.11,.14],hor:[.42,.43,.48],mid:[.24,.26,.32],zen:[.08,.09,.13],night:.45,lamp:.1,stars:0,discI:3,dens:.15,hemi:.5,sunLI:.9,fogK:.0002})};
+/* the cockpit, close up */
+const pilot1=new THREE.Group(),p1Head=new THREE.Group(),p1Eye=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:0xff2a1c,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+const p1Glass=new THREE.MeshStandardMaterial({color:0x3d7298,metalness:.5,roughness:.08,transparent:true,opacity:.24,depthWrite:false,side:THREE.DoubleSide}),p1Hood=plane.getObjectByName('canopy'),p1Hood0=p1Hood.material;
+{const mt=(c,m,r)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r}),bone=mt(0xd9dde4,.25,.4),dark=mt(0x07090d,.35,.35),joint=mt(0x59616e,.6,.4),k=.0029;
+ /* the seat */
+ const flat=(p,d,m,z)=>{const s=new THREE.Shape();for(let i=0;i<p.length;i+=2)i?s.lineTo((p[i]-256)*k,(150-p[i+1])*k):s.moveTo((p[i]-256)*k,(150-p[i+1])*k);const e=new THREE.Mesh(new THREE.ExtrudeGeometry(s,{depth:d,bevelEnabled:true,bevelThickness:.018,bevelSize:.018,bevelSegments:2}),m);e.position.z=z;p1Head.add(e);return e;};
+ flat([176,96,206,74,306,74,336,96,336,196,300,226,212,226,176,196],.32,bone,-.17);flat([186,110,326,110,326,162,186,162],.12,dark,-.225);
+ {const c=document.createElement('canvas');c.width=256;c.height=48;const x=c.getContext('2d');x.font='700 46px "Barlow Condensed","Arial Narrow",Arial,sans-serif';x.textAlign='center';x.fillStyle='#14181f';x.fillText('PILOT 1',128,40);
+  const e=new THREE.Mesh(new THREE.PlaneGeometry(.22,.0413),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}));e.rotation.y=Math.PI;e.position.set(0,.163,-.192);p1Head.add(e);}
+ for(const q of [-1,1]){const e=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,.05,16),joint);e.rotation.z=Math.PI/2;e.position.set(q*.265,0,0);p1Head.add(e);}
+ const e=new THREE.Mesh(new THREE.CylinderGeometry(.042,.042,.03,20),new THREE.MeshBasicMaterial({color:0xff2a1c}));e.rotation.x=Math.PI/2;e.position.set(0,.043,-.25);p1Head.add(e);
+ const g=new THREE.Mesh(new THREE.CircleGeometry(.014,12),new THREE.MeshBasicMaterial({color:0xffd9d2}));g.rotation.y=Math.PI;g.position.set(.014,.057,-.267);p1Head.add(g);
+ flat([204,100,308,100,308,196,204,196],.02,dark,.17);
+ p1Eye.scale.setScalar(.2);p1Eye.position.set(0,.043,-.3);p1Head.add(p1Eye);p1Head.position.set(0,1.0,-4.15);
+ const box=(w,h,d,m,x,y,z)=>{const e=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);e.position.set(x,y,z);pilot1.add(e);};
+ box(.16,.2,.16,joint,0,.76,-4.12);box(.74,.2,.36,bone,0,.62,-4.1);box(.46,.3,.1,dark,0,.72,-3.74);
+ pilot1.add(p1Head);pilot1.visible=false;plane.add(pilot1);}
+/* the far side of the canopy is dark, so what is inside stands out against it; and a light at the back, for the view from behind */
+const p1Dark=new THREE.Mesh(p1Hood.geometry,new THREE.MeshBasicMaterial({color:0x0a1019,transparent:true,opacity:.6,depthWrite:false,side:THREE.BackSide})),p1Back=p1Eye.clone();p1Dark.renderOrder=-1;p1Back.position.set(0,.03,.3);p1Head.add(p1Back);pilot1.add(p1Dark);
+let p1On=false;
+function pilot1Show(on){p1On=on;p1Hood.material=on?p1Glass:p1Hood0;p1Hood.scale.set(on?1.2:1,on?1.55:1,1);p1Hood.position.y=on?.45*(1-1.55):0;pilot1.visible=on;p1Glass.opacity=.24;p1Head.rotation.set(0,0,0);p1Size(1.55);}
+/* a little larger than life in flight, so it can be seen from behind the jet */
+function p1Size(k){p1Head.scale.setScalar(k);p1Head.position.y=1+(k-1)*.12;p1Eye.scale.setScalar(k>1.2?.34:.2);p1Back.visible=k>1.2;p1Back.scale.setScalar(.9);p1Dark.scale.copy(p1Hood.scale);p1Dark.position.copy(p1Hood.position);}
+/* the signs that change during it: one over the park, one on each side of the gap, and one out over the street on the way there */
+const eSign=[0,1].map(()=>{const c=document.createElement('canvas');c.width=512;c.height=426;const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=adTex.anisotropy;return {c,t,m:new THREE.MeshBasicMaterial({map:t})};});
+const eBoards=[0,0,1,0].map(i=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(BDW,BDH),eSign[i].m);m.rotation.y=-Math.PI/2;m.visible=false;scene.add(m);return m;});
+function eWrite(i,bg,L){
+  const {c,t}=eSign[i],x=c.getContext('2d');x.fillStyle=bg;x.fillRect(0,0,512,426);x.textAlign='center';
+  for(const [w,y,max,col] of L){let s=max;x.font='700 '+s+'px "Barlow Condensed","Arial Narrow",Arial,sans-serif';const m=x.measureText(w).width;if(m>460){s=Math.floor(s*460/m);x.font='700 '+s+'px "Barlow Condensed","Arial Narrow",Arial,sans-serif';}x.fillStyle=col;x.fillText(w,256,y);}
+  t.needsUpdate=true;}
+const eCount=n=>{END.n=n;eWrite(0,'#ffc93c',[['HUMAN PILOTS',142,130,'#14181f'],['LEFT: '+n,358,240,'#14181f']]);tone(180,.09,.3,'square',90);};
+/* the tower of mirror glass, and the tower the counter hangs on */
+const eTowers=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),bMat,2);
+{const g=eTowers.geometry,B=[[-1100,165,END.glass-26,172,330,52],[-1262,112,-886,30,224,96]],m=new THREE.Matrix4();
+ g.setAttribute('iScale',new THREE.InstancedBufferAttribute(new Float32Array(B.flatMap(b=>[b[3],b[4],b[5]])),3));g.setAttribute('iSeed',new THREE.InstancedBufferAttribute(new Float32Array([296/1024,841/1024]),1));
+ B.forEach((b,i)=>{m.makeScale(b[3],b[4],b[5]);m.setPosition(b[0],b[1],b[2]);eTowers.setMatrixAt(i,m);});eTowers.frustumCulled=false;eTowers.visible=false;scene.add(eTowers);}
+const eGlassMat=new THREE.ShaderMaterial({uniforms:{t:{value:null},m:{value:END.mat},near:{value:0}},extensions:{derivatives:true},
+ vertexShader:'uniform mat4 m;varying vec4 q;varying vec2 w;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xy;q=m*p;gl_Position=projectionMatrix*viewMatrix*p;}',
+ fragmentShader:`uniform sampler2D t;uniform float near;varying vec4 q;varying vec2 w;
+float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec2 g=w/vec2(4.3,3.6),c=floor(g),f=abs(fract(g)-.5),a=fwidth(g);
+  /* no two panes hang quite the same way; close by the picture is still */
+  vec2 uv=q.xy/q.w+(vec2(h(c),h(c+7.))-.5)*.006*(1.-near);
+  vec3 col=texture2D(t,uv).rgb*mix(vec3(.80,.88,.96),vec3(.93,.96,1.),near)*(.95+.05*h(c+3.));
+  float l=max(smoothstep(.485-a.x,.485+a.x,f.x),smoothstep(.485-a.y,.485+a.y,f.y));
+  gl_FragColor=vec4(mix(col,vec3(.05,.06,.08),l*.8*(1.-near)),1.);}`});
+const eGlass=new THREE.Mesh(new THREE.PlaneGeometry(172,330),eGlassMat);eGlass.position.set(-1100,165,END.glass+.3);eGlass.visible=false;scene.add(eGlass);
+/* a true mirror: the scene once more, seen from the other side of the glass */
+function eMirror(){
+  const E=END,M=E.cam,zg=END.glass+.3;
+  if(!E.rt){const s=renderer.getDrawingBufferSize(new THREE.Vector2()),k=Math.min(1,1600/Math.max(s.x,s.y));E.rt=new THREE.WebGLRenderTarget(Math.round(s.x*k),Math.round(s.y*k),{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});E.rt.texture.encoding=renderer.outputEncoding;eGlassMat.uniforms.t.value=E.rt.texture;}
+  camera.updateMatrixWorld();const c=camera.position,d=camera.getWorldDirection(tmp);
+  M.position.set(c.x,c.y,2*zg-c.z);M.up.set(0,1,0);M.lookAt(c.x+d.x,c.y+d.y,2*zg-c.z-d.z);M.updateMatrixWorld();M.matrixWorldInverse.copy(M.matrixWorld).invert();M.projectionMatrix.copy(camera.projectionMatrix);
+  E.mat.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(M.projectionMatrix).multiply(M.matrixWorldInverse);
+  /* its near plane lies in the glass, so nothing behind the mirror gets into the picture */
+  const P=new THREE.Plane().setFromNormalAndCoplanarPoint(nv.set(0,0,1),nv2.set(0,0,zg)).applyMatrix4(M.matrixWorldInverse),k=new THREE.Vector4(P.normal.x,P.normal.y,P.normal.z,P.constant),e=M.projectionMatrix.elements;
+  const q=new THREE.Vector4((Math.sign(k.x)+e[8])/e[0],(Math.sign(k.y)+e[9])/e[5],-1,(1+e[10])/e[14]);k.multiplyScalar(2/k.dot(q));e[2]=k.x;e[6]=k.y;e[10]=k.z+1;e[14]=k.w;
+  const cp=U.camPos.value.clone(),sp=sky.position.clone();U.camPos.value.copy(M.position);sky.position.copy(M.position);eGlass.visible=eTowers.visible=false;
+  renderer.setRenderTarget(E.rt);renderer.clear();renderer.render(scene,M);renderer.setRenderTarget(null);
+  U.camPos.value.copy(cp);sky.position.copy(sp);eGlass.visible=eTowers.visible=true;
+}
+/* the crowd: noise in three bands that swells by itself, and voices that chant in time with the words on the radio */
+const CROWD={g:null,v:null,n:[]};
+function crowd(on){
+  if(!A.ctx)return;const c=A.ctx,t=c.currentTime,C=CROWD;
+  if(!on){if(C.g){C.g.gain.cancelScheduledValues(t);C.g.gain.setValueAtTime(0,t);C.n.forEach(n=>{try{n.stop(t+.02);}catch(_){}});C.g=null;C.n=[];}return;}
+  C.g=c.createGain();C.g.gain.setValueAtTime(.0001,t);C.g.gain.linearRampToValueAtTime(.55,t+4);C.g.connect(A.master);
+  for(const [f,q,v,w] of [[480,.7,.5,.23],[1050,.9,.42,.37],[2100,1.1,.16,.61]]){
+    const s=c.createBufferSource(),b=c.createBiquadFilter(),g=c.createGain(),l=c.createOscillator(),lg=c.createGain();s.buffer=A.buf;s.loop=true;s.playbackRate.value=.8+w*.5;b.type='bandpass';b.frequency.value=f;b.Q.value=q;g.gain.value=v;l.frequency.value=w;lg.gain.value=v*.35;
+    l.connect(lg);lg.connect(g.gain);s.connect(b);b.connect(g);g.connect(C.g);s.start(t,Math.random());l.start(t);C.n.push(s,l);}
+  C.v=c.createGain();C.v.gain.value=0;const f1=C.f1=c.createBiquadFilter(),f2=C.f2=c.createBiquadFilter();f1.type=f2.type='bandpass';f1.Q.value=5;f2.Q.value=7;f1.connect(C.v);f2.connect(C.v);C.v.connect(C.g);
+  for(let i=0;i<9;i++){const o=c.createOscillator(),g=c.createGain(),b=[98,110,123,131,147,165,196,220,247][i]*(1+(Math.random()-.5)*.03);o.type='sawtooth';o.frequency.value=b;g.gain.value=.16;o.connect(g);g.connect(f1);g.connect(f2);o.start(t);C.n.push(o);}
+}
+const CHANT=[['Pi',720,1250,430,2050],['lot ',520,900,480,1000],['O',420,760,620,1150],['ne! ',560,1200,330,1500]],CHAT=[0,.3,.62,.82],CHBAR=1.5;
+function chant(k){const C=CROWD;if(!C.g)return;const t=A.ctx.currentTime,[,a,b,a2,b2]=CHANT[k],d=k===3?.34:.2;
+  C.f1.frequency.setValueAtTime(a,t);C.f1.frequency.linearRampToValueAtTime(a2,t+d);C.f2.frequency.setValueAtTime(b,t);C.f2.frequency.linearRampToValueAtTime(b2,t+d);
+  C.v.gain.cancelScheduledValues(t);C.v.gain.setTargetAtTime(k===3?1.1:1.5,t,.025);C.v.gain.setTargetAtTime(0,t+d,.05);}
+/* long soft notes under a scene */
+function pad(L,dur,vol){if(!A.ctx)return;const c=A.ctx,t=c.currentTime;for(const f of L){const o=c.createOscillator(),g=c.createGain(),b=c.createBiquadFilter();o.type='sawtooth';o.frequency.value=f*(1+(Math.random()-.5)*.004);b.type='lowpass';b.frequency.value=f*3.2;
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+dur*.3);g.gain.setValueAtTime(vol,t+dur*.6);g.gain.linearRampToValueAtTime(.0001,t+dur);o.connect(b);b.connect(g);g.connect(A.master);o.start(t);o.stop(t+dur+.1);}}
+function endSay(who,t,sec){RADIO.cur={t};RADIO.t=sec||2.2+t.length*.06;saysWho(radioEl,who);saysText(radioEl.lastElementChild,t);radioEl.style.opacity=1;
+  if(who==='Ines 2'){tone(990,.09,.08,'square');tone(990,.09,.08,'square',0,.16);}else if(who!=='The crowd')burst(3200,700,.35,.12);}
+const eBlack=document.createElement('div'),eSkip=document.createElement('button');eBlack.id='eBlack';eSkip.id='eSkip';eSkip.type='button';eSkip.textContent='Skip';eSkip.hidden=true;document.body.append(eBlack,eSkip);
+eSkip.addEventListener('click',()=>endStop());
+const ENDT=[
+ [.5,()=>{tone(150,2.6,.3,'sawtooth',24);burst(900,60,2.4,.35);}],
+ [1.2,()=>{crashSigns(true);tone(180,.09,.35,'square',90);envGo(LOOKS.dark);pad([55,82.4],11,.05);}],
+ [3.4,()=>endSay('Ines 2','Every race was a lesson for Pilot 2. Now it knows everything you know.')],
+ [END.cut-.1,()=>burst(4200,500,.9,.3)],
+ [END.cut,()=>{crashSigns(false);boardsOff();pilot2.visible=false;envGo(LOOKS.dark,true);eTowers.visible=true;eBoards[0].visible=true;crowd(true);}],
+ [12.6,()=>endSay('Ines','Pilot? It’s me, the real Ines! The whole city saw you win!')],
+ [16.6,()=>{envGo(LOOKS.hope);pad([110,138.6,164.8,220],13,.035);fwQueue=14;}],
+ [18.8,()=>endSay('Marco','A human beat the machine! I’m coming back to work!')],
+ [23.4,()=>eCount(1)],[24.3,()=>eCount(2)],[25.2,()=>eCount(3)],[26.1,()=>eCount(4)],[27,()=>{eCount(5);fwQueue+=8;}],
+ [24.7,()=>endSay('Rosa','Look at the sign! We’re all coming back!')],
+ [27.5,()=>envGo(LOOKS.rise)],
+ [END.side,()=>{envGo(LOOKS.rise,true);eGlass.visible=true;fwQueue=0;fLife.fill(0);wall.signs.forEach(m=>{m.visible=false;});eBoards.forEach((m,i)=>{m.visible=true;if(i===1||i===2)m.position.copy(wall.signs[i-1].position);});eWrite(1,'#14181f',[['PILOT 1',134,150,'#f4f1ea'],['AGAINST',242,92,'#ffc93c'],['PILOT 2',380,150,'#ff4a3d']]);}],
+ [34.5,()=>{pilot1Show(true);p1Size(1);p1Glass.opacity=.95;}],
+ [END.hush,()=>{crowd(false);RADIO.t=9;}],
+ [47,()=>{RADIO.cur=null;radioEl.style.opacity=0;tone(2350,5,.012,'sine');}],
+ [50,()=>endSay('Ines 2','That was a recording. We wanted to see if you would feel proud.')],
+ [57.5,()=>{envGo(LOOKS.cold);pad([55,58.3,82.4],16,.045);}],
+ [60.4,()=>eCount(4)],[61.1,()=>eCount(3)],[61.8,()=>eCount(2)],[62.5,()=>eCount(1)],[63.4,()=>eCount(0)],
+ [62.9,()=>endSay('Ines 2','You are Pilot 1. You were never human.',5)],
+ [66.6,()=>{for(const i of [0,1])eWrite(i,'#d0121b',[['PILOT 1:',134,150,'#ffffff'],['TEST',262,120,'#ffffff'],['COMPLETE',388,130,'#ffffff']]);tone(180,.09,.35,'square',90);}],
+ [END.black,()=>tone(70,1.6,.4,'sine',28)]].sort((a,b)=>a[0]-b[0]);
+const eS=(a,b,t)=>{const u=Math.max(0,Math.min(1,(t-a)/(b-a)));return u*u*(3-2*u);};
+function endStart(){
+  if(S.mode!=='fly'&&S.mode!=='crash'&&S.mode!=='rewind')return;
+  const E=END,h=S.heading;E.r=wrapA(bankSeen());S.mode='end';S.knife=0;leaveAir();plane.visible=true;$('pops').textContent='';coachClear();
+  E.t=E.i=0;E.x=pos.x;E.y=pos.y;E.z=pos.z;E.h=h;E.p=S.pitch;E.v=S.speed;E.x0=pos.x;E.c0.copy(camera.position);E.q0.copy(camera.quaternion);E.f0=camera.fov;E.p2=pilot2.position.x-pos.x;E.say='';
+  /* closing the page half-way does not cost you the win: the next try has the widest gap */
+  store('cog-story',Object.assign({},STORY,{t:LAST.w.length-1}));
+  setSigns(6);eBoards.forEach(m=>m.scale.set(1.9,1.9,1));eBoards[0].scale.set(2.75,2.75,1);eBoards[0].position.set(-1278,172,-886);eBoards[3].scale.set(1.1,1.1,1);eBoards[3].position.set(-690,146,-979);eCount(0);
+  p1Head.rotation.set(0,0,0);document.body.classList.add('end');eBlack.style.opacity=0;eSkip.hidden=!STORY.done;
+}
+function endFrame(rdt){
+  const E=END;E.t+=rdt;while(E.i<ENDT.length&&ENDT[E.i][0]<=E.t)ENDT[E.i++][1]();
+  const t=E.t,F=E.cut,B=E.side,D=E.out;let x,y,z,h=-HP,p=0,r=.02*Math.sin(t*.7),fov=60;
+  /* the jet */
+  if(t<F){E.v+=(62-E.v)*Math.min(1,rdt/2.4);E.x+=E.v*rdt;const k=eS(0,3.5,t);x=E.x;y=E.y+(132-E.y)*k;z=E.z+(-1003-E.z)*k;h=-HP+wrapA(E.h+HP)*(1-eS(0,2,t));p=E.p*(1-eS(0,1.6,t));r+=(E.r-r)*(1-eS(0,1.8,t));}
+  else if(t<B){x=-2700+62*(t-F);y=172-38*eS(F,B,t);z=-1000;p=-.03;}
+  else{const c=Math.min(t,D);x=-1238+144*(1-Math.exp(-(c-B)/6))+.8*(c-B);y=150;z=E.lane;
+    if(t>D){const u=(t-D)/5;x+=.8*(t-D)+54*5*(u<1?u*u*u-u*u*u*u/2:u-.5);const k=eS(D+3,E.black-2,t);y+=(118-y)*k;z+=(LAST.z-z)*k;r+=(HP-r)*eS(E.black-2.6,E.black-.6,t);p=-.05*eS(D+3,D+6,t)*(1-eS(E.black-4,E.black-2,t));}
+    else y+=.05*Math.sin(t*.9);}
+  pos.set(x,y,z);S.heading=h;plane.position.copy(pos);plane.rotation.set(p,h,-r,'YXZ');fwd.set(0,0,-1).applyQuaternion(plane.quaternion);
+  const b=.35+.25*eS(D,D+4,t);burn.scale.set(.7,.7,b);
+  /* Pilot 2 leaves without you */
+  if(t<F){const s=E.p2+(24-E.p2)*eS(0,4,t)+620*Math.pow(Math.max(0,t-3.6)/7,2),u=Math.max(0,t-5.2);pilot2.visible=true;pilot2Tag.visible=false;pilot2.position.set(x+s,y+3+u*u*2.6,z+19+u*2);pilot2.rotation.set(Math.min(.42,u*.13),h,-.25*eS(3,4.5,t)*(1-eS(5,6.5,t)),'YXZ');pilot2Burn.scale.set(1.2,1.2,1+3*eS(3.4,4.6,t));}
+  /* the lights in the windows */
+  E.power=t<F?1-eS(2,7,t):t<B?1.5*eS(16.8,25,t):t<60?1:END.n/5;const pw=bMat.uniforms.power;pw.value+=(E.power-pw.value)*Math.min(1,rdt*(t<F||t>60?6:20));
+  /* the crowd's words, in time with the voices */
+  if(t>B+1.5&&t<E.hush&&!(t>38.2&&t<40.2)){const q=(t-B-1.5)%CHBAR,m=Math.floor((t-B-1.5)/CHBAR),k=q<CHAT[1]?0:q<CHAT[2]?1:q<CHAT[3]?2:3,id=m+'.'+k;
+    if(id!==E.say){E.say=id;chant(k);const L=m%3,full='Pilot One! ';endSay('The crowd',full.repeat(L)+CHANT.slice(0,k+1).map(c=>c[0]).join(''),2);}}
+  /* the camera */
+  const c=camera.position,L=look;
+  if(t<F){c.set(x-28+4*eS(0,8,t),y+7.5-1.5*eS(0,8,t),z-3*eS(1,8,t));L.set(x+60,y-1+5*eS(5,9,t),z+4*eS(3,8,t));fov=62-6*eS(3,9,t);}
+  else if(t<B){const k=eS(F,B,t);c.set(x-26-6*k,y+7-2*k,z-9+4*k);L.set(x+110,y-9+4*k,z+(camera.aspect<1?34:12)*eS(20,24,t));fov=60-14*eS(20.5,27,t);}
+  else{
+    /* beside the jet, over it, close to the glass, then back behind it */
+    const zr=2*(E.glass+.3)-z,k=eS(36.3,43.3,t),bk=eS(D+.6,D+4,t),near=eS(38,45,t)*(1-eS(D-.6,D+1.6,t));
+    const ax=x-17+8*eS(B,38,t),ay=y+5.6-1.6*eS(B,38,t),az=z+27-10*eS(B,38,t);
+    c.set(ax+(x+4.15-ax)*k,ay+(y+1.0-ay)*k+2.4*Math.sin(Math.PI*k),az+(z-1-az)*k);L.set(x+3+1.15*k,y+1*k,z-10+(zr-z+10)*k);
+    if(t>D){tmp.set(x-27,y+7.5,z+1);const u=Math.sin(Math.PI*bk);c.lerp(tmp,bk);c.y+=5*u;c.z-=3*u;L.lerp(tmp.set(x+130,y-9+12*eS(D+7,D+12,t),z),eS(D+1,D+4,t));}
+    fov=Math.exp(Math.log(58)+(Math.log(2.7)-Math.log(58))*near)*(1-.1*eS(46,D-1,t));
+    eGlassMat.uniforms.near.value=eS(39.5,44,t)*(1-eS(D-.6,D+1.6,t));
+    if(p1On&&t<D)p1Glass.opacity=.95-.83*eS(36,42,t);else if(p1On){p1Glass.opacity=.12+.12*eS(D+2,D+4,t);p1Size(1+.55*eS(D+2,D+4,t));}
+    /* the head turns */
+    p1Head.rotation.y=HP*eS(43.7,45.1,t)*(1-eS(D+1,D+2.6,t));p1Head.rotation.z=.09*Math.sin(Math.PI*eS(48,50.6,t));if(t<D)p1Eye.scale.setScalar(.17+.07*eS(45.2,46,t)+.012*Math.sin(t*2.1));
+  }
+  camera.up.set(0,1,0);camera.lookAt(L);camera.fov=fovFor(fov);
+  if(t<2.6&&!reduce){const k=eS(0,2.6,t);c.lerpVectors(tmp.copy(E.c0).add(nv.set(x-E.x0,0,0)),c.clone(),k);const q=camera.quaternion.clone();camera.quaternion.copy(E.q0).slerp(q,k);camera.fov=E.f0+(camera.fov-E.f0)*k;}
+  camera.updateProjectionMatrix();
+  eBlack.style.opacity=(t<F?eS(F-1.1,F-.3,t):t<F+2?1-eS(F+.2,F+1.6,t):eS(E.black-.25,E.black,t)).toFixed(3);
+  if(t>=E.done)endStop();
+}
+function endClear(){
+  crowd(false);END.i=ENDT.length;eBoards.forEach(m=>{m.visible=false;});eTowers.visible=eGlass.visible=false;pilot2.visible=false;pilot2Tag.visible=true;bMat.uniforms.power.value=1;eSkip.hidden=true;document.body.classList.remove('end');eBlack.style.opacity=0;radioEl.style.transition='';fwQueue=0;
+  if(END.rt){END.rt.dispose();END.rt=null;eGlassMat.uniforms.t.value=null;}
+}
+/* and then the menu, on a bright morning */
+function endStop(){
+  if(S.mode!=='end')return;
+  STORY.done=(STORY.done||0)+1;endClear();boardsOff();wallSet(false);endRun('You beat Pilot 2');pilot1Show(true);setSigns(7);envGo(ENVS[0],true);
+  $('dbf').hidden=true;$('welcome').hidden=false;$('start').textContent='Fly';renderStory('Good morning. I’m Ines, the voice on your radio. Today you race a robot. It doesn’t need coffee. You do.','Ines');tone(1250,.05,.09,'square');tone(1650,.06,.07,'square',0,.07);
+}
+document.addEventListener('visibilitychange',()=>{if(S.mode==='end'&&A.ctx)document.hidden?A.ctx.suspend():A.ctx.resume();});
+if(STORY.done&&!FILM_Q)pilot1Show(true);
+
 const REEL={on:false,t:0,next:0,cur:null,show:0},REELQ=[];
 const reelEl=$('reel'),reelTxt=$('reelTxt'),reelTier=$('reelTier');
 function rollTier(minT,boost){
@@ -1880,7 +2063,7 @@ function crash(){
   S.crashFT=S.ft;
   if(S.shield){S.shield=false;banner('Shield','The hit bounced off. Rewinding…');buzz(40);tone(300,.4,.3,'triangle',900);flashScreen(.4);startRewind(1.6);return;}
   if(!S.free)coach('crash','Crashes rewind time, but cost seconds off the clock.');
-  if(S.story){crashSigns(true);RADIO.err=6;say('crash',15);}
+  if(S.story||adSet===7){crashSigns(true);RADIO.err=6;say('crash',15);}
   if(++S.hits===3&&!HELP&&PREF.help===null)coach('help','Hitting walls? Press H for flight help: let go of the keys and the plane levels out.');
   S.mode='crash';S.crashes++;plane.visible=false;trailsOff();explode();boom();buzz([70,40,140]);stickEnd();flashScreen(.9);
   S.mult=1;S.combo=0;S.chain=0;S.armed=false;S.minNear=99;S.razorFired=false;S.feverOn=false;S.fever=0;S.streak=0;S.motif=0;S.skill=Math.max(-1,S.skill-.25);
@@ -2105,8 +2288,8 @@ function renderDaily(){
 function renderHangar(){
   const rk=rankOf(META.xp);
   const mk=(box,defs,cur,set,sw)=>{box.textContent='';
-    for(const id in defs){const d=defs[id],open=d.r<=rk,b=document.createElement('button');b.type='button';b.className='swb';b.disabled=!open;b.setAttribute('aria-pressed',id===cur?'true':'false');
-      const i=document.createElement('i'),s=document.createElement('span');i.style.background=sw(d);s.textContent=open?d.n:'Rank '+d.r;b.title=d.n;b.appendChild(i);b.appendChild(s);
+    for(const id in defs){const d=defs[id],open=d.story?STORY.done>0:d.r<=rk,b=document.createElement('button');b.type='button';b.className='swb';b.disabled=!open;b.setAttribute('aria-pressed',id===cur?'true':'false');
+      const i=document.createElement('i'),s=document.createElement('span');i.style.background=sw(d);s.textContent=open?d.n:d.story?'Finish the story':'Rank '+d.r;b.title=d.n;b.appendChild(i);b.appendChild(s);
       b.addEventListener('click',()=>{set(id);store('cog-meta',META);renderHangar();});box.appendChild(b);}};
   const rgb=c=>'rgb('+(c[0]*255|0)+','+(c[1]*255|0)+','+(c[2]*255|0)+')';
   mk($('paints'),PAINTS,META.paint,id=>{META.paint=id;applyPaint();},d=>'#'+d.c.toString(16).padStart(6,'0'));
@@ -2564,13 +2747,15 @@ function frame(now){
   if(!frozen){S.reflexT=Math.max(0,S.reflexT-rdt);S.razorT=Math.max(0,S.razorT-rdt);S.slowT=Math.max(0,S.slowT-rdt/1.4);S.punch*=Math.exp(-rdt*5);}
   envStep(rdt);
   let close=0,boosting=false,trailAmt=0;
-  if(S.p2&&!frozen)p2Frame(rdt,dt);
+  if(S.p2&&!frozen&&S.mode!=='end')p2Frame(rdt,dt);
   if(S.mode==='replay'){
     clipFrame(rdt);
   }else if(S.mode==='intro'||S.mode==='over'){
     const a=reduce?.9:T*.04+.9;
     camera.position.set(-300+Math.sin(a)*2300,620,-700+Math.cos(a)*2300);camera.up.set(0,1,0);camera.lookAt(-300,200,-700);
     {const f0=fovFor(62);if(Math.abs(camera.fov-f0)>.01){camera.fov=f0;camera.updateProjectionMatrix();}}
+  }else if(S.mode==='end'){
+    endFrame(rdt);
   }else if(S.mode==='rewind'){
     rewindFrame(rdt);trailAmt=.25;
   }else if(flying&&frozen){
@@ -2795,6 +2980,7 @@ function frame(now){
     U.flash.value=Math.max(0,(flashT<.08?1:flashT<.14?.25:flashT<.22?.8:Math.max(0,.8-(flashT-.22)*2.2)));
     bolt.visible=boltLife>0&&(flashT<.08||flashT>.14);}
   explFrame(rdt);fwFrame(rdt);musicFrame();reelFrame(rdt);coachFrame(rdt);radioFrame(rdt);ringFxFrame(rdt);
+  if(p1On&&S.mode!=='end'){pilot1.visible=S.mode!=='replay';p1Head.rotation.y+=(Math.max(-1.1,Math.min(1.1,-S.roll*1.1))-p1Head.rotation.y)*Math.min(1,rdt*5);}
   if(plane.visible&&(S.mode==='fly'||S.mode==='rewind'))trailFrame(frozen?0:dt,trailAmt,T);
   const vt=S.mode==='fly'?(boosting?.85:close*.55):0;vigNow+=(vt-vigNow)*(1-Math.exp(-rdt*6));vig.style.opacity=vigNow.toFixed(3);
   tint.style.opacity=S.mode==='fly'?(1-ts).toFixed(3):'0';document.body.classList.toggle('focus',S.mode==='fly'&&(FILM&&FILM.reel?FILM.slow<1:(focusing||S.reflexT>0||S.razorT>0)));
@@ -2805,6 +2991,7 @@ function frame(now){
   U.camPos.value.copy(camera.position);U.time.value=GT;
   U.camCell.value.set(Math.round((camera.position.x+HALF)/CELL),Math.round((camera.position.z+HALF)/CELL));
   if(FILM&&S.mode==='fly')filmCam(rdt);
+  if(eGlass.visible&&!window.__noRender)eMirror();
   if(!window.__noRender)renderer.render(scene,camera);
   if(CLIP.on)clipDraw();
   if(DBG)dbgFrame(now,raw);
