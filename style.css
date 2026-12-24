@@ -290,6 +290,8 @@ body.free #clock,body.free #mission{display:none}
 .says span{display:block;max-width:100%}
 .says.bot{border-left-color:#ff5a4d}
 .says.bot b{color:#ff7a6e}
+.says.old{border-left-color:#8fd06a}
+.says.old b{color:#a6e07f}
 #radio{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom,0px));width:max-content;max-width:min(calc(100vw - 420px),440px);pointer-events:none;opacity:0;transition:opacity .3s;z-index:3}
 #dRadio{max-width:min(92vw,520px)}
 .chip.p2{color:#ff8a7a;border-color:rgba(255,90,70,.6)}
