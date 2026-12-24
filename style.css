@@ -161,7 +161,7 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 }
 /* ---------- the rush layer: banners, chips, loot reel, rewind, upgrade draft, debrief ---------- */
 #banner{top:30%;font-size:clamp(24px,5vw,44px);transition:opacity .35s;z-index:3}
-#banner small{font-size:14px;line-height:1.4;max-width:46ch;margin:8px auto 0}
+#banner small{font-size:14px;line-height:1.4;max-width:46ch;margin:8px auto 0;text-wrap:balance}
 #ot{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 40px rgba(255,60,40,.55)}
 .chips{flex-basis:100%;display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 .chips:empty{display:none}
