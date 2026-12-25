@@ -2308,7 +2308,7 @@ const DAILY2=28;   // 1 January 2027
 function dailyNum(d){d=d||new Date();return Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-DR0)/864e5)+1;}
 function dailySeed(n){let h=Math.imul(n,0x9E3779B1)>>>0;h^=h>>>15;h=Math.imul(h,0x2C1B3C6D)>>>0;h^=h>>>12;return h>>>0;}
 const DR=load('cog-dr',{day:0,started:false,done:false,res:null,streak:0,last:0});
-const GSYM=['✕','○','●','◆'],SHARE_URL='https://ppolydoras.github.io/canyon-of-glass/';
+const GSYM=['✕','○','●','◆'],SHARE_URL='https://canyonofglass.com/';
 function dailyGrid(g){const rows=[];for(let i=0;i<g.length;i+=GPS)rows.push(g.slice(i,i+GPS).map(x=>GSYM[x]).join(''));return rows.join('\n');}
 function dailyText(){const r=DR.res;return 'Canyon of Glass · Daily #'+DR.day+'\n'+fmt(r.score)+' · sector '+(r.sector+1)+' · '+r.gates+' gates, '+r.perf+' perfect\n'+dailyGrid(r.grid)+'\n'+SHARE_URL+'?ref=daily'+(NET.group?'&join='+NET.group:'');}
 function untilMidnight(){const n=new Date(),m=new Date(n.getFullYear(),n.getMonth(),n.getDate()+1),t=m-n,h=Math.floor(t/36e5),mi=Math.floor(t%36e5/6e4);return (h?h+' h ':'')+mi+' min';}
@@ -3080,8 +3080,8 @@ function filmStart(day,plan){
   $('filmSub').textContent=pl.sub||(stunts?'Canyon of Glass\n'+ENVS[FILM.look].name:duel?'Daily Run #'+FILM.day+' \u00b7 '+ENVS[FILM.look].name+'\nYour run against a ghost':ENVS[FILM.look].name+'\nOne route for everyone today');
   $('filmDuel').style.opacity=0;$('filmPlay').style.opacity=0;
   /* a vertical film is a Short: YouTube covers its bottom fifth and right edge, its links do not work, and viewers do not
-     tap through, so a steady line says where the game is, and the closing card points to the channel page */
-  const tall=innerHeight>innerWidth;de.classList.toggle('portrait',tall);if(tall)$('filmEnd').children[2].textContent='Link on our channel page';
+     tap through, so a steady line says where the game is, and the closing card shows the address, short enough to type */
+  const tall=innerHeight>innerWidth;de.classList.toggle('portrait',tall);
   /* a player who finished the story and asked to be named (tools/factory/pilots.js) */
   $('filmPilot').hidden=!pl.pilot;if(pl.pilot)$('filmPilot').textContent='Pilot '+pl.pilot.no+', '+pl.pilot.nick+', finished the story.';
   if(duel){$('tagT').textContent='A friend\u2019s run';$('tagS').textContent='Flown again, beside you, as a ghost';$('filmTag').style.opacity=0;}
