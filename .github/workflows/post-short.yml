@@ -47,6 +47,7 @@ jobs:
             console.log(s.release);")
           if [ -f "tools/factory/shorts/$SHORT.mp4" ]; then cp "tools/factory/shorts/$SHORT.mp4" out/
           else gh release download "$TAG" --dir out --pattern "$SHORT.mp4"; fi
+          if [ -f "tools/factory/shorts/$SHORT.jpg" ]; then cp "tools/factory/shorts/$SHORT.jpg" out/; fi
           ls -l out
 
       - name: Upload to YouTube
@@ -63,5 +64,5 @@ jobs:
         run: |
           N=$(gh issue list --state open --limit 50 --json number,title -q '.[] | select(.title == "Daily Shorts: set the related video") | .number' | head -1)
           [ -n "$N" ] || exit 0
-          node -p "const v = require('./out/youtube.json'); '@${{ github.repository_owner }} ' + v.title + ' (' + v.status + '): ' + v.link + '\n\nSet its related video: https://studio.youtube.com/video/' + v.id + '/edit'" > out/note.md
+          node -p "const v = require('./out/youtube.json'); '@${{ github.repository_owner }} ' + v.title + ' (' + v.status + '): ' + v.link + '\n\n' + v.todo + ': https://studio.youtube.com/video/' + v.id + '/edit'" > out/note.md
           gh issue comment "$N" --body-file out/note.md

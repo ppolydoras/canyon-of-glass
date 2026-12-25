@@ -7,6 +7,7 @@
 // A Short of its own (tools/factory/shorts.json, posted by the "Post a Short" workflow) has no day: latest.json then holds
 //   only { base }, its exact title is what counts as already uploaded, and youtube.publishAt in its captions, if still
 //   ahead, uploads it as private for YouTube to make public at that time.
+//   A 16:9 video goes the same way: "wide": true in shorts.json, and <name>.jpg next to the video is its thumbnail.
 // secrets (README: "YouTube uploads"): YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN, a refresh token
 //   with the youtube.upload and youtube.readonly scopes; YOUTUBE_PRIVACY instead of --privacy (default public)
 // YouTube's rules: uploads from an API project that has not passed YouTube's audit are locked as private; and the
@@ -125,11 +126,21 @@ async function main(argv = process.argv.slice(2), env = process.env) {
   const dup = await already(auth, day, title);
   if (dup) { console.log(`- youtube: skipped (${what} is already on the channel: https://youtube.com/shorts/${dup.id})`); return { skipped: 'uploaded', id: dup.id }; }
   const v = await upload(auth, video, meta);
-  const link = 'https://youtube.com/shorts/' + v.id;
+  const link = (cap.wide ? 'https://www.youtube.com/watch?v=' : 'https://youtube.com/shorts/') + v.id;
+  // a picture of its own (a 16:9 video has <name>.jpg next to it); YouTube takes one only from a verified channel
+  let todo = 'Set its related video';
+  const jpg = path.join(out, base + '.jpg');
+  if (cap.wide && fs.existsSync(jpg)) {
+    todo = 'Make it the channel trailer, and the related video of the Shorts';
+    try {
+      await ok(await fetch(API + '/upload/youtube/v3/thumbnails/set?uploadType=media&videoId=' + v.id, { method: 'POST', headers: { ...auth, 'Content-Type': 'image/jpeg' }, body: fs.readFileSync(jpg) }), 'YouTube thumbnail');
+      console.log('- youtube: thumbnail set');
+    } catch (e) { console.log('- youtube: no thumbnail (' + e.message + ')'); todo = 'Add its thumbnail by hand. ' + todo; }
+  }
   const got = later && v.status && v.status.publishAt ? 'public at ' + v.status.publishAt : (v.status && v.status.privacyStatus) || '?';
   console.log(`- youtube: uploaded ${link} (${got})`);
   // for the reminder step: YouTube's API cannot set a Short's related video, so the workflow asks the owner to
-  fs.writeFileSync(path.join(out, 'youtube.json'), JSON.stringify({ day, title, id: v.id, link, status: got }));
+  fs.writeFileSync(path.join(out, 'youtube.json'), JSON.stringify({ day, title, id: v.id, link, status: got, todo }));
   const notes = [`Uploaded to YouTube as ${got}: ${link}`];
   if (privacy === 'public' && !got.startsWith('public')) {
     notes.push('YouTube kept it private: uploads from an API project that has not passed YouTube\'s audit are locked as private (README: "YouTube uploads").');
