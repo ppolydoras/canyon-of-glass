@@ -1626,7 +1626,7 @@ function renderStory(line,who){
   $('stName').textContent=s?'Chapter '+s.no+' · '+s.name:'Chapter '+STEPS[STEPS.length-1].no+' complete';
   if(line!==undefined){e.hidden=!line;if(line){saysWho(e,who);e.lastElementChild.textContent=line;}}
   $('stNext').textContent=!s?'You can fly the story again. New paint in the hangar: Bare Metal.':!STORY.on?'The radio is off, so the story waits for you.':S.startSector?'The story waits while you start from a later sector.':s.r.next;
-  const b=$('stRadio');b.textContent=!s?'Fly it again':STORY.on?'Radio on':'Radio off';b.setAttribute('aria-pressed',!s||STORY.on?'true':'false');
+  const b=$('stRadio');b.textContent=!s?'Fly it again':STORY.on?'Radio on':'Radio off';b.setAttribute('aria-pressed',!s||STORY.on?'true':'false');renderPilot();
 }
 $('stRadio').addEventListener('click',()=>{if(STORY.n>=STEPS.length){STORY.n=0;STORY.t=0;STORY.on=true;}else STORY.on=!STORY.on;store('cog-story',STORY);if(!S.startSector)envGo(storySky(),true);buildLevels();renderStory('');});
 
@@ -2438,6 +2438,47 @@ async function raceFriend(r){
     const rec=await unpackGhost(g[0].ghost);if(!rec.t||rec.t.length<2){FR.err=r.nick+'’s ghost is too short to race.';return;}
     begin({daily:dailyNum(),rival:{nick:r.nick,score:g[0].score,rec}});});
 }
+/* ---------- pilot numbers: for players who finished the story ----------
+   A tap asks the server for the next free number (setup in supabase/pilots.sql). A name for one of our Shorts is a second,
+   separate yes, and it can be taken back. Until the first tap nothing is sent. */
+const PILOT=load('cog-pilot',{no:0,nick:'',state:'',day:0,skip:false,at:0}),PL={busy:false,err:'',sure:false};
+const YT_SHORTS='';   // the channel's Shorts page; empty: no button
+function pilotSet(r){if(!r)return false;PILOT.no=r.no;PILOT.nick=r.nick||'';PILOT.state=r.state;PILOT.day=r.day||0;PILOT.at=Date.now();store('cog-pilot',PILOT);return true;}
+const pilotCall=(f,body)=>sb('/rest/v1/rpc/'+f,{method:'POST',body:body||{}});
+async function pilotDo(fn){if(PL.busy)return;PL.busy=true;PL.err='';PL.sure=false;renderPilot();
+  try{await fn();}catch(e){PL.err=e.status===404?'Pilot numbers are not ready yet. Please try again later.':e.status===400?'We can\u2019t use that name. Please try another one.':'We can\u2019t reach the server right now. Please try again.';}
+  PL.busy=false;renderPilot();}
+function pilotSave(v){
+  v=String(v||'').replace(/\s+/g,' ').trim();if([...v].length<2||[...v].length>16||/[<>\u0000-\u001f]/.test(v)){PL.err='Please use 2 to 16 characters.';renderPilot();return;}
+  pilotDo(async()=>{let r=await pilotCall('pilot_name',{p_nick:v});if(!r){await pilotCall('pilot_join');r=await pilotCall('pilot_name',{p_nick:v});}pilotSet(r);PILOT.skip=false;store('cog-pilot',PILOT);});
+}
+function renderPilot(){
+  const box=$('plBox'),P=PILOT,typed=box.querySelector('input'),had=typed?typed.value:'';box.textContent='';box.hidden=!(STORY.done||P.no);if(box.hidden)return;
+  const head=t=>box.appendChild(el('b',null,t)),note=t=>box.appendChild(el('p',null,t)),row=el('div','row');
+  const btn=(t,fn,cls)=>{const b=el('button',cls||null,t);b.type='button';b.disabled=PL.busy;b.addEventListener('click',fn);row.appendChild(b);return b;};
+  const form=no=>{const f=el('form','row'),i=el('input'),b=el('button','yes','Yes, show my name');i.maxLength=16;i.placeholder='Nickname';i.autocomplete='off';i.value=had;i.setAttribute('aria-label','Nickname');b.type='submit';b.disabled=i.disabled=PL.busy;
+    f.append(i,b,btn('No, thanks',no));f.addEventListener('submit',e=>{e.preventDefault();pilotSave(i.value);});box.appendChild(f);};
+  const day=new Date(DR0+(P.day-1)*864e5).toLocaleDateString('en-GB',{day:'numeric',month:'long',timeZone:'UTC'});
+  if(!P.no){head('You finished the story. Get your pilot number.');btn('Get my number',()=>pilotDo(async()=>{pilotSet(await pilotCall('pilot_join'));}),'yes');}
+  else{
+    head('You are Pilot '+P.no);
+    if(P.state==='refused'||P.state==='none'&&!P.skip){
+      const p=note(P.state==='refused'?'We can\u2019t show the name \u201c'+P.nick+'\u201d. Please choose another one. ':'Do you want your name in one of our YouTube Shorts? ');
+      p.append('Use a nickname, not your full name. Anyone can see it. ');const a=el('a',null,'Details');a.href='privacy.html#pilots';a.target='_blank';a.rel='noopener';p.appendChild(a);
+      form(()=>P.state==='refused'?pilotDo(async()=>{pilotSet(await pilotCall('pilot_forget'));P.skip=true;store('cog-pilot',P);}):(P.skip=true,PL.err='',store('cog-pilot',P),renderPilot()));}
+    else if(P.state==='none')btn('Show my name in a Short',()=>{P.skip=false;PL.err='';store('cog-pilot',P);renderPilot();});
+    else if(P.state==='removing')note('Your name is deleted from our list. We will also delete the Short of '+day+'.');
+    else{
+      note(P.state==='waiting'?'Thank you, '+P.nick+'! We check every name first, then it goes into a Short.':P.state==='planned'?'Your name, '+P.nick+', will be in the Short of '+day+'.':'Your name, '+P.nick+', is in the Short of '+day+'.');
+      box.lastChild.append(' Please don\u2019t tell anyone how the story ends.');
+      if(P.state==='shown'&&YT_SHORTS)btn('Watch our Shorts',()=>window.open(YT_SHORTS,'_blank','noopener'),'yes');
+      btn(PL.sure?'Tap again to remove it':'Remove my name',()=>{if(!PL.sure){PL.sure=true;renderPilot();return;}pilotDo(async()=>{pilotSet(await pilotCall('pilot_forget'));P.skip=true;store('cog-pilot',P);});});}
+  }
+  if(PL.busy)note('One moment\u2026');else if(PL.err)box.appendChild(el('p','fr-err',PL.err));
+  if(row.childNodes.length)box.appendChild(row);
+  /* what became of a name: asked again when the menu opens, at most every ten minutes, and only by players who gave one */
+  if(P.no&&P.state!=='none'&&!PL.busy&&Date.now()-P.at>6e5&&!FILM_Q){P.at=Date.now();pilotCall('pilot_me').then(r=>{if(pilotSet(r))renderPilot();}).catch(()=>{});}
+}
 $('frInvite').addEventListener('click',async()=>{
   const url=SHARE_URL+'?ref=invite&join='+NET.group,t='Fly today’s route in Canyon of Glass and join my league: '+url,b=$('frInvite');
   try{if(navigator.share){await navigator.share({text:t});track('share',{what:'invite',how:'sheet'});return;}}catch(e){if(e&&e.name==='AbortError')return;}
@@ -3041,6 +3082,8 @@ function filmStart(day,plan){
   /* a vertical film is a Short: YouTube covers its bottom fifth and right edge, its links do not work, and viewers do not
      tap through, so a steady line says where the game is, and the closing card points to the channel page */
   const tall=innerHeight>innerWidth;de.classList.toggle('portrait',tall);if(tall)$('filmEnd').children[2].textContent='Link on our channel page';
+  /* a player who finished the story and asked to be named (tools/factory/pilots.js) */
+  $('filmPilot').hidden=!pl.pilot;if(pl.pilot)$('filmPilot').textContent='Pilot '+pl.pilot.no+', '+pl.pilot.nick+', finished the story.';
   if(duel){$('tagT').textContent='A friend\u2019s run';$('tagS').textContent='Flown again, beside you, as a ghost';$('filmTag').style.opacity=0;}
   $('filmTitle').style.opacity=stunts||pilot?0:1;$('filmEnd').style.opacity=0;FILM.nose=false;FILM.hide=false;touchBoost=false;$('rw').hidden=true;
   if(stunts)stuntStart();

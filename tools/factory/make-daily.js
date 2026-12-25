@@ -15,7 +15,8 @@
 //   --format: the film's format instead of the day's
 //   --title, --sub: the opening card's words instead of the Daily Run's; --style chase|angle|drone|cycle (cycle changes
 //   camera every 12 s); --music N: the soundtrack's least intensity (0 to 7, default 4); --no-audio: a silent film;
-//   --maxrate: the video bitrate cap (default 3500k)
+//   --maxrate: the video bitrate cap (default 3500k); --no-pilot: no player's name on the closing card;
+//   --pilot 14,Maria: try a name on the closing card (for a look, not for publishing)
 // The sound is the game's own synth, recorded on the film's clock (see filmAudio in game.js). If that fails, the film is
 // made silent rather than not at all.
 const { chromium } = require('playwright');
@@ -23,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { dailyNum, captions } = require('./captions');
+const pilots = require('./pilots');
 
 const arg = {};
 for (let i = 2; i < process.argv.length; i++) {
@@ -61,14 +63,22 @@ const base = 'daily-' + day;
   for (const k of ['title', 'sub', 'style']) if (typeof arg[k] === 'string') opts[k] = arg[k];
   if (typeof arg.format === 'string') opts.fmt = arg.format;
   if (arg.music != null) opts.music = Number(arg.music);
+  // a player who finished the story and asked to be named, once the owner has approved the name. Never printed: the logs
+  // of this repository are public
+  if (!arg['no-end'] && !arg['no-pilot']) {
+    const p = typeof arg.pilot === 'string' ? pilots.clean({ no: parseInt(arg.pilot, 10), nick: arg.pilot.split(',').slice(1).join(',') }) : arg.offline ? null : await pilots.short(day);
+    if (p) opts.pilot = p;
+    console.log(p ? 'with a pilot on the closing card' : 'no pilot on the closing card');
+  }
   const plan = await page.evaluate(([d, o]) => { window.__film.start(d, o); return window.__film.info(); }, [day, opts]);
   const SECS = Number(arg.seconds) || plan.secs || 15;
-  const FRAMES = Math.round(FPS * SECS);
+  const LEN = SECS + (opts.pilot ? 1 : 0);   // a name on the closing card gets a second more to be read
+  const FRAMES = Math.round(FPS * LEN);
   const PRE = arg.preroll != null ? Number(arg.preroll) : plan.preroll != null ? plan.preroll : 6;
   const END = arg['no-end'] ? 1e9 : SECS;   // the closing card fades in over the last 2.6 s of the clip
   console.log(`Daily Run #${day}: ${plan.fmt === 'stunts' ? 'stunt reel (' + plan.stunts.join(', ') + ')' : 'route'}, ${plan.look}, ${plan.style}, ${SECS} s`);
   await page.evaluate((n) => { window.__noRender = true; for (let i = 0; i < n; i++) window.__film.step(1000 / 30, 0, 15); window.__noRender = false; }, Math.round(PRE * FPS));
-  const audio = !arg['no-audio'] && await page.evaluate((s) => window.__film.audio(s), SECS).catch(() => false);
+  const audio = !arg['no-audio'] && await page.evaluate((s) => window.__film.audio(s), LEN).catch(() => false);
   console.log(audio ? 'recording sound' : 'no sound');
 
   const shots = [];

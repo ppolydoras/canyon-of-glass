@@ -125,4 +125,5 @@ jobs:
           fi
           gh issue comment "$N" --body "@${{ github.repository_owner }} Daily Run #$DAY is on YouTube: https://youtube.com/shorts/$ID
 
-          Set its related video now: https://studio.youtube.com/video/$ID/edit"
+          Set its related video now: https://studio.youtube.com/video/$ID/edit
+          $(node tools/factory/pilots.js todo)"
