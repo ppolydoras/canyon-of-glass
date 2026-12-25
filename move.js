@@ -4,7 +4,7 @@
    each address, so the progress goes along in the part of the link after #, which browsers never send to a server.
    At the new address it saves that progress before the game reads it, and takes it out of the address bar at once. */
 (function(){
-const MOVED=false;   // the switch: true sends everyone who opens the old address to the new one
+const MOVED=true;    // the switch: true sends everyone who opens the old address to the new one
 const OLD='ppolydoras.github.io',FOLDER='/canyon-of-glass',NEW='canyonofglass.com',MARK='#progress=',MAX=400000;
 const isObj=s=>{try{const v=JSON.parse(s);return !!v&&typeof v==='object'&&!Array.isArray(v);}catch(e){return false;}};
 const flights=s=>{try{return Number(JSON.parse(s).runs)||0;}catch(e){return 0;}};
