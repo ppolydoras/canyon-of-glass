@@ -34,7 +34,7 @@ const sum = (rows, k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
     `Came back the next day: ${pct(sum(done, 'next_day'), sum(done, 'new_players'))} · within 7 days: ${pct(sum(co, 'within_week'), sum(co, 'new_players'))}`,
     `Runs: ${sum(days, 'runs')} · median run: ${med == null ? 'n/a' : Math.floor(med / 60) + ':' + String(Math.round(med % 60)).padStart(2, '0')} · shares: ${sum(days, 'shares')}`,
     `Top channels: ${(s.channels || []).slice(0, 4).map((c) => `${c.channel} ${c.players} (${pct(c.returned, c.players)} back)`).join(', ') || 'none yet'}`,
-    'Full page: https://ppolydoras.github.io/canyon-of-glass/stats.html',
+    'Full page: https://canyonofglass.com/stats.html',
   ];
   const text = lines.join('\n');
   console.log(text);

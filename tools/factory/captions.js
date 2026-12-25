@@ -1,6 +1,6 @@
 // Captions for each platform, by Daily Run number. Every link carries a channel tag (?ref=) for the stats page.
 // Public posts never name players.
-const URL = 'https://ppolydoras.github.io/canyon-of-glass/';
+const URL = 'https://canyonofglass.com/';
 const EPOCH = Date.UTC(2026, 11, 5); // Daily Run #1
 
 // Day N is the date (in the time zone of the machine running this) minus 5 Dec 2026, plus 1, as in the game.
