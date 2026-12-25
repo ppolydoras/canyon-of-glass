@@ -33,7 +33,7 @@ Play it at https://canyonofglass.com/
 
 - `index.html`: the page and its markup. It loads three.js r128 from cdnjs.
 - `style.css`: all styles.
-- `move.js`: takes visitors and their saved progress from the old address (GitHub Pages) to canyonofglass.com. It does nothing until `MOVED` in its first lines is set to `true`; do that only when the game works at the new address.
+- `move.js`: takes visitors and their saved progress from the old address (GitHub Pages) to canyonofglass.com. `MOVED` in its first lines is the switch; it has been on since 26 December 2026.
 - `404.html` and `_redirects`: the page for wrong links, and the rule that sends `canyonofglass.com/canyon-of-glass/…` to the same page without that folder. Cloudflare Pages publishes `main` at canyonofglass.com; GitHub Pages must stay on, because it serves the old address.
 - `game.js`: the game. The posters on the billboards are drawn in code: change the list in `drawPosters` to change the city's adverts.
 - `stats.html`: the play statistics page (totals only), at https://canyonofglass.com/stats.html
