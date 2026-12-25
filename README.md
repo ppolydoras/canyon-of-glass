@@ -33,6 +33,7 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 
 - `index.html`: the page and its markup. It loads three.js r128 from cdnjs.
 - `style.css`: all styles.
+- `move.js`: takes visitors and their saved progress from the old address (GitHub Pages) to canyonofglass.com. It does nothing until `MOVED` in its first lines is set to `true`; do that only when the game works at the new address.
 - `game.js`: the game. The posters on the billboards are drawn in code: change the list in `drawPosters` to change the city's adverts.
 - `stats.html`: the play statistics page (totals only), at https://ppolydoras.github.io/canyon-of-glass/stats.html
 - `manifest.webmanifest`, `icon.svg`, `icon-*.png`: install to home screen.
