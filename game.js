@@ -2442,7 +2442,7 @@ async function raceFriend(r){
    A tap asks the server for the next free number (setup in supabase/pilots.sql). A name for one of our Shorts is a second,
    separate yes, and it can be taken back. Until the first tap nothing is sent. */
 const PILOT=load('cog-pilot',{no:0,nick:'',state:'',day:0,skip:false,at:0}),PL={busy:false,err:'',sure:false};
-const YT_SHORTS='';   // the channel's Shorts page; empty: no button
+const YT_SHORTS='https://www.youtube.com/@canyonofglass/shorts';
 function pilotSet(r){if(!r)return false;PILOT.no=r.no;PILOT.nick=r.nick||'';PILOT.state=r.state;PILOT.day=r.day||0;PILOT.at=Date.now();store('cog-pilot',PILOT);return true;}
 const pilotCall=(f,body)=>sb('/rest/v1/rpc/'+f,{method:'POST',body:body||{}});
 async function pilotDo(fn){if(PL.busy)return;PL.busy=true;PL.err='';PL.sure=false;renderPilot();
@@ -2471,7 +2471,7 @@ function renderPilot(){
     else{
       note(P.state==='waiting'?'Thank you, '+P.nick+'! We check every name first, then it goes into a Short.':P.state==='planned'?'Your name, '+P.nick+', will be in the Short of '+day+'.':'Your name, '+P.nick+', is in the Short of '+day+'.');
       box.lastChild.append(' Please don\u2019t tell anyone how the story ends.');
-      if(P.state==='shown'&&YT_SHORTS)btn('Watch our Shorts',()=>window.open(YT_SHORTS,'_blank','noopener'),'yes');
+      if(P.state==='shown')btn('Watch our Shorts',()=>window.open(YT_SHORTS,'_blank','noopener'),'yes');
       btn(PL.sure?'Tap again to remove it':'Remove my name',()=>{if(!PL.sure){PL.sure=true;renderPilot();return;}pilotDo(async()=>{pilotSet(await pilotCall('pilot_forget'));P.skip=true;store('cog-pilot',P);});});}
   }
   if(PL.busy)note('One moment\u2026');else if(PL.err)box.appendChild(el('p','fr-err',PL.err));
