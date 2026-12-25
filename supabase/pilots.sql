@@ -131,3 +131,6 @@ revoke all on function public.pilot_today(), public.pilot_plan(), public.pilot_s
   public.pilot_name(text), public.pilot_forget(), public.pilot_short(int), public.pilots_todo() from public, anon, authenticated;
 grant execute on function public.pilot_me(), public.pilot_join(), public.pilot_name(text), public.pilot_forget() to authenticated;
 grant execute on function public.pilot_short(int), public.pilots_todo() to anon, authenticated;
+
+-- Tell the API about the new functions at once instead of waiting for it to notice.
+notify pgrst, 'reload schema';
