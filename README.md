@@ -42,6 +42,7 @@ Play it at https://ppolydoras.github.io/canyon-of-glass/ once GitHub Pages is on
 - `kit.html`: today's post kit (video and captions), made by the Daily content workflow.
 - `tools/factory/`: the scripts that film the Daily Run, post it, write the weekly report, and check that the game starts.
 - `supabase/schema.sql`: the database for leagues, ghosts and statistics. Run it in the Supabase SQL Editor; running it again is safe.
+- `supabase/pilots.sql`: the database for pilot numbers (see below). Run it after `schema.sql`; running it again keeps every number and name.
 
 Progress is saved in the browser's local storage. A first visit opens straight into a dive; open the game in a private window to see it again.
 
@@ -61,6 +62,18 @@ On every push the **Check the game** workflow (`.github/workflows/check-game.yml
 If the version on `main` fails, the workflow opens an issue that mentions the owner, so GitHub emails it, and closes the issue when a later version passes. It raises the alarm; it does not stop a version from going live. To check before that, push to a branch first: the check runs there too.
 
 To run it by hand: `cd tools/factory && npm ci && npx playwright install chromium && cd ../.. && node tools/factory/check-game.js`. It leaves screenshots and a report in `out-check/`.
+
+## Pilot numbers
+
+A player who finishes the story can tap for a pilot number (the first one is Pilot 3) and, with a second yes, have a nickname shown on the closing card of one daily Short: "Pilot 14, Maria, finished the story." The number and the name live in the table `pilots` (`supabase/pilots.sql`); players can only reach their own row, and only through its functions.
+
+Nothing is shown before the owner approves it. In the Supabase Table Editor, open `pilots`:
+
+- **A name is waiting** when a row has a `nick` and no tick. Set `approved` to true, or `refused` to true: then the player is asked for another name. An approved name gets the next free day by itself (`short_day`, the number of that Daily Run), one name a day. Refuse full names, insults and anything that gives the ending away.
+- **A Short has to go** when `remove_day` has a number: the player wants the name removed, but that day's Short is already out. Delete the Short on YouTube and the release `daily-<number>` here, then set `remove_day` to NULL.
+- **A day's Short failed?** Set `approved` to false and then to true again: the name gets a new day.
+
+The daily reminder on GitHub says how many names wait and how many Shorts have to go. It never shows a name, because issues and logs here are public. `tools/factory/pilots.js` reads the day's name while the Short is filmed; try a name on the card with `node tools/factory/make-daily.js --pilot 14,Maria`.
 
 ## Automated distribution
 

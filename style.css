@@ -304,6 +304,20 @@ body.free #clock,body.free #mission{display:none}
 .story button:focus-visible{outline:2px solid #ffb347;outline-offset:2px}
 #intro .story .says{flex:1 1 100%;margin:0 0 2px;max-width:none;font:700 17px/1.3 var(--display);color:var(--ink);background:rgba(0,0,0,.3)}
 #intro #stNext{flex:1;margin:0;max-width:none;font:400 12px/1.5 var(--data);color:var(--ink)}
+/* the pilot number of a player who finished the story */
+#intro .pilot{display:block;padding:9px 10px 10px}
+#intro .pilot[hidden]{display:none}
+#intro .pilot b{display:block;font:700 20px/1.2 var(--display);letter-spacing:.02em;color:var(--ink)}
+#intro .pilot b+.row{margin-top:8px}
+#intro .pilot p{margin:4px 0 8px;max-width:none;font:400 12px/1.5 var(--data);color:var(--ink)}
+#intro .pilot p.fr-err{color:var(--ember)}
+#intro .pilot a{color:#ffb347;pointer-events:auto}
+.pilot .row{display:flex;flex-wrap:wrap;gap:8px}
+.pilot .row input{flex:1 1 180px;min-width:0;pointer-events:auto;user-select:text;-webkit-user-select:text;font:500 16px var(--data);color:var(--ink);background:rgba(0,0,0,.35);border:1px solid var(--line);padding:8px 10px}
+.pilot .row input:focus-visible{outline:2px solid #ffb347;outline-offset:1px}
+.pilot .row button{font-size:14px;padding:9px 14px}
+.pilot .row button.yes{background:#ffb347;border-color:#ffb347;color:var(--night)}
+.pilot button:disabled{opacity:.5;cursor:default}
 @media (max-width:640px){#radio{max-width:calc(100vw - 32px)}#stName{flex:1}#intro #stNext{order:1;flex:1 1 100%}#stLine{order:2}}
 @media (pointer:coarse){#radio{bottom:calc(14px + env(safe-area-inset-bottom,0px));font-size:15px;max-width:min(52vw,400px)}}
 @media (pointer:coarse) and (orientation:portrait){#radio{top:27%;bottom:auto;max-width:calc(100vw - 48px)}}
@@ -409,6 +423,8 @@ body.end #radio{top:auto;bottom:calc(2.5vh + env(safe-area-inset-bottom,0px));ma
 .film #filmReplay{top:3%;left:16px;right:auto;padding:7px 12px 6px;background:#d4202c;color:#fff;text-shadow:none;font:700 clamp(16px,4.4vw,24px)/1 var(--display);letter-spacing:.14em;text-transform:uppercase}
 .filmcard b{display:block;font:700 clamp(44px,13vw,96px)/.95 var(--display);text-transform:uppercase;letter-spacing:.02em}
 .filmcard span{display:block;margin-top:12px;font:500 clamp(18px,5vw,30px)/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase}
+.filmcard strong{display:block;width:fit-content;max-width:88%;margin:20px auto 0;padding:9px 16px 10px;background:#ffb347;color:var(--night);text-shadow:none;font:700 clamp(18px,5vw,30px)/1.15 var(--display);letter-spacing:.02em;overflow-wrap:anywhere;text-wrap:balance}
+.filmcard strong[hidden]{display:none}
 .filmcard em{display:block;margin-top:14px;font:500 clamp(14px,3.6vw,22px)/1.2 var(--data);font-style:normal;color:var(--ring)}
 /* films hide the controls; all but the pilot's view hide the instruments and pop-ups too */
 .film #coach,.film #radio,.film #hint,.film #pauseBtn,.film #levelBtn,.film #boost,.film #brakeBtn,.film #stick,.film #draft,.film #dbg{display:none!important}
