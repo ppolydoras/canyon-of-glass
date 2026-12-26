@@ -61,16 +61,18 @@ async function already(auth, day, title) {
   return hit ? { id: hit.snippet.resourceId.videoId, title: hit.snippet.title } : null;
 }
 
-// how the channel's newest uploads are doing: id, state, publish time, length and size (reads only)
+// how the channel's newest uploads (50 at most) are doing: id, state, publish time, length, size and the game's address in
+// the description (reads only)
 async function check(auth) {
   const ch = await ok(await fetch(API + '/youtube/v3/channels?part=contentDetails&mine=true', { headers: auth }), 'YouTube channel');
   const list = ch.items[0].contentDetails.relatedPlaylists.uploads;
-  const items = await ok(await fetch(API + '/youtube/v3/playlistItems?part=contentDetails&maxResults=10&playlistId=' + encodeURIComponent(list), { headers: auth }), 'YouTube uploads');
+  const items = await ok(await fetch(API + '/youtube/v3/playlistItems?part=contentDetails&maxResults=50&playlistId=' + encodeURIComponent(list), { headers: auth }), 'YouTube uploads');
   const ids = (items.items || []).map((it) => it.contentDetails.videoId).join(',');
   const v = await ok(await fetch(API + '/youtube/v3/videos?part=snippet,status,contentDetails,fileDetails,processingDetails&id=' + ids, { headers: auth }), 'YouTube videos');
   for (const x of v.items || []) {
-    const st = x.status || {}, fd = x.fileDetails || {};
-    console.log(`- youtube: ${x.id} | ${st.privacyStatus}${st.publishAt ? ' until ' + st.publishAt : ''} | ${st.uploadStatus}${st.failureReason || st.rejectionReason ? ' (' + (st.failureReason || st.rejectionReason) + ')' : ''} | processing ${(x.processingDetails || {}).processingStatus} | ${(x.contentDetails || {}).duration} | ${fd.fileSize || '?'} bytes | ${x.snippet.title}`);
+    const st = x.status || {}, fd = x.fileDetails || {}, text = x.snippet.description || '';
+    const link = [text.includes('ppolydoras.github.io') && 'OLD address', text.includes('canyonofglass.com') && 'new address'].filter(Boolean).join(' and ') || 'no address';
+    console.log(`- youtube: ${x.id} | ${st.privacyStatus}${st.publishAt ? ' until ' + st.publishAt : ''} | ${st.uploadStatus}${st.failureReason || st.rejectionReason ? ' (' + (st.failureReason || st.rejectionReason) + ')' : ''} | processing ${(x.processingDetails || {}).processingStatus} | ${(x.contentDetails || {}).duration} | ${fd.fileSize || '?'} bytes | ${link} | ${text.length} characters | ${x.snippet.title}`);
   }
   return { checked: (v.items || []).length };
 }
