@@ -1372,6 +1372,9 @@ window.addEventListener('keydown',e=>{if(typing(e))return;keys[e.code]=true;
   if(S.mode==='fly'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();});
 window.addEventListener('keyup',e=>{keys[e.code]=false;});
 window.addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
+/* inside a portal's page (itch.io, Game Jolt), the click on its full-screen button moves the keyboard to that page.
+   The game's window changes size at that moment, so take the keyboard back. */
+if(window.parent!==window)window.addEventListener('resize',()=>{if(!document.hasFocus())window.focus();});
 /* touch: a floating stick appears under the thumb, with a dead zone and a soft response curve;
    drag past the rim and the stick follows the thumb so it is never lost */
 const ASSIST=COARSE;   // wider catch and pick-up ranges, for thumbs on glass
