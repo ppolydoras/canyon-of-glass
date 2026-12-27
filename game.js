@@ -2236,6 +2236,49 @@ function draftChoices(){
     out.push(pool.splice(i,1)[0]);}
   return out;
 }
+/* the upgrades are three pieces of broken black glass. Each shows its own picture, a jet over the city against a burning
+   sky, cracked where the jet is. Drawn as SVG in a 420 x 376 field: x,y is the middle of the cracks, sky the colours from
+   top to bottom, art what the upgrade does. The two halves of the picture sit a little apart, as in broken glass. */
+const JETP='0,-70 8,-30 14,-14 60,26 60,38 16,30 12,52 28,66 28,72 0,66 -28,72 -28,66 -12,52 -16,30 -60,38 -60,26 -14,-14 -8,-30',NIGHT='#07080c';
+const gJet=(x,y,z,a=0,o='')=>'<polygon points="'+JETP+'" fill="'+NIGHT+'" transform="translate('+x+' '+y+') rotate('+a+') scale('+z+')" '+o+'/>';
+const gLine=(d,c,w,o='')=>'<path d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+w+'" '+o+'/>';
+const gRays=(x,y,n,r0,r1,f)=>Array.from({length:n},(_,i)=>{const a=i*6.2832/n+.2,p=r0+i%3*14,q=r1+i%4*30;return f(x+p*Math.cos(a),y+p*Math.sin(a),x+q*Math.cos(a+.1),y+q*Math.sin(a+.1),i);}).join('');
+const GLASS={
+ magnet:{x:210,y:150,sky:['#7a1c10','#ff6a1f'],art:gRays(210,150,11,52,150,(a,b,c,d,i)=>gLine('M'+a+' '+b+'L'+c+' '+d,'#ffd9a0',2+i%3,'stroke-linecap="round"'))+gJet(210,150,.74,18)},
+ wide:{x:206,y:132,sky:['#3a1a2c','#ff8a4a'],art:'<ellipse cx="206" cy="132" rx="128" ry="98" fill="none" stroke="'+NIGHT+'" stroke-width="20"/><ellipse cx="206" cy="132" rx="128" ry="98" fill="none" stroke="#ffe2b8" stroke-width="7"/>'+gJet(206,136,.8,0)},
+ razor:{x:158,y:120,sky:['#33415e','#e8eefc'],art:'<path d="M222 0h70v376h-70z" fill="'+NIGHT+'"/>'+gLine('M222 0V376','#fff',3)+gJet(156,122,1.05,8)+gLine('M221 104l-18-13M221 118l-30-3M221 132l-22 8','#ff6a1f',4,'stroke-linecap="round"')},
+ burner:{x:250,y:96,sky:['#8a2f0c','#ffb03a'],art:'<path d="M250 130L190 330 250 280 310 330z" fill="#ff5a1a"/><path d="M250 130L226 270 250 236 274 270z" fill="#ffe9b8"/>'+gJet(250,96,.95)},
+ fever:{x:212,y:128,sky:['#2a0710','#c8142a'],art:'<circle cx="212" cy="128" r="104" fill="#ff4a2a"/><circle cx="212" cy="128" r="76" fill="#ff9a3c"/><circle cx="212" cy="128" r="48" fill="#ffe9b8"/>'+gJet(212,130,.98,-24)},
+ reflex:{x:252,y:118,sky:['#1c1c3c','#9a8fd0'],art:gJet(92,190,.8,58,'opacity=".28"')+gJet(142,168,.86,50,'opacity=".45"')+gJet(196,144,.92,38,'opacity=".7"')+gJet(252,116,1,18)},
+ second:{x:210,y:134,sky:['#141c30','#7f9cc8'],art:gLine('M126 88A98 98 0 1 0 210 36','#ffe2b8',13)+'<path d="M214 4V70L162 37z" fill="#ffe2b8"/>'+gJet(212,138,.82,-14)},
+ golden:{x:210,y:128,sky:['#2c1604','#c87a10'],art:'<path d="M52 128Q210-32 368 128Q210 288 52 128z" fill="#ffe2a0"/><circle cx="210" cy="128" r="71" fill="#ffb01f"/><circle cx="210" cy="128" r="71" fill="none" stroke="'+NIGHT+'" stroke-width="7"/>'+gJet(210,130,.74)},
+ lucky:{x:222,y:134,sky:['#0c1c1a','#6f9a6a'],art:'<path d="M134 96A88 76 0 0 1 310 96Q288 80 266 96Q244 80 222 96Q200 80 178 96Q156 80 134 96z" fill="#ffe2b8"/>'+gLine('M134 96L200 170M178 96L210 170M266 96L234 170M310 96L244 170','#ffe2b8',3)+'<path d="M188 166h68v58h-68z" fill="'+NIGHT+'"/><path d="M222 176l6 13 14 1-11 9 4 14-13-8-13 8 4-14-11-9 14-1z" fill="#ffc94a"/>'},
+ keeper:{x:210,y:128,sky:['#1e1410','#d0703a'],art:[[112,166],[210,128],[308,90]].map(([x,y],i)=>'<rect x="-58" y="-27" width="116" height="54" rx="27" fill="none" stroke="'+(i===1?'#ffe2b8':NIGHT)+'" stroke-width="17" transform="translate('+x+' '+y+') rotate(-21)"/>').join('')},
+ dare:{x:212,y:134,sky:['#1a0406','#ff2a1c'],art:gLine('M132 0V92M162 0V54M212 0V48M262 0V62M292 0V104','#ffd9c0',5,'stroke-linecap="round"')+gJet(212,136,1.12,180)},
+ chrono:{x:210,y:128,sky:['#12151f','#8a93a8'],art:'<circle cx="210" cy="128" r="102" fill="#f0e6d0"/>'+Array.from({length:12},(_,i)=>'<path d="M207 34h6v'+(i%3?12:22)+'h-6z" fill="'+NIGHT+'" transform="rotate('+i*30+' 210 128)"/>').join('')+gLine('M210 128L262 158',NIGHT,9)+gJet(210,112,.72)},
+ slip:{x:182,y:132,sky:['#0f1f38','#5f9ad8'],art:'<path d="M286 0h64v376h-64z" fill="'+NIGHT+'"/>'+[0,1,2,3].map(i=>gLine('M'+(262-i*24)+' 376C'+(262-i*24)+' 250 '+(272-i*10)+' 220 '+(272-i*8)+' 0','#e8f2ff',5-i,'opacity="'+(1-i*.2)+'"')).join('')+gJet(178,134,.98,10)}
+};
+const CRACKS=[-168,-131,-96,-52,-20,17,58,97,139];   // the angles of the cracks, and of the pieces the glass breaks into
+const SKYLINE='<path d="M-20 416V46H38V114H78V170H112V416zM312 416V162H352V90H396V31H460V416z" fill="'+NIGHT+'"/>';
+function glassArt(id,i){
+  const g=GLASS[id],x=g.x,y=g.y,at=(a,r)=>(x+r*Math.cos(a)).toFixed(1)+' '+(y+r*Math.sin(a)).toFixed(1),rad=CRACKS.map(a=>a*Math.PI/180);
+  const rays=rad.map((a,n)=>'M'+x+' '+y+'L'+at(a+(n%2?.14:-.14),60+n*13%70)+'L'+at(a,460)).join('');
+  const web=r=>rad.map((a,n)=>(n?'L':'M')+at(a,r*(1+.22*Math.sin(n*2.3)))).join('')+'Z',half=(k,dx,dy)=>'<g clip-path="url(#gl'+i+k+')"><g transform="translate('+dx+' '+dy+')"><path d="M-20-20H460V400H-20z" fill="url(#gl'+i+'s)"/>'+SKYLINE+g.art+'</g></g>';
+  return '<svg class="art" viewBox="0 0 420 376" preserveAspectRatio="xMidYMin slice" aria-hidden="true"><defs><linearGradient id="gl'+i+'s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+g.sky[0]+'"/><stop offset=".62" stop-color="'+g.sky[1]+'"/></linearGradient>'
+    +'<clipPath id="gl'+i+'a"><path d="M0 0H'+(x+20)+'L'+(x-60)+' 376H0z"/></clipPath><clipPath id="gl'+i+'b"><path d="M420 0H'+(x+20)+'L'+(x-60)+' 376H420z"/></clipPath></defs>'
+    +half('a',-5,7)+half('b',6,-5)+'<path class="cr" pathLength="1" d="'+rays+'"/><path class="cr web" pathLength="1" d="'+web(34)+web(88)+'"/></svg>';
+}
+/* the piece you choose breaks along its cracks and flies apart while the flight goes on behind it */
+function shatter(card){
+  const old=$('shards');if(old)old.remove();if(FILM_Q||matchMedia('(prefers-reduced-motion:reduce)').matches||!card.animate)return;
+  const b=card.getBoundingClientRect(),m=card.querySelector('.art').getScreenCTM();if(!m||!b.width)return;const g=GLASS[card.dataset.id],cx=g.x*m.a+m.e-b.left,cy=g.y*m.d+m.f-b.top,R=b.width+b.height;
+  const box=document.createElement('div');box.id='shards';box.setAttribute('aria-hidden','true');box.style.cssText='left:'+b.left+'px;top:'+b.top+'px;width:'+b.width+'px;height:'+b.height+'px';
+  const cut=matchMedia('(pointer:coarse)').matches?CRACKS.filter((_,i)=>i%2<1):CRACKS;   // fewer pieces on phones: each one is a copy of the glass
+  cut.forEach((a,i)=>{const p=a*Math.PI/180,q=(cut[i+1]===undefined?cut[0]+360:cut[i+1])*Math.PI/180,h=(p+q)/2,w=document.createElement('div'),c=card.cloneNode(true),pt=(t,r)=>(cx+r*Math.cos(t))+'px '+(cy+r*Math.sin(t))+'px';
+    c.className+=' piece';c.tabIndex=-1;w.style.clipPath='polygon('+cx+'px '+cy+'px,'+pt(p,R)+','+pt(h,R*1.5)+','+pt(q,R)+')';w.style.transformOrigin=cx+'px '+cy+'px';w.appendChild(c);box.appendChild(w);
+    w.animate([{transform:'none',opacity:1},{transform:'translate('+Math.cos(h)*R*.45+'px,'+Math.sin(h)*R*.45+'px) rotate('+(i%2?16:-16)+'deg) scale(1.3)',opacity:0}],{duration:420,easing:'cubic-bezier(.2,.6,.5,1)',fill:'forwards'});});
+  document.body.appendChild(box);setTimeout(()=>box.remove(),440);
+}
 function openDraft(){dbgTag('upgrade screen');
   if(S.mode==='over'||S.mode==='intro'||S.mode==='replay'||S.draft)return;
   if(S.paused||S.mode!=='fly'){passGate.t=later(.4,openDraft);return;}   // paused, or a crash right behind the gate: the upgrade waits
@@ -2244,13 +2287,11 @@ function openDraft(){dbgTag('upgrade screen');
   const early=S.pick==='early',by=S.p2?' by '+Math.max(.1,Math.abs(S.p2.by)).toFixed(1)+' s':'';
   $('dSub').textContent=early?(S.p2&&S.p2.over?(S.p2.won?'You beat Pilot 2'+by:S.p2.by>0?'Pilot 2 won'+by:'Pilot 2 was first'):'Four gates down'):'Sector '+S.sector+' cleared · +'+Math.max(4,12-2*S.sector)+' s';
   storyDraft(early);
-  const box=$('cards');box.textContent='';
-  ch.forEach((id,i)=>{const d=PERKS[id],l=lv(id)+1,b=document.createElement('button');b.type='button';b.className='card';
-    const nw=!META.seen.includes(id);
-    b.innerHTML='<span class="ck"></span>'+(nw?'<span class="new">New</span>':'')+'<b></b><p></p><span class="pips"><i></i><i></i><i></i></span>';
-    b.querySelector('.ck').textContent=String(i+1);b.querySelector('b').textContent=d.n+(l>1?' '+ROMAN[l]:'');b.querySelector('p').textContent=d.d(l);
-    b.querySelectorAll('.pips i').forEach((p,k)=>{if(k<l)p.className='on';});
-    b.style.animationDelay=(i*.08)+'s';b.addEventListener('click',()=>pickPerk(id));box.appendChild(b);});
+  const box=$('cards');box.textContent='';box.style.setProperty('--n',ch.length);
+  ch.forEach((id,i)=>{const d=PERKS[id],l=lv(id)+1,b=document.createElement('button');b.type='button';b.className='card s'+i;b.dataset.id=id;
+    b.innerHTML='<span class="gl">'+glassArt(id,i)+'<i></i></span><span class="tx"><b></b><span class="ds"></span><span class="lvl">'+(META.seen.includes(id)?'':'<em>New</em>')+'Level '+l+' of 3</span></span><span class="ck" aria-hidden="true">'+(i+1)+'</span>';
+    b.querySelector('b').textContent=d.n;b.querySelector('.ds').textContent=d.d(l);
+    b.style.setProperty('--d',i*.08+'s');b.addEventListener('click',()=>pickPerk(id));box.appendChild(b);});
   $('dNote').textContent=early?(S.ev?'Next: '+EVENTS[S.ev].n+'. '+EVENTS[S.ev].d+' ':'')+'Upgrades last for the rest of this run; the next one comes when you clear the sector.'
     :'Next: sector '+(S.sector+1)+', '+skyOf(S.sector).name+'. A rush event starts after its fourth gate. Upgrades last for the rest of this run.';
   const dr=$('draft');dr.hidden=false;dr.classList.remove('ready');clearTimeout(openDraft.t);openDraft.t=setTimeout(()=>dr.classList.add('ready'),550);
@@ -2258,6 +2299,7 @@ function openDraft(){dbgTag('upgrade screen');
 }
 function pickPerk(id){
   const dr=$('draft');if(!S.draft||!dr.classList.contains('ready'))return;
+  const gone=$('cards').querySelector('[data-id='+id+']');if(gone)shatter(gone);
   P[id]=lv(id)+1;if(!META.seen.includes(id)){META.seen.push(id);store('cog-meta',META);}
   S.draft=false;dr.hidden=true;$('pauseBtn').hidden=false;S.slowT=1;S.inv=Math.max(S.inv,.3);
   if(S.rushSay)later(.9,sayRush);   // the upgrade's name first, then the rush
