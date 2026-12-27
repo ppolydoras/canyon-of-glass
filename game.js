@@ -3050,6 +3050,7 @@ if(!FILM_Q&&storySky()!==ENVS[0])envGo(storySky(),true);   // the menu waits und
 /* a first visit skips the menu and opens on the dive. The first touch or key turns the sound on, since browsers wait for a gesture. */
 if(document.documentElement.classList.contains('first')&&!QS.has('menu')){
   startRun({intro:true});
+  if(window.parent!==window)window.focus();   // inside a portal's page the flight starts without a click, so take the keyboard now
   const wake=()=>{window.removeEventListener('pointerdown',wake,true);window.removeEventListener('keydown',wake,true);
     initAudio();if(A.ctx&&A.ctx.state==='suspended')A.ctx.resume();if(COARSE)goFull();};
   window.addEventListener('pointerdown',wake,true);window.addEventListener('keydown',wake,true);
