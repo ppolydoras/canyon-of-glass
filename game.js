@@ -1424,8 +1424,8 @@ if(window.parent!==window)window.addEventListener('resize',()=>{if(!document.has
    drag past the rim and the stick follows the thumb so it is never lost */
 const ASSIST=COARSE;   // wider catch and pick-up ranges, for thumbs on glass
 /* flight help: levels the plane, lines it up with the street, brakes in hard turns and steers away from walls.
-   Always on with touch and tilt. On a keyboard it is off unless the player asks for it (H or the menu), and it never
-   steers against a key that is held down: the keys always win. */
+   Always on with touch and tilt, where a clear tilt or drag wins. On a keyboard it is off unless the player asks for it
+   (H or the menu), and it never steers against a key that is held down: the keys always win. */
 let HELP=COARSE;
 const helpWanted=()=>COARSE||PREF.help===true;
 function helpSet(v){PREF.help=v;savePref();HELP=helpWanted();renderHelp();if(S.mode==='fly'&&!S.paused)pop('Flight help '+(HELP?'on':'off'),'foc');}
@@ -2091,6 +2091,9 @@ function predict(){
   }
   return null;
 }
+/* the guardian's hand on one axis: v is what the player asks for, a the way out, k how urgent it is. It helps a level hand
+   and a hand that already goes its way; against the player it fades, and from a quarter of full tilt or drag it lets go */
+function guard(v,a,k){const w=v*a<0?k*Math.max(0,1-Math.abs(v)/.25):k;return Math.max(-1,Math.min(1,v*(1-w*.7)+a*w*1.3));}
 /* is the straight line to the gate free of buildings? */
 function clearLine(G){for(const f of [.25,.5,.75,.92]){if(boxDist(pos.x+(G.x-pos.x)*f,pos.y+(G.y-pos.y)*f,pos.z+(G.z-pos.z)*f)<4)return false;}return true;}
 function explode(){dbgTag('crash');
@@ -2912,11 +2915,11 @@ function frame(now){
     S.boost=Math.max(0,Math.min(1,S.boost+(boosting?-.26/(1+.35*lv('burner')):.04*(1+.5*lv('burner')))*dt));
     S.focus=Math.max(0,Math.min(1,S.focus+(focusing?-.3*rdt:.012*(1+.5*lv('reflex'))*rdt)));
     /* the guardian: it rides along with flight help, and comes with the Reflex upgrade without it. It slows time; it steers
-       only with help on and never while a steering key is down */
+       only with help on, never while a steering key is down and never against a clear tilt or drag */
     if(S.inv<=0&&(HELP||lv('reflex'))&&S.focus>.03){
       const th=predict();
       if(th){if(S.reflexT<=0)tone(160,.4,.12,'sine',60);S.reflexT=.22;S.focus=Math.max(0,S.focus-rdt*.55*(1-.3*lv('reflex')));
-        if(HELP&&!keyed){const k=Math.min(1,(1-th.tq/.6)*1.6+.25);autoB=Math.max(autoB,k*.8);ix=Math.max(-1,Math.min(1,ix*(1-k*.7)+th.ax*k*1.3));iy=Math.max(-1,Math.min(1,iy*(1-k*.7)+th.ay*k*1.3));}}
+        if(HELP&&!keyed){const k=Math.min(1,(1-th.tq/.6)*1.6+.25);autoB=Math.max(autoB,k*.8);ix=guard(ix,th.ax,k);iy=guard(iy,th.ay,k);}}
     }
     /* flight help: the stick (or the keys) asks for a turn and a climb angle;
        let go and the plane levels out, lines up with the street and leans towards the gate */
