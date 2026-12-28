@@ -23,11 +23,11 @@ Play it at https://canyonofglass.com/
 
 **Keyboard:** S / ↓ pull up · W / ↑ push down · A D / ← → bank · Shift afterburner · Space airbrake (tighter turns) · F focus (slow time) · 1 2 3 pick an upgrade · H flight help on or off · P pause · M mute · I swap pitch direction
 
-**Flight help** levels the plane, brakes in hard turns and steers you away from walls. Phones always have it. On a keyboard it is off until you turn it on with H or the switch on the start screen, and it never steers against a key you are holding.
+**Flight help** levels the plane, brakes in hard turns and steers you away from walls. Phones always have it, and it never steers against a clear tilt or drag. On a keyboard it is off until you turn it on with H or the switch on the start screen, and it never steers against a key you are holding.
 
 **Finding the way:** the marker slides along the street ahead of you and settles on the gate. Its label says which way the next corner turns and how far it is, and yellow arrows hang at the corner.
 
-**Phone:** drag anywhere to steer. Let go and the plane levels out and lines up with the street. A hard turn brakes by itself, and a guardian slows time and steers you away from walls and helicopters. BOOST and BRAKE sit under the left thumb. Choose "Tilt phone" on the start screen to steer by tilting; on iPhone, Safari asks for motion access when you tap Fly.
+**Phone:** drag anywhere to steer. Let go and the plane levels out and lines up with the street. A hard turn brakes by itself, and a guardian slows time before a crash and steers you away from walls and helicopters, unless you clearly steer the other way. BOOST and BRAKE sit under the left thumb. Choose "Tilt phone" on the start screen to steer by tilting; on iPhone, Safari asks for motion access when you tap Fly.
 
 ## Files
 
