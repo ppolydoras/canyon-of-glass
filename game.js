@@ -45,19 +45,22 @@ window.addEventListener('resize',resize);resize();
 const V3=THREE.Vector3;
 const U={sunDir:{value:new V3(0,1,0)},sunCol:{value:new V3()},ambCol:{value:new V3()},skyHor:{value:new V3()},skyMid:{value:new V3()},skyZen:{value:new V3()},
   camPos:{value:new V3()},time:{value:0},night:{value:0},lamp:{value:0},fogK:{value:.0002},cloud:{value:.5},shadowK:{value:1},flash:{value:0},wet:{value:0},
-  stars:{value:0},disc:{value:new THREE.Vector2(.99988,40)},hmap:{value:null},camCell:{value:new THREE.Vector2()},density:{value:1},blockTex:{value:null}};
+  stars:{value:0},disc:{value:new THREE.Vector2(.99988,40)},hmap:{value:null},topY:{value:700},camCell:{value:new THREE.Vector2()},density:{value:1},blockTex:{value:null}};
 
 /* ---------- shared GLSL ---------- */
 const COMMON=`
 precision highp float;
 #define SHN ${COARSE?8:14}
 #define SHG ${COARSE?'1.99':'1.45'}
+#define RFS ${COARSE?5:10}
+#define RFSTEP ${COARSE?'30.':'17.'}
+#define RFD ${COARSE?'600.':'1000.'}
 #define RFN ${COARSE?4:7}
 #define RFG ${COARSE?'2.6':'1.75'}
 ${GL2?'':'#define textureLod(s,uv,l) texture2D(s,uv)\n#define textureGrad(s,uv,a,b) texture2D(s,uv)'}
 uniform vec3 sunDir,sunCol,ambCol,skyHor,skyMid,skyZen,camPos;
 uniform float time,night,lamp,fogK,cloud,shadowK,flash,wet;
-uniform sampler2D hmap;
+uniform sampler2D hmap;uniform float topY;
 const float CELL=${CELL}.0;const float HALF=${HALF}.0;const float NB=${N}.0;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -76,10 +79,12 @@ vec3 skyBase(vec3 d){
   return c;
 }
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
+vec3 grade(vec3 x){float l=dot(x,vec3(.299,.587,.114));x=mix(vec3(l),x,1.12);x=mix(x,x*x*(3.-2.*x),.42);
+  return x+mix(vec3(-.012,.0,.022),vec3(.022,.006,-.02),smoothstep(.15,.85,l))*(1.-night);}
 vec3 finish(vec3 col,vec3 V,float dist){
   float f=1.-exp(-dist*fogK);
   col=mix(col,skyBase(vec3(V.x,.035,V.z)),f);
-  return pow(aces(col),vec3(1./2.2));
+  return grade(pow(aces(col),vec3(1./2.2)));
 }
 vec3 ambient(){return ambCol+flash*vec3(.8,.85,1.);}
 /* sun visibility: march the city height map towards the light */
@@ -88,7 +93,7 @@ float rayVis(vec3 p,vec3 L,int steps,float t0,float grow){
   float vis=1.,t=t0;
   for(int i=0;i<16;i++){
     if(i>=steps)break;
-    vec3 q=p+L*t;if(q.y>700.)break;
+    vec3 q=p+L*t;if(q.y>topY||vis<.01)break;   // above every roof, or already in full shadow
     float h=hAt(q.xz,log2(1.+t*.03));
     vis=min(vis,clamp((q.y-h)/(1.5+t*.06)+1.,0.,1.));
     t*=grow;
@@ -119,7 +124,7 @@ void main(){vec3 d=normalize(vDir);vec3 c=skyBase(d);
     c=mix(c,lit,cover*.88);
   }
   if(d.y<0.)c=mix(c,skyHor*.08,smoothstep(0.,-.04,d.y));
-  gl_FragColor=vec4(pow(aces(c),vec3(1./2.2)),1.);
+  gl_FragColor=vec4(grade(pow(aces(c),vec3(1./2.2))),1.);
 }`});
 const sky=new THREE.Mesh(new THREE.SphereGeometry(9000,32,16),skyMat);sky.renderOrder=-1;sky.frustumCulled=false;scene.add(sky);
 
@@ -190,7 +195,7 @@ const count=boxes.length/7;
    const tz0=Math.max(0,Math.ceil((z0+HALF)/TS-.5)),tz1=Math.min(HS-1,Math.floor((z1+HALF)/TS-.5));
    for(let tz=tz0;tz<=tz1;tz++)for(let tx=tx0;tx<=tx1;tx++){const i=tz*HS+tx;if(hd[i]<hv)hd[i]=hv;}}
  const ht=new THREE.DataTexture(hd,HS,HS,GL2?THREE.RedFormat:THREE.LuminanceFormat);ht.generateMipmaps=true;ht.minFilter=THREE.LinearMipmapLinearFilter;ht.magFilter=THREE.LinearFilter;ht.needsUpdate=true;
- U.hmap.value=ht;}
+ U.hmap.value=ht;let top=340;for(let k=0;k<count;k++)if(boxes[k*7+2]>=3&&boxes[k*7+3]>=3)top=Math.max(top,boxes[k*7+4]+boxes[k*7+5]);U.topY.value=top+4;}   // no light ray is followed above the tallest roof
 
 /* ---------- buildings ---------- */
 const bGeo=new THREE.BoxGeometry(1,1,1);
@@ -284,7 +289,7 @@ void main(){
     float u=(xf?vLocal.z:vLocal.x)*W;
     float v=vWorld.y,top=(.5-vLocal.y)*vScale.y,base0=v-(vLocal.y+.5)*vScale.y;
     /* four facade families: curtain wall, masonry with punched windows, vertical piers, ribbon windows */
-    float ty=floor(fract(seed*7.31)*4.);
+    float tq=fract(seed*7.31);float ty=tq<.52?0.:tq<.68?1.:tq<.84?2.:3.;
     float isC=step(ty,.5),isM=step(.5,ty)*step(ty,1.5),isP=step(1.5,ty)*step(ty,2.5),isR=step(2.5,ty);
     float corner=isC*.3+isM*1.6+isP*1.+isR*.9;
     float bv=fract(seed*3.17);
@@ -305,19 +310,33 @@ void main(){
     float inF=step(corner,W*.5-abs(u))*step(1.5,top);
     win*=inF;sp*=inF;
     /* glass: reflects the sky, or the buildings opposite when they are in the way */
-    vec3 nn=normalize(n+vec3(hash(cell+1.7)-.5,(hash(cell+9.1)-.5)*.6,hash(cell+4.2)-.5)*.04*(1.-lod));
+    vec3 nn=normalize(n+vec3(hash(cell+1.7)-.5,(hash(cell+9.1)-.5)*.6,hash(cell+4.2)-.5)*.022*(1.-lod));
     vec3 Rr=reflect(V,nn);
     vec3 Rs=normalize(vec3(Rr.x,abs(Rr.y)+.03,Rr.z));
     vec3 refl=skyBase(Rs);
-    float rv=dist<1400.?rayVis(vWorld+n*6.,Rs,RFN,9.,RFG):.65;
-    vec3 cityRef=amb*.45+sunCol*.05+night*vec3(.06,.045,.03)*(.5+hash(cell+5.5));
+    float rv=.65;vec3 hp3=vec3(0.);float ht=0.;
+    if(win+sp>.04&&dist<RFD*(.45+.55*isC)){rv=1.;vec3 p0=vWorld+n*6.;float t=7.,pt=0.;
+      float far=float(RFS)*(1.-.6*dist/RFD);
+      for(int i=0;i<RFS;i++){vec3 q=p0+Rs*t;if(q.y>topY||float(i)>far)break;float hh=hAt(q.xz,0.);
+        if(q.y<hh){float a=pt,b=t;for(int k=0;k<4;k++){float m=(a+b)*.5;vec3 qm=p0+Rs*m;if(qm.y<hAt(qm.xz,0.))b=m;else a=m;}ht=b;hp3=p0+Rs*b;rv=0.;break;}
+        pt=t;t+=RFSTEP+t*.2;}}
+    if(rv>.01&&night<.99){vec2 cu=Rs.xz/(Rs.y+.14)*1.1+time*.003;float cn=vnoise(cu*1.6)*.6+vnoise(cu*3.7)*.4;
+    refl=mix(refl,sunHue()*dot(sunCol,vec3(.3333))*.34+amb,smoothstep(cloud-.02,cloud+.25,cn)*smoothstep(.02,.2,Rs.y)*.75*(1.-night));}
+    float th=hash(floor((hp3.xz+HALF)/CELL)+2.);
+    vec3 tw=mix(vec3(.20,.24,.30),vec3(.55,.47,.38),step(.55,th))*(.55+.6*fract(th*7.));
+    float wl=smoothstep(.35,.5,abs(fract(hp3.y/3.9)-.5)*1.2),wc=smoothstep(.3,.45,abs(fract((hp3.x+hp3.z)/5.)-.5));
+    tw*=mix(.62+.55*max(wl,wc),.9,clamp(max(dist,ht)/420.+lod*.6,0.,1.));
+    vec3 cityRef=tw*(amb*.9+sunCol*.26*step(.4,fract(th*3.3)))*mix(.45,1.,smoothstep(0.,60.,hp3.y));
+    if(ht<=0.)cityRef=amb*.5+sunCol*.05;
+    cityRef=mix(cityRef,skyHor*.8,1.-exp(-ht*fogK*3.));
+    cityRef+=night*vec3(.06,.045,.03)*(.5+hash(cell+5.5));
     refl=mix(cityRef,refl,rv);
     refl=mix(refl,amb*.25,smoothstep(0.,-.3,Rr.y)*.6);
     float fres=.06+.94*pow(1.-max(dot(-V,n),0.),5.);
-    vec3 tint=pal4(fract(seed*17.3),vec3(.55,.78,.88),vec3(.85,.72,.55),vec3(.75,.78,.8),vec3(.42,.58,.85));
+    vec3 tint=pal4(fract(seed*17.3),vec3(.66,.86,.90),vec3(.98,.80,.58),vec3(.84,.87,.9),vec3(.55,.68,.86));
     tint=mix(vec3(.8),tint,isC*.9+isP*.4);
-    vec3 glass=vec3(.012,.015,.02)+refl*tint*(.28+fres*.9);
-    glass+=sunCol*sh*step(.001,ndl)*pow(max(dot(Rr,sunDir),0.),260.)*3.5;
+    vec3 glass=vec3(.006,.009,.014)+refl*tint*(mix(.38,.80,isC)+fres*.7);
+    glass+=sunCol*sh*step(.001,ndl)*(pow(max(dot(Rr,sunDir),0.),420.)*16.+pow(max(dot(Rr,sunDir),0.),26.)*.34*isC);
     /* interiors: lit rooms cluster by floor and zone, some with blinds drawn */
     float by=clamp((f.y-lo.y)/(hi.y-lo.y),0.,1.);
     float zn=vnoise(cell*vec2(.3,.45)+seed*60.);
@@ -328,17 +347,17 @@ void main(){
     float lit=mix(step(1.-litP,score),litP,lod);
     vec3 lc=mix(vec3(1.,.72,.40),vec3(.74,.82,.92),step(.45,fract(seed*23.1)+(hash(cell.yx+seed*13.)-.5)*.5));
     vec3 emis=lc*(.45+.9*hash(cell+3.3))*lit*mix(.5,1.05,night)*(.55+.6*by);
-    float bl=step(.5,hash(cell+2.2))*step(1.-hash(cell+7.7)*.65,by)*(1.-lod);
+    float bl=(1.-isC*(1.-night))*step(.5,hash(cell+2.2))*step(1.-hash(cell+7.7)*.65,by)*(1.-lod);
     vec3 blind=vec3(.62,.60,.55)*(amb*.8+sun*.5)+emis*.5;
     vec3 pane=mix(glass+emis*(1.-fres),blind*.7+glass*.35,bl);
     /* structure */
     vec3 wallM=pal4(fract(seed*13.7),vec3(.56,.51,.43),vec3(.38,.21,.16),vec3(.40,.39,.38),vec3(.63,.60,.55));
     float alt=step(.6,fract(seed*5.1));
     vec3 wallC=isC*mix(vec3(.07,.075,.08),vec3(.42,.43,.45),alt)+isM*wallM+isP*mix(vec3(.72,.71,.68),vec3(.10,.10,.11),alt)+isR*mix(vec3(.60,.58,.54),vec3(.33,.33,.34),alt);
-    wallC*=.82+.3*vnoise(vec2(u*.12,v*.035)+seed*9.);
+    wallC*=.82+.3*vnoise(vec2(u*.12,v*.035)+seed*9.);wallC=mix(wallC,wallC*.55,isC*alt);
     wallC*=1.-.18*(1.-lod)*isM*smoothstep(lo.y,lo.y-.2,f.y);
     vec3 wall=wallC*(amb+sun*.62);
-    vec3 spC=vec3(.02,.025,.03)+refl*tint*.5*(.1+fres)+wallC*amb*.4;
+    vec3 spC=vec3(.012,.016,.022)+refl*tint*(.3+fres*.6)+wallC*amb*.25;
     col=mix(wall,spC,sp);
     col=mix(col,pane,win);
     col*=ao;
@@ -658,9 +677,11 @@ const rivalTag=nameTag(rival,'#ffc97a'),setRivalName=rivalTag.userData.say;
 const pilot2=plane.clone();{const c=pilot2.getObjectByName('canopy');c.material=new THREE.MeshStandardMaterial({color:0x0a0b0f,metalness:.6,roughness:.25,side:THREE.DoubleSide});}
 const pilot2Eye=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:0xff2a1c,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));pilot2Eye.scale.setScalar(5);pilot2Eye.position.set(0,1.5,-3.4);pilot2.add(pilot2Eye);
 const pilot2Tag=nameTag(pilot2,'#ff8a7a'),pilot2Burn=pilot2.getObjectByName('burn');pilot2.visible=false;scene.add(pilot2);
+/* a soft glow at each burner of the player's jet (after the ghosts were copied from it) */
+for(const q of [1,-1]){const g=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:0xff8a3c,transparent:true,opacity:.5,blending:THREE.AdditiveBlending,depthWrite:false}));g.scale.set(4.6,4.6,1);g.position.set(q*.8,0,.7);burn.add(g);}
 
 /* ---------- hangar: paints and wingtip trails, unlocked by rank ---------- */
-const PAINTS={arctic:{n:'Arctic',r:1,c:0xe6e9ee,m:.15,ro:.42},ember:{n:'Ember',r:2,c:0xff6a3a,m:.2,ro:.38},midnight:{n:'Midnight',r:5,c:0x243152,m:.45,ro:.3},
+const PAINTS={arctic:{n:'Arctic',r:1,c:0xd3d9e2,m:.72,ro:.24},ember:{n:'Ember',r:2,c:0xff6a3a,m:.2,ro:.38},midnight:{n:'Midnight',r:5,c:0x243152,m:.45,ro:.3},
   racing:{n:'Racing Red',r:7,c:0xd0242c,m:.3,ro:.3},gold:{n:'Gold Leaf',r:8,c:0xe0b04a,m:.6,ro:.28},chrome:{n:'Chrome',r:9,c:0xe8edf2,m:.55,ro:.12},metal:{n:'Bare Metal',story:true,c:0x9aa1aa,m:.62,ro:.3}};
 const TRAILS={vapor:{n:'Vapour',r:1,c:[[.85,.9,1]]},aurora:{n:'Aurora',r:3,c:[[.3,1,.8],[.55,.35,1]]},neon:{n:'Neon',r:6,c:[[1,.25,.85],[.3,.6,1]]},
   gold:{n:'Gold Dust',r:8,c:[[1,.8,.3],[1,.45,.15]]},prism:{n:'Prism',r:10,rainbow:true}};
@@ -699,7 +720,7 @@ function applyPaint(){const p=PAINTS[META.paint]||PAINTS.arctic;skin.color.setHe
 /* ---------- sectors: the run never ends, the light and weather keep moving ---------- */
 const GPS=8;   // gates per sector
 const ENVS=[
- {name:'Clear Noon',sun:[-.35,.80,-.50],sunCol:[2.9,2.82,2.6],amb:[.23,.29,.40],hor:[.66,.78,.93],mid:[.30,.52,.88],zen:[.09,.25,.62],night:0,lamp:0,fogK:.00012,cloud:.56,shadowK:1,wet:0,stars:0,discX:.99988,discI:40,rain:0,dens:1,hemi:1,sunLI:2.2},
+ {name:'Clear Morning',sun:[-.62,.42,-.60],sunCol:[3.7,2.75,1.75],amb:[.125,.18,.30],hor:[.80,.70,.60],mid:[.24,.46,.80],zen:[.035,.13,.42],night:0,lamp:0,fogK:.00011,cloud:.56,shadowK:1,wet:0,stars:0,discX:.99988,discI:40,rain:0,dens:1,hemi:1,sunLI:2.2},
  {name:'Golden Hour',sun:[-.45,.25,-.86],sunCol:[3.2,1.92,1.06],amb:[.15,.185,.26],hor:[.9,.54,.31],mid:[.45,.47,.63],zen:[.10,.19,.42],night:.14,lamp:.45,fogK:.00017,cloud:.48,shadowK:1,wet:0,stars:0,discX:.99988,discI:40,rain:0,dens:1,hemi:.75,sunLI:1.9},
  {name:'Neon Night',sun:[.40,.52,-.76],sunCol:[.11,.14,.2],amb:[.035,.045,.08],hor:[.10,.075,.07],mid:[.025,.03,.06],zen:[.006,.008,.02],night:1,lamp:1,fogK:.0002,cloud:.62,shadowK:.6,wet:0,stars:1,discX:.9996,discI:2.4,rain:0,dens:.75,hemi:.22,sunLI:.5},
  {name:'Thunder',sun:[-.3,.6,-.74],sunCol:[.15,.17,.21],amb:[.075,.088,.12],hor:[.15,.16,.19],mid:[.08,.09,.115],zen:[.04,.045,.06],night:.7,lamp:.9,fogK:.00038,cloud:.12,shadowK:0,wet:1,stars:0,discX:.9999,discI:0,rain:1,dens:1,hemi:.4,sunLI:.5},
@@ -709,15 +730,39 @@ const EV=['sun','sunCol','amb','hor','mid','zen'],EF=['night','lamp','fogK','clo
 let envC=null,envT=ENVS[0],RAIN=0;
 /* the sky of a sector: a story chapter starts under its own and goes on from there */
 const skyOf=sec=>ENVS[(sec+(FILM?FILM.look:S.look||0))%ENVS.length];
-function envGo(e,snap){dbgTag('sector change');envT=e;if(snap||!envC){envC={};for(const k of EV)envC[k]=e[k].slice();for(const k of EF)envC[k]=e[k];}envApply();}
+function envGo(e,snap){dbgTag('sector change');envT=e;if(snap||!envC){envC={};for(const k of EV)envC[k]=e[k].slice();for(const k of EF)envC[k]=e[k];if(MIR.mats.length&&MIR.now!==e)mirrorSet(e);}envApply();}
 function envApply(){
   const e=envC;U.sunDir.value.fromArray(e.sun).normalize();U.sunCol.value.fromArray(e.sunCol);U.ambCol.value.fromArray(e.amb);
   U.skyHor.value.fromArray(e.hor);U.skyMid.value.fromArray(e.mid);U.skyZen.value.fromArray(e.zen);
   U.night.value=e.night;U.lamp.value=e.lamp;U.fogK.value=e.fogK;U.cloud.value=e.cloud;U.shadowK.value=e.shadowK<.03?0:e.shadowK;U.wet.value=e.wet<.02?0:e.wet;U.stars.value=e.stars<.02?0:e.stars;
   U.disc.value.set(e.discX,e.discI);U.density.value=e.dens;RAIN=e.rain<.05?0:e.rain;
-  hemiL.intensity=e.hemi;const m=Math.max(e.sunCol[0],e.sunCol[1],e.sunCol[2],.001);sunL.color.setRGB(e.sunCol[0]/m,e.sunCol[1]/m,e.sunCol[2]/m);sunL.intensity=e.sunLI;sunL.position.copy(U.sunDir.value);
+  hemiL.intensity=e.hemi*.55;const m=Math.max(e.sunCol[0],e.sunCol[1],e.sunCol[2],.001);sunL.color.setRGB(e.sunCol[0]/m,e.sunCol[1]/m,e.sunCol[2]/m);sunL.intensity=e.sunLI;sunL.position.copy(U.sunDir.value);
 }
+/* the jets mirror the sky they fly under. One small picture of the sky for each sector, made while the game loads, so a
+   change of sector costs nothing in flight: the reflection dims, the picture changes, and it comes back. */
+const mirMat=new THREE.ShaderMaterial({uniforms:mkU(),side:THREE.BackSide,depthWrite:false,
+vertexShader:`varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+fragmentShader:COMMON+`varying vec3 vDir;void main(){vec3 d=normalize(vDir);vec3 c=skyBase(vec3(d.x,abs(d.y),d.z));
+  float a=atan(d.z,d.x),h=.10+.22*vnoise(vec2(a*9.,3.));
+  vec3 city=(ambCol*.7+sunCol*.05)*(.5+.9*vnoise(vec2(a*30.,d.y*14.)));
+  c=mix(city*mix(1.,.55,smoothstep(0.,-.8,d.y)),c,smoothstep(h-.03,h+.03,d.y));
+  c=mix(vec3(dot(c,vec3(.299,.587,.114))),c,.4);   // silver, not blue
+  c+=sunHue()*dot(sunCol,vec3(.3333))*pow(max(dot(d,sunDir),0.),90.)*2.6;
+  gl_FragColor=linearToOutputTexel(vec4(c,1.));}`});
+const MIR={sc:new THREE.Scene(),gen:new THREE.PMREMGenerator(renderer),of:new Map(),mats:[],now:null,k:1};
+MIR.sc.add(new THREE.Mesh(new THREE.SphereGeometry(50,32,16),mirMat));
+function mirrorOf(e){
+  let t=MIR.of.get(e);if(t)return t;const was=envC;envC={};for(const k of EV)envC[k]=e[k];for(const k of EF)envC[k]=e[k];envApply();
+  t=MIR.gen.fromScene(MIR.sc,0,.1,100).texture;MIR.of.set(e,t);envC=was;if(was)envApply();return t;}
+function mirrorSet(e){MIR.now=e;const t=mirrorOf(e);for(const m of MIR.mats)m.envMap=t;}
+function mirrorInit(){
+  const all=new Set([p1Glass]);scene.traverse(o=>{if(o.isMesh)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{if(m.isMeshStandardMaterial)all.add(m);});});
+  MIR.mats=[...all];ENVS.forEach(mirrorOf);mirrorSet(ENVS[0]);for(const m of MIR.mats){m.envMapIntensity=1.1;m.needsUpdate=true;}}
+function mirrorStep(dt){
+  const off=MIR.now!==envT;if(!off&&MIR.k===1)return;MIR.k=Math.max(0,Math.min(1,MIR.k+(off?-dt:dt)/1.5));
+  if(off&&!MIR.k)mirrorSet(envT);for(const m of MIR.mats)m.envMapIntensity=1.1*(.25+.75*MIR.k);}
 function envStep(dt){
+  mirrorStep(dt);
   const k=1-Math.exp(-dt*.45),e=envC,t=envT;let ch=false;
   for(const n of EV)for(let i=0;i<3;i++){const d=t[n][i]-e[n][i];if(Math.abs(d)>1e-5){e[n][i]+=d*k;ch=true;}}
   for(const n of EF){const d=t[n]-e[n];if(Math.abs(d)>1e-6){e[n]+=d*k;ch=true;}}
@@ -3084,7 +3129,7 @@ function frame(now){
   if(CLIP.on)clipDraw();
   if(DBG)dbgFrame(now,raw);
 }
-envGo(ENVS[0],true);applyPaint();renderMenu();
+mirrorInit();envGo(ENVS[0],true);applyPaint();renderMenu();
 if(!FILM_Q&&storySky()!==ENVS[0])envGo(storySky(),true);   // the menu waits under the sky of the next story run
 /* compile every shader before the first frame (behind the loading screen): an effect seen for the first time,
    like an explosion or fireworks, would otherwise stall the frame while its shader compiles */
@@ -3538,7 +3583,7 @@ function stuntCam(rdt){
    Daily Run raced against a ghost in a thunderstorm, the stunt reel at night), and an outro. The music runs on under
    the cuts; a chapter card opens each chapter and a bar along the bottom shows where the video is. */
 const MAIN={ch:[],i:-1,total:140};
-const MAIN_CH=[   // look: 0 Clear Noon, 1 Golden Hour, 2 Neon Night, 3 Thunder, 4 First Light; music: its least intensity
+const MAIN_CH=[   // look: 0 Clear Morning, 1 Golden Hour, 2 Neon Night, 3 Thunder, 4 First Light; music: its least intensity
   {k:'open',d:10,look:1,music:5,kind:'reel'},
   {k:'title',d:6,look:4,music:3,kind:'reel'},
   {k:'city',d:24,look:4,music:3,kind:'reel',n:1,name:'The city',caps:[[3.2,7.8,'No cuts','Street level, one camera, 540 km/h']]},
