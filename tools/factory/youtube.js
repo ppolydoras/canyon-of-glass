@@ -96,7 +96,7 @@ async function main(argv = process.argv.slice(2), env = process.env) {
   const video = path.join(out, base + '.mp4');
   const { title, description } = texts(cap);
   const meta = {
-    snippet: { title, description, tags: TAGS, categoryId: '20', defaultLanguage: 'en' },   // 20: Gaming
+    snippet: { title, description, tags: cap.youtube.tags || TAGS, categoryId: '20', defaultLanguage: 'en' },   // 20: Gaming
     status: { privacyStatus: privacy, selfDeclaredMadeForKids: false, embeddable: true },
   };
   const what = day ? 'Daily Run #' + day : 'This Short', when = Date.parse(cap.youtube.publishAt || '');

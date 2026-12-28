@@ -1,5 +1,5 @@
 {
-  "release": "shorts-update-1",
+  "release": "short-reddit",
   "shorts": {
     "update": {
       "youtube": {
@@ -26,6 +26,29 @@
         "title": "Old camera vs new camera, same flight · Free browser game #shorts",
         "publishAt": "2026-12-26T16:00:00Z",
         "description": "The same turns in the same second: the old camera on top, the new one below. A free browser game, no download or account. Tap the channel name: the link to play is on the channel page.\n\nhttps://ppolydoras.github.io/canyon-of-glass/?ref=yt\n\n#indiegame #browsergame #flightgame"
+      }
+    },
+    "reddit": {
+      "youtube": {
+        "title": "Reddit said my game looks AI-made. It is. Fight me.",
+        "description": "Yes, AI wrote this game. No, I'm not sorry.\n\nA player said my upgrade boxes look like a \"very this-gen ai-game\". Fair point about the boxes. So I smashed them.\n\nHate AI games? Good. Play this one first, crash into a skyscraper, and then hate it: https://canyonofglass.com\n\nFree in your browser, on a computer or a phone. No ads, no download, no account, no excuses.\n\nCanyon of Glass is made with Claude, an AI tool.\n\n#aislop #aigames #indiegame",
+        "tags": [
+          "AI slop",
+          "is it AI slop",
+          "AI made game",
+          "AI game",
+          "AI wrote this game",
+          "made with Claude",
+          "Claude AI",
+          "vibe coding",
+          "AI game development",
+          "Reddit",
+          "Canyon of Glass",
+          "jet game",
+          "flying game",
+          "free browser game",
+          "indie game"
+        ]
       }
     }
   }
