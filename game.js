@@ -45,7 +45,7 @@ window.addEventListener('resize',resize);resize();
 const V3=THREE.Vector3;
 const U={sunDir:{value:new V3(0,1,0)},sunCol:{value:new V3()},ambCol:{value:new V3()},skyHor:{value:new V3()},skyMid:{value:new V3()},skyZen:{value:new V3()},
   camPos:{value:new V3()},time:{value:0},night:{value:0},lamp:{value:0},fogK:{value:.0002},cloud:{value:.5},shadowK:{value:1},flash:{value:0},wet:{value:0},
-  stars:{value:0},disc:{value:new THREE.Vector2(.99988,40)},hmap:{value:null},topY:{value:700},camCell:{value:new THREE.Vector2()},density:{value:1},blockTex:{value:null}};
+  stars:{value:0},disc:{value:new THREE.Vector2(.99988,40)},hmap:{value:null},topY:{value:700},camCell:{value:new THREE.Vector2()},density:{value:1},blockTex:{value:null},grid:{value:1},cut:{value:new THREE.Vector4(0,0,0,0)},torch:{value:0}};   // grid: the city's power. cut: the dark spreads from x, z, so many metres. torch: the light of your own jet
 
 /* ---------- shared GLSL ---------- */
 const COMMON=`
@@ -59,7 +59,8 @@ precision highp float;
 #define RFG ${COARSE?'2.6':'1.75'}
 ${GL2?'':'#define textureLod(s,uv,l) texture2D(s,uv)\n#define textureGrad(s,uv,a,b) texture2D(s,uv)'}
 uniform vec3 sunDir,sunCol,ambCol,skyHor,skyMid,skyZen,camPos;
-uniform float time,night,lamp,fogK,cloud,shadowK,flash,wet;
+uniform float time,night,lamp,fogK,cloud,shadowK,flash,wet,grid,torch;uniform vec4 cut;
+float gridAt(vec2 p){return cut.w<.5?grid:grid*smoothstep(0.,150.,length(p-cut.xy)-cut.z);}
 uniform sampler2D hmap;uniform float topY;
 const float CELL=${CELL}.0;const float HALF=${HALF}.0;const float NB=${N}.0;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -343,7 +344,7 @@ void main(){
     float fl=hash(vec2(cell.y,seed*53.));
     float score=hash(cell+seed*91.7)*.6+zn*.4+step(.86,fl)*.35-step(fl,.12)*.3;
     float litP=mix(.10,.30,night)*mix(.3,1.45,fract(seed*37.7));
-    litP*=power;   // how much of the city has its lights on: only the ending changes it
+    float gd=gridAt(vWorld.xz);litP*=power*gd;   // how much of the city has its lights on
     float lit=mix(step(1.-litP,score),litP,lod);
     vec3 lc=mix(vec3(1.,.72,.40),vec3(.74,.82,.92),step(.45,fract(seed*23.1)+(hash(cell.yx+seed*13.)-.5)*.5));
     vec3 emis=lc*(.45+.9*hash(cell+3.3))*lit*mix(.5,1.05,night)*(.55+.6*by);
@@ -361,11 +362,12 @@ void main(){
     col=mix(wall,spC,sp);
     col=mix(col,pane,win);
     col*=ao;
-    col+=wallC*(1.-win)*vec3(1.,.62,.3)*lamp*exp(-v/13.)*.55;
+    col+=wallC*(1.-win)*vec3(1.,.62,.3)*lamp*gd*exp(-v/13.)*.55;
+    if(torch>0.)col+=(wallC*(1.-win)*.55+vec3(.030,.040,.052)*win)*vec3(.80,.92,1.1)*torch*exp(-dist/75.);
     /* lit crowns after dark */
     float crown=step(top,7.5)*step(.55,fract(seed*11.3))*step(60.,v);
     vec3 cc=pal4(fract(seed*31.9),vec3(1.,.85,.6),vec3(.5,.8,1.),vec3(1.,.4,.6),vec3(.6,1.,.8));
-    col+=cc*crown*night*.9*clamp(power,0.,1.)*(.4+.6*smoothstep(7.5,0.,top));
+    col+=cc*crown*night*.9*clamp(power,0.,1.)*gd*(.4+.6*smoothstep(7.5,0.,top));
     /* billboards on some podiums: posters from the atlas, a new one every 12 s. As large as the wall allows */
     float bw2=min(min(W*.5-2.,14.),(vScale.y-12.)*.6);
     vec2 bp=vec2(u*(xf?-n.x:n.z)/max(bw2,1.)*.5+.5,(v-9.)/(max(bw2,1.)*1.6667)),bdx=dFdx(bp),bdy=dFdy(bp);
@@ -375,12 +377,12 @@ void main(){
       vec2 cl=vec2(mod(bi,4.),1.-floor(bi/4.)),sz=vec2(.25,.5);
       vec3 ad=pow(textureGrad(adTex,(cl+clamp(bp,.01,.99))*sz,bdx*sz,bdy*sz).rgb,vec3(2.2));
       vec2 bf=min(bp,1.-bp)*vec2(1.2,1.);float fb=fract(bt);
-      col=ad*((amb+sun*.6)*.85+mix(.12,1.7,night)*smoothstep(0.,.015,fb)*smoothstep(1.,.985,fb));
+      col=ad*((amb+sun*.6)*.85+mix(.12,1.7,night)*gd*smoothstep(0.,.015,fb)*smoothstep(1.,.985,fb));
       col=mix(vec3(.03,.032,.036)*(1.+amb),col,step(.022,min(bf.x,bf.y)));
     }
     /* shopfronts at street level */
     if(v<4.8&&base0<1.){float sf=step(.4,hash(vec2(floor(u/7.),seed*31.)))*step(.1,fract(u/7.))*step(.5,v)*step(v,4.2);
-      col=mix(wallC*amb*.55,vec3(1.,.8,.55)*mix(.9,2.4,night)+glass*.4,sf*.9);}
+      col=mix(wallC*amb*.55,vec3(1.,.8,.55)*mix(.9,2.4,night)*gd+glass*.4,sf*.9);}
   }
   gl_FragColor=vec4(finish(col,V,dist),1.);
 }`});
@@ -468,7 +470,7 @@ void main(){
     float sl=0.;
     {vec2 l=vec2(d.x-15.5,mod(q.y,35.)-17.5);sl+=xOk*exp(-dot(l,l)/85.);}
     {vec2 l=vec2(d.y-15.5,mod(q.x,35.)-17.5);sl+=zOk*exp(-dot(l,l)/85.);}
-    vec3 lampC=vec3(1.,.62,.30)*sl*min(lamp,.5);
+    vec3 lampC=vec3(1.,.62,.30)*sl*min(lamp,.5)*gridAt(q);
     col+=alb*lampC*9.;
     if(wet>0.){
       float fr=pow(1.-max(-V.y,0.),4.);
@@ -728,11 +730,15 @@ const ENVS=[
  {name:'First Light',sun:[.72,.17,.45],sunCol:[3.0,1.7,1.55],amb:[.16,.17,.26],hor:[.95,.56,.52],mid:[.50,.45,.68],zen:[.12,.20,.45],night:.22,lamp:.35,fogK:.00023,cloud:.5,shadowK:1,wet:.35,stars:.15,discX:.99988,discI:40,rain:0,dens:.9,hemi:.7,sunLI:1.8}
 ];
 const EV=['sun','sunCol','amb','hor','mid','zen'],EF=['night','lamp','fogK','cloud','shadowK','wet','stars','discX','discI','rain','dens','hemi','sunLI'];
-/* from level 11 to 20 the sun goes down: every level has a later sky than the one before. A level's sky is kept, so its mirror image is made once */
+/* from level 11 to 30 it gets darker: every level has a later sky than the one before. A level's sky is kept, so its mirror image is made once */
+const GLOW=Object.assign({},ENVS[2],{sun:[-.45,.05,-.86],sunCol:[.16,.12,.17],amb:[.048,.050,.095],hor:[.33,.135,.115],mid:[.080,.058,.125],zen:[.012,.018,.052],stars:.7,discI:0,cloud:.5}),
+ PITCH={sunCol:[.075,.10,.15],amb:[.026,.034,.060],hor:[.058,.052,.066],mid:[.017,.020,.040],zen:[.004,.005,.013],stars:.35,cloud:.34,fogK:.00027};
 const DUSK={sun:[-.45,.085,-.86],sunCol:[2.9,1.12,.46],amb:[.115,.115,.195],hor:[1.0,.40,.17],mid:[.36,.25,.42],zen:[.045,.075,.23],night:.5,lamp:.95,fogK:.00022,cloud:.44},LVSKY={};
 function lvSky(n){
-  const g=Math.floor((n-1)/10),e=ENVS[g];if(g!==1)return e;if(LVSKY[n])return LVSKY[n];const u=(n-11)/9,o=LVSKY[n]=Object.assign({},e);
-  for(const k in DUSK)o[k]=Array.isArray(e[k])?e[k].map((v,i)=>v+(DUSK[k][i]-v)*u):e[k]+(DUSK[k]-e[k])*u;return o;}
+  const g=Math.floor((n-1)/10);if(g!==1&&g!==2)return ENVS[g];if(LVSKY[n])return LVSKY[n];
+  /* from 21 on: what is left of the evening, then night, then a night with fewer and fewer stars */
+  const [a,b,u]=g===1?[ENVS[1],DUSK,(n-11)/9]:n<24?[GLOW,ENVS[2],(n-21)/3]:[ENVS[2],PITCH,(n-24)/6],o=LVSKY[n]=Object.assign({},a);
+  for(const k in b)if(typeof b[k]!=='string')o[k]=Array.isArray(b[k])?a[k].map((v,i)=>v+(b[k][i]-v)*u):a[k]+(b[k]-a[k])*u;return o;}
 let envC=null,envT=ENVS[0],RAIN=0;
 /* the sky of a sector: a story chapter starts under its own and goes on from there */
 const skyOf=sec=>ENVS[(sec+(FILM?FILM.look:S.look||0))%ENVS.length];
@@ -1022,6 +1028,86 @@ function patrolFrame(dt){
     if(d<62&&g.near>=62&&S.mode==='fly')burst(1500,130,.75,.42);g.near=d;}
   fleetAt('bots',P.n*3,(i,p,q)=>{const g=P.g[i/3|0];p.copy(g.p[i%3]);q.setFromEuler(ptE.set(0,g.h,.05*Math.sin(P.t*1.3+i),'YXZ'));return g.s<-900?-1:0;});
 }
+/* ---------- the night, from level 21 on ----------
+   eye: so many searchlights on every street. Each one hangs from a flying lamp and swings over your way. In its light you are seen, and that costs 2 seconds.
+   wire: so many fences of red light across every street; one that you touch costs 3 seconds. wmove: they go so many metres up and down.
+   out: [every, for]: every so many seconds the city has no power for so many seconds. Then your own light shows the walls that are near.
+   blink: the light of a gate goes out again and again. In a race a mistake costs speed, not time. */
+const DARK={eyes:[],wires:[],ne:0,nw:0,core:null,out:false,ot:0,k:1,al:0,bk:1,near:0},EYER=.150,WH=9;
+function nightMake(){
+  const N=DARK;if(N.core)return;
+  const g=new THREE.ConeGeometry(1,1,28,1,true);g.translate(0,-.5,0);
+  for(let i=0;i<4;i++){const G=new THREE.Group(),m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{c:{value:new THREE.Color()},o:{value:1}},
+    vertexShader:'varying float u;varying vec3 n,e;void main(){u=-position.y;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*vec3(normal.x,0.,normal.z));e=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
+    fragmentShader:'uniform vec3 c;uniform float o;varying float u;varying vec3 n,e;void main(){float a=abs(dot(normalize(n),normalize(e)));gl_FragColor=vec4(c*o*(.10+.62*pow(1.-u,1.5))*(.22+.78*a*a),1.);}'}),
+    cone=new THREE.Mesh(g,m),lamp=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:0xffffff,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})),body=new THREE.Mesh(new THREE.BoxGeometry(6,1.4,6),new THREE.MeshStandardMaterial({color:0x1a202b,metalness:.4,roughness:.5})),
+    disc=new THREE.Mesh(new THREE.CircleGeometry(1,28),new THREE.MeshBasicMaterial({map:dotTex,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+   disc.rotation.x=-Math.PI/2;cone.renderOrder=4;disc.renderOrder=3;lamp.scale.setScalar(15);body.position.y=1.6;G.add(lamp,body);G.visible=cone.visible=disc.visible=false;cone.frustumCulled=false;scene.add(G,cone,disc);
+   N.eyes.push({G,cone,disc,lamp,m,top:new V3(),v:new V3(),lat:new V3(),dir:new V3(),s:0,H:1,w:1,ph:0,seen:0,done:false,y:0});}
+  const box=new THREE.BoxGeometry(1,1,1),im=(n,col,o,add)=>{const m=new THREE.InstancedMesh(box,new THREE.MeshBasicMaterial({color:col,transparent:o<1,opacity:o,depthWrite:!add,blending:add?THREE.AdditiveBlending:THREE.NormalBlending}),n);m.frustumCulled=false;m.visible=false;m.renderOrder=add?4:0;scene.add(m);return m;};
+  N.core=im(12,0xff6a52,1);N.glow=im(12,0xff1c10,.30,true);N.veil=im(3,0xff1408,.085,true);N.post=im(6,0x222831,1);
+  for(let i=0;i<3;i++)N.wires.push({p:new V3(),lat:new V3(),dir:new V3(),a:0,b:0,y0:0,s:0,ph:0,done:false,hit:0,sd:-1});
+}
+/* a lamp of the town: how bright the gate's own light is */
+const RINGO=[[ringM[0].material,1],[ghost.material,.2],[beam.material,.14],[beamX.material,.05]];
+function ringLight(k){if(k===DARK.bk)return;DARK.bk=k;for(const [m,o] of RINGO)m.opacity=o*k;}
+function nightOff(){const N=DARK;N.ne=N.nw=0;N.out=false;N.ot=N.al=0;N.k=1;U.grid.value=1;U.torch.value=0;boards.light.setScalar(1);ringLight(1);if(!N.core)return;
+  for(const e of N.eyes)e.G.visible=e.cone.visible=e.disc.visible=false;for(const m of [N.core,N.glow,N.veil,N.post])m.visible=false;}
+/* what hangs over the next street */
+function nightLeg(){
+  const L=S.lv,N=DARK;N.ne=N.nw=0;if(!L)return;
+  let a=S.gates?L.eye||0:0,b=S.gates?L.wire||0:0;if(a||b){nightMake();
+    const len=routeLen,c=route.length===3?Math.abs(route[1].x-route[0].x)+Math.abs(route[1].z-route[0].z):-999,room=Math.max(1,Math.floor((len-330)/200)),n=Math.min(a+b,room);if(n<a+b){const k=LEG()<a/(a+b);while(a+b>n){if((k?b:a)>0)k?b--:a--;else k?a--:b--;}}
+    for(let i=0;i<n;i++){let s=210+(len-400)*(i+.25+.5*LEG())/n;if(Math.abs(s-c)<105)s=s<c?c-105:c+105;if(s<150||s>len-120)continue;
+      const eye=b<=0||a>0&&LEG()<a/(a+b);eye?a--:b--;routeAt(s);
+      if(eye){const e=N.eyes[N.ne];e.dir.set(rt.x,0,rt.z);e.lat.set(-rt.z,0,rt.x);const y=Math.max(rp.y+88,120);let ok=false;for(const d of [0,14,-14,30]){if(boxDist(rp.x,y+d,rp.z)>7){e.top.set(rp.x,y+d,rp.z);ok=true;break;}}if(!ok)continue;
+        N.ne++;Object.assign(e,{s,H:e.top.y+14,w:.95+.35*LEG(),ph:LEG()*6.28,seen:0,done:false,y:rp.y});}
+      else{const w=N.wires[N.nw],y=Math.max(WH+16,rp.y+[-7,0,7][Math.floor(LEG()*3)]);if(boxDist(rp.x,y,rp.z)<9)continue;N.nw++;w.p.set(rp.x,y,rp.z);w.dir.set(rt.x,0,rt.z);w.lat.set(-rt.z,0,rt.x);w.y0=y;w.s=s;w.ph=LEG()*6.28;w.done=false;w.hit=0;w.sd=-1e3;
+        for(const q of [-1,1]){let e=8;while(e<46&&boxDist(rp.x+w.lat.x*q*e,y,rp.z+w.lat.z*q*e)>.6)e+=1;w[q<0?'a':'b']=e;}}}}
+  if(N.core){N.eyes.forEach((e,i)=>{e.G.visible=e.cone.visible=e.disc.visible=i<N.ne;});for(const [m,k] of [[N.core,4],[N.glow,4],[N.veil,1],[N.post,2]]){m.count=k*N.nw;m.visible=N.nw>0;}nightDraw(true);}
+}
+const nM=new THREE.Matrix4(),nP=new V3(),nQ=new THREE.Quaternion(),nS=new V3(),nD=new V3(0,-1,0),nX=new V3(1,0,0),nC=new THREE.Color();
+function nightDraw(all){
+  const N=DARK;
+  for(let i=0;i<N.ne;i++){const e=N.eyes[i];
+    if(e.seen>0&&S.mode==='fly')nP.copy(pos).sub(e.top).normalize();else{const a=.21*Math.sin(GT*e.w+e.ph),b=.10*Math.cos(GT*e.w*.73+e.ph);nP.copy(e.lat).multiplyScalar(Math.sin(a)).addScaledVector(e.dir,Math.sin(b));nP.y=-1;nP.normalize();}
+    if(all)e.v.copy(nP);else e.v.lerp(nP,.18).normalize();
+    e.G.position.copy(e.top);e.cone.position.copy(e.top);e.cone.quaternion.setFromUnitVectors(nD,e.v);const h=e.H*1.1;e.cone.scale.set(h*EYER,h,h*EYER);
+    const k=-e.top.y/Math.min(-.2,e.v.y);e.disc.position.set(e.top.x+e.v.x*k,.9,e.top.z+e.v.z*k);e.disc.scale.setScalar(k*EYER*2.1);
+    const r=e.seen>0;nC.setRGB(r?1:.72,r?.10:.86,r?.05:1);e.m.uniforms.c.value.copy(nC);e.m.uniforms.o.value=e.done&&!r?.35:r?1.15:.8;e.lamp.material.color.copy(nC);e.disc.material.color.copy(nC).multiplyScalar(e.done&&!r?.35:.8);}
+  let mv=all;
+  for(let i=0;i<N.nw;i++){const w=N.wires[i],y=w.y0+(S.lv&&S.lv.wmove?S.lv.wmove*Math.sin(GT*1.1+w.ph):0);if(y!==w.p.y||w.hit>0)mv=true;w.p.y=Math.max(WH+4,y);}
+  if(!mv||!N.nw)return;
+  for(let i=0;i<N.nw;i++){const w=N.wires[i],W=w.a+w.b,mx=(w.b-w.a)/2,o=w.hit>0?0:1;nQ.setFromUnitVectors(nX,w.lat);
+    for(let j=0;j<4;j++){const y=w.p.y+WH*(j/1.5-1);nP.set(w.p.x+w.lat.x*mx,y,w.p.z+w.lat.z*mx);N.core.setMatrixAt(i*4+j,nM.compose(nP,nQ,nS.set(W*o,.34*o,.34*o)));N.glow.setMatrixAt(i*4+j,nM.compose(nP,nQ,nS.set(W*o,1.9*o,1.9*o)));}
+    nP.y=w.p.y;N.veil.setMatrixAt(i,nM.compose(nP,nQ,nS.set(W*o,WH*2*o,.2)));
+    for(const q of [0,1]){const d=q?w.b-.8:-w.a+.8;nP.set(w.p.x+w.lat.x*d,w.p.y,w.p.z+w.lat.z*d);N.post.setMatrixAt(i*2+q,nM.compose(nP,nQ,nS.set(1.6,WH*2+4,2.4)));}}
+  for(const m of [N.core,N.glow,N.veil,N.post])m.instanceMatrix.needsUpdate=true;
+}
+function alarm(sec,txt,k){
+  DARK.al=1;if(S.lv.race)S.speed*=.72;else S.time=Math.max(.1,S.time-sec);
+  pop(txt+(S.lv.race?'':' · −'+sec+' s'),'shave big');buzz([40,30,40]);for(let i=0;i<3;i++){tone(760,.14,.16,'square',0,i*.24);tone(560,.12,.16,'square',0,.12+i*.24);}react(k,true);
+}
+function nightFrame(dt,rdt){
+  const L=S.lv,N=DARK;if(!L||S.lvN<=20)return;
+  /* the power of the city */
+  if(L.out&&!S.introFly){N.ot+=dt;const q=(N.ot+L.out[0]*.45)%L.out[0],off=S.mode==='fly'&&!S.won&&q>L.out[0]-L.out[1];
+    if(off!==N.out){N.out=off;if(off){tone(210,1.3,.30,'sawtooth',26);burst(900,60,.8,.3);react('dark',true);}else{tone(60,.7,.22,'sawtooth',240);tone(120,.12,.2,'square',0,.55);}}
+    const to=off?0:1;N.k+=(to-N.k)*(1-Math.exp(-rdt*(off?7:4)));U.grid.value=N.k<.03?0:N.k>.97?1:N.k*(.55+.45*Math.sign(Math.sin(N.ot*61)*Math.sin(N.ot*37)));}
+  U.torch.value=.16+.84*(1-N.k);boards.light.setScalar(.10+.90*U.grid.value);
+  if(L.blink){const q=(GT-S.legT)%2.7;ringLight(q<1.25?1:q<1.4?1-(q-1.25)/.15:q>2.55?(q-2.55)/.15:0);}
+  if(N.al>0)N.al=Math.max(0,N.al-rdt/1.1);
+  if(!N.ne&&!N.nw)return;
+  nightDraw(false);
+  if(S.mode!=='fly'||S.won||S.lost)return;
+  for(let i=0;i<N.ne;i++){const e=N.eyes[i];if(e.seen>0)e.seen-=dt;if(e.done||Math.abs(GD.s-e.s)>190)continue;
+    nP.copy(pos).sub(e.top);const al=nP.dot(e.v),r=Math.sqrt(Math.max(0,nP.lengthSq()-al*al));
+    if(al>4&&r<al*EYER+1.5&&S.inv<=0){e.done=true;e.seen=1.5;S.clean=0;alarm(2,'They see you','seen');}
+    else if(GD.s>e.s+14&&GD.s<e.s+90){e.done=true;tone(420,.25,.10,'sine',840);jobAdd('hide',1);}}
+  for(let i=0;i<N.nw;i++){const w=N.wires[i];if(w.done)continue;const sd=(pos.x-w.p.x)*w.dir.x+(pos.z-w.p.z)*w.dir.z,la=(pos.x-w.p.x)*w.lat.x+(pos.z-w.p.z)*w.lat.z;
+    if(w.sd<0&&w.sd>-60&&sd>=0&&la>-w.a-4&&la<w.b+4){w.done=true;if(Math.abs(pos.y-w.p.y)<WH+2.4&&S.inv<=0){w.hit=1;S.clean=0;alarm(3,'Alarm','wire');}else{tone(300,.2,.14,'triangle',900);jobAdd('wire',1);}}
+    w.sd=sd;}
+}
 /* a gate that moves: up and down, from the moment it is the next one. A gate that closes gets smaller all the way to it */
 const gateK=()=>S.lv&&S.lv.shut?1-(1-S.lv.shut)*Math.max(0,Math.min(1,(GT-S.legT)*S.lv.v/routeLen)):1;
 function gateFrame(){
@@ -1085,7 +1171,7 @@ function layoutLeg(){
   if(S.introFly){caches.forEach(c=>{c.visible=false;});goldR.visible=false;}
   if(gapLeg){for(const m of [...orbs,...caches,...helis,goldR,ringM[1]])m.visible=false;}
   if(S.lv&&S.gates===S.lv.g-1&&jobsDone())ringM[1].visible=false;   // the last gate of a level
-  S.legT=GT;patrolLeg();gateFrame();
+  S.legT=GT;patrolLeg();nightLeg();gateFrame();
   S.gSd=rel.copy(pos).sub(ringM[0].position).dot(gN);
 }
 
@@ -1198,13 +1284,14 @@ function mn(t,dur,vol,hp){
 const LEAD=.4,MUSIC={far:{loop:57.6,v:.5},open:{v:.72},party:{v:.72},win:{len:8,v:.8},
  fly1:{loop:38.4,v:.8},fly2:{loop:33.10344827586207,v:.8},fly3:{loop:29.31297709923664,v:.8},fly4:{loop:26.301369863013697,v:.8,k:2},
  race1:{loop:28.235294117647058,v:.86},race2:{loop:25.263157894736842,v:.86,k:2},
- dusk:{v:.72},gold1:{loop:3840/104,v:.8,k:-2},gold2:{loop:32,v:.8,k:-2},gold3:{loop:3840/135,v:.8,k:-2},gold4:{loop:25.6,v:.8},race3:{loop:3840/142,v:.86,k:-2},race4:{loop:24,v:.86}};
+ dusk:{v:.72},gold1:{loop:3840/104,v:.8,k:-2},gold2:{loop:32,v:.8,k:-2},gold3:{loop:3840/135,v:.8,k:-2},gold4:{loop:25.6,v:.8},race3:{loop:3840/142,v:.86,k:-2},race4:{loop:24,v:.86},
+ night1:{loop:40,v:.8,k:-4},night2:{loop:3840/108,v:.8,k:-4},night3:{loop:32,v:.8,k:-4},night4:{loop:3840/132,v:.8,k:-4},race5:{loop:3840/138,v:.86,k:-4},race6:{loop:3840/152,v:.86,k:-2},storm:{v:.72}};
 for(const k in MUSIC)MUSIC[k].air=/^(fly|gold|race)/.test(k);
    // k: so many half tones higher
 /* in flight the music has steps, each faster, louder and fuller than the one before. RISE: the step on which a level begins, and
    the one it has reached at its last gate. A race has steps of its own. */
-const AIRS=[['fly1','fly2','fly3','fly4'],['gold1','gold2','gold3','gold4']],WARS=[['race1','race2'],['race3','race4']],
- RISE=[[0,2],[0,2],[0,3],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3],0, [0,2],[0,2],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3],[1,3],0];
+const AIRS=[['fly1','fly2','fly3','fly4'],['gold1','gold2','gold3','gold4'],['night1','night2','night3','night4']],WARS=[['race1','race2'],['race3','race4'],['race5','race6']],
+ RISE=[[0,2],[0,2],[0,3],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3],0, [0,2],[0,2],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3],[1,3],0, [0,2],[0,2],[0,2],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3],0];
 let AIR=AIRS[0],WAR=WARS[0];
 const songSet=n=>Math.min(AIRS.length-1,Math.max(0,Math.floor((n-1)/10)));   // each ten levels have music of their own
 const MUS={cur:null,name:'',sp:1,pos:0,hurt:0,bytes:{},buf:{},busy:{},duck:0};
@@ -1250,7 +1337,7 @@ function songFrame(){
   let n=m==='scene'?SC.on.music:m==='end'?'':up?songStep():m==='replay'?'fly2':air&&S.won&&MUS.won!==S.runId||ring?'win':'far';
   if(!SND.music)n='';
   if(air&&S.lost){if(MUS.cur&&MUS.name!=='far')musicStop(1.5,true);n='';}
-  const run=up?'f'+S.runId:n==='win'?'w'+S.runId:n==='open'||n==='party'||n==='dusk'?n+SC.run:n;
+  const run=up?'f'+S.runId:n==='win'?'w'+S.runId:n==='open'||n==='party'||n==='dusk'||n==='storm'?n+SC.run:n;
   if(!n){if(MUS.cur)musicStop(1);MUS.key='';}
   else if(MUS.key!==run){
     const late=m==='scene'?SC.t:0;
@@ -1346,6 +1433,8 @@ function drawMap(){
     if(goldR.visible){c.strokeStyle='#ffc94a';c.lineWidth=14;c.beginPath();c.arc(goldR.position.x,goldR.position.z,34,0,6.3);c.stroke();}
     for(const h of helis){if(!h.visible)continue;c.fillStyle='#ff5a3d';c.fillRect(h.position.x-24,h.position.z-24,48,48);}
     for(let i=0;i<PT.n;i++)for(const q of PT.g[i].p){c.fillStyle='#ff4a3d';c.beginPath();c.arc(q.x,q.z,20,0,6.3);c.fill();}
+    for(let i=0;i<DARK.ne;i++){const e=DARK.eyes[i];c.fillStyle=e.done?'rgba(200,225,255,.3)':'#c8e1ff';c.beginPath();c.arc(e.disc.position.x,e.disc.position.z,30,0,6.3);c.fill();}
+    c.strokeStyle='#ff4a3d';c.lineWidth=16;for(let i=0;i<DARK.nw;i++){const w=DARK.wires[i];if(w.hit)continue;c.beginPath();c.moveTo(w.p.x-w.lat.x*48,w.p.z-w.lat.z*48);c.lineTo(w.p.x+w.lat.x*48,w.p.z+w.lat.z*48);c.stroke();}
     if(pilot2.visible){c.fillStyle='#ff4a3d';c.beginPath();c.arc(pilot2.position.x,pilot2.position.z,34,0,6.3);c.fill();}
     if(pacer.visible){c.fillStyle='#bffff0';c.beginPath();c.arc(pacer.position.x,pacer.position.z,30,0,6.3);c.fill();}
   }
@@ -1454,7 +1543,7 @@ function startFree(){
 /* every gate, ring, arrow, spark and pick-up of a leg out of sight */
 function clearLeg(){
   ringM.forEach(m=>{m.visible=false;});ghost.visible=beam.visible=beamX.visible=perfRing.visible=rival.visible=pacer.visible=false;sparks.visible=false;spN=0;
-  orbs.forEach(o=>{o.visible=false;});caches.forEach(c=>{c.visible=false;});goldR.visible=false;helis.forEach(h=>{h.visible=false;});chev.visible=false;chev.userData.on=false;S.duel=null;S.p2=null;pilot2.visible=false;boardsOff();PT.n=0;fleetsOff();
+  orbs.forEach(o=>{o.visible=false;});caches.forEach(c=>{c.visible=false;});goldR.visible=false;helis.forEach(h=>{h.visible=false;});nightOff();chev.visible=false;chev.userData.on=false;S.duel=null;S.p2=null;pilot2.visible=false;boardsOff();PT.n=0;fleetsOff();
 }
 /* after three quick crashes in a row, or with no tape to rewind: the same place, in clear air above the roofs */
 function freeSpawn(){
@@ -1664,6 +1753,7 @@ function coach(key,txt){if(META.tips.includes(key)||coachQ.some(q=>q.k===key))re
 function coachFrame(rdt){
   if(coachT>0){coachT-=rdt;if(coachT<.6)coachEl.style.opacity=0;return;}
   if(!coachQ.length||S.mode!=='fly'||S.draft||S.paused)return;
+  if(COARSE&&coachQ[0].k.startsWith('new')&&$('banner').style.opacity==='1')return;   /* on a phone both need the same place */
   /* a line on the radio, and the greeting at take-off, come before the tips that can wait */
   const hold=S.story&&(RADIO.cur||RADIO.q.some(q=>!q.k)),i=hold?coachQ.findIndex(q=>['perfect','steer','crash','corner','clock'].includes(q.k)||q.k.startsWith('new')):0;if(i<0)return;
   dbgTag('tip');const q=coachQ.splice(i,1)[0];META.tips.push(q.k);store('cog-meta',META);coachEl.textContent=q.txt;coachEl.style.opacity=1;coachT=5.2;
@@ -1737,7 +1827,7 @@ function storyStart(opts){
     if(!o.length||LV.t>0&&S.lvN===LV.n+1)RADIO.q.push({t:pick('again'),ttl:14});else o.forEach(t=>RADIO.q.push({t}));
     if(L.after&&!LV.seen.includes(L.after))musicFetch(SCENES[L.after].music);if(L.race)WAR.forEach(musicFetch);
     /* what will be said in this level is fetched now, so the voice comes with the words */
-    const w=S.story.who;[...(L.off||[]),...(L.talk||[]).filter(t=>!HEARD.has(t)),...['crash','up','end','lost'].map(k=>L[k]).filter(Boolean)].forEach(t=>vLoad(w,t));for(const k in TALKS)vLoad('Ines',bag(k));
+    const w=S.story.who;[...(L.off||[]),...(L.talk||[]).filter(t=>!HEARD.has(t)),...['crash','up','end','lost'].map(k=>L[k]).filter(Boolean)].forEach(t=>vLoad(w,t));for(const k in talks(w))vLoad(w,bag(k,w));
   }
   if(L.last){seedRun(LAST.seed);wallSet(true);envGo(LASTSKY,true);}
   if(L.race)S.p2={c:RACES[L.race-1],v:0,tm:0,tape:[],told:false,fin:false,L:[],i:-1,d:0,end:1e9,gap:0,h:0,b:0,p:0,off:0,up:0,side:8,first:false,over:false,won:false,cut:false,in:false,slow:false,log:[],pa:0,pv:112,fresh:true,back:0};
@@ -1748,11 +1838,12 @@ function storyStart(opts){
 const RADIO={q:[],cur:null,t:0,busy:0,quiet:0,err:0,gap:0,said:{}},radioEl=$('radio');
 /* short lines for what just happened: each kind is a bag that is emptied before it is filled again */
 const BAG={},HEARD=new Set();
-function bag(k){if(!BAG[k]||!BAG[k].length)BAG[k]=shuffled(TALKS[k],Math.random);return BAG[k][0];}
-function pick(k){const t=bag(k);BAG[k].shift();vLoad('Ines',bag(k));return t;}
+const talks=who=>who==='Ines 2'?TALKS2:TALKS;
+function bag(k,who){const b=(who||'')+k;if(!BAG[b]||!BAG[b].length)BAG[b]=shuffled(talks(who)[k],Math.random);return BAG[b][0];}
+function pick(k,who){who=who||S.story&&S.story.who||'Ines';const t=bag(k,who);BAG[who+k].shift();vLoad(who,bag(k,who));return t;}
 /* now: nothing else goes first. Lines come 5 seconds apart, so the pilot can also think */
 function react(k,now){
-  if(!S.story||!S.lv||S.story.who!=='Ines'||RADIO.cur&&!now||RADIO.q.some(q=>q.now)||!now&&(RADIO.gap>0||RADIO.q.length&&RADIO.q[0].k))return;
+  if(!S.story||!S.lv||!talks(S.story.who)[k]||RADIO.cur&&!now||RADIO.q.some(q=>q.now)||!now&&(RADIO.gap>0||RADIO.q.length&&RADIO.q[0].k))return;
   RADIO.q.unshift({t:pick(k),ttl:now?5:2.5,now:true});}
 /* the story of the day, spread over the level's gates */
 function talkAt(){const L=S.lv,T=L.talk||[];T.forEach((t,j)=>{if(S.gates===Math.round((j+1)*(L.g-1)/(T.length+1))&&!HEARD.has(t))RADIO.q.push({t,talk:true,ttl:22});});}
@@ -1794,7 +1885,8 @@ const BDW=34,BDH=28.3,boardGeo=[0,3,6,7].map(c=>{const g=new THREE.PlaneGeometry
 const boards=[];{const face=new THREE.MeshBasicMaterial({map:adTex}),dark=new THREE.MeshStandardMaterial({color:0x2a2f3a,metalness:.3,roughness:.6}),back=new THREE.BoxGeometry(BDW+1.6,BDH+1.6,1.2),post=new THREE.BoxGeometry(1.1,1,1.1);
  for(let i=0;i<9;i++){const g=new THREE.Group(),f=new THREE.Mesh(boardGeo[0],face);f.position.z=.7;g.add(f,new THREE.Mesh(back,dark));
   for(const q of [-1,1]){const m=new THREE.Mesh(post,dark);m.position.x=q*BDW*.36;m.position.z=-.3;g.add(m);}
-  g.visible=false;scene.add(g);boards.push({g,face:f,c:0,list:null,e:null});}}
+  g.visible=false;scene.add(g);boards.push({g,face:f,c:0,list:null,e:null});}
+ boards.light=face.color;}
 let boardN=0;
 function boardFree(b){if(b.list){const i=b.list.indexOf(b.e);if(i>=0)b.list.splice(i,1);b.list=null;}b.g.visible=false;}
 function boardsOff(){boards.forEach(boardFree);boardN=0;}
@@ -1831,7 +1923,8 @@ function boardLeg(a,b){
    beside you it banks the way you banked. So a boost just before the last gate is the one it cannot answer in time.
    end, dash: a boost of its own for this many metres before the last gate, this much faster, unless it is well in front. */
 const RACES=[{v:1.03,far:130,near:60,copy:.7,end:260,dash:40},{v:.975,far:130,near:60,copy:.7},{v:.96,far:110,near:70,copy:.7,end:300,dash:55},{v:1.01,lead:-130,far:60,near:45,copy:.4,end:260,dash:35},{v:1,far:140,near:60,copy:.3,gates:5,last:true},
- {v:1.08,far:120,near:25,copy:.5,end:300,dash:52}];   // the sixth: level 20
+ {v:1.08,far:120,near:25,copy:.5,end:300,dash:52},   // the sixth: level 20
+ {v:1.09,far:115,near:20,copy:.6,end:330,dash:56}];   // the seventh: level 30
 const STORYWIND=.6;   // a storm in the first sector of a story run blows less hard
 const P2GATES=4,P2LEAD=70,p2A=new V3(),p2B=new V3();
 /* ---------- the last race ----------
@@ -2915,7 +3008,7 @@ function endRun(kick){
    g: gates. r: their size. k: the time, in units of the whole way at normal speed; there is none to spare, so boost. v: normal speed in m/s. y: lowest and highest gate.
    seed: another route, if the first one has not enough of what the job needs. far: longest way between two gates, in blocks. ev: something from EVENTS on every street. heli: helicopters on every
    street. bots: how many threes of robots on every street. move: the gates go so many metres up and down. shut: the gates close, down to
-   this part of their size. par: how much faster than normal your copy flies. tip: what is new, for the first time. race: against Pilot 2, no clock (its way of racing, from RACES). what: the one line that says what to do.
+   this part of their size. eye, wire, wmove, out, blink: the night, see DARK. par: how much faster than normal your copy flies. tip: what is new, for the first time. race: against Pilot 2, no clock (its way of racing, from RACES). what: the one line that says what to do.
    before, after: a scene. off, crash, up, end: what the radio says at take-off, after a crash, with the upgrade and after
    the level; won and lost take the place of end after a race. who: the voice, Ines if there is none. */
 /* <spoken> every line that is spoken in the game is between these marks: tools/voice makes one sound file for each */
@@ -3020,7 +3113,58 @@ const LEVELS=[
   off:['There’s Pilot 2. Look how it turns. That’s not a robot’s turn. That’s yours.'],
   talk:['When you boost, it boosts. So boost where it hurts.','Leo and Ada are up here, too. They wanted to see this one from the air.','It knows everything you did yesterday. So do something new!'],
   crash:'It saw that! Up, up, up!',
-  up:'You won again. So why does everybody at Halden smile?',end:'You won! But it didn’t fly like a robot today. It flew like you.',lost:'It beat you with your own turn. That’s not fair.'}];
+  up:'You won again. So why does everybody at Halden smile?',end:'You won! But it didn’t fly like a robot today. It flew like you.',lost:'It beat you with your own turn. That’s not fair.'},
+ /* night: searchlights, red fences and a city without power. Ines starts to ask questions, and then somebody else has her voice */
+ {g:12,k:.58,v:140,y:[45,165],far:7,r:.9,eye:2,seed:27775,job:[['hide',6]],what:'12 gates. Stay out of the searchlights.',tip:'A searchlight swings over your way. Fly past it in the dark. If it sees you, you lose 2 seconds.',
+  off:['I knocked for ten minutes last night. Nobody opened. Where do you sleep?','Halden has lights in the sky now, and they look for pilots. Pass six of them in the dark.'],
+  talk:['They say the lights are there to keep us safe. Nobody asked us from what.','I asked your neighbours about you. You have no neighbours.','I turned my lamp off. Now we’re both sitting in the dark.'],
+  crash:'At night I only hear it. That’s worse.',
+  up:'Another one from Halden. They don’t even write a note any more.',end:'I went to your hangar again. The sign says nobody works there.'},
+ {g:12,k:.6,v:142,y:[45,175],far:7,r:.88,eye:1,bots:1,job:[['orb',14],['bot',3]],what:'12 gates. Follow the small lights.',
+  off:['Two jobs tonight: fourteen orbs, and close past three robots.','The orbs still give light. Not much else does. Go from one to the next, like stones in a river.'],
+  talk:['Look down. The streets are full of cars, and there’s nobody in them.','The cars still stop at red. For who?','My mother can’t sleep without the radio. So I talk to you, and she sleeps.'],
+  crash:'Somebody should put a lamp on that building.',
+  up:'You always choose so fast. As if you knew before.',end:'I asked for your papers today. They sent me a photo of your jet.'},
+ {g:12,k:.58,v:142,y:[45,165],far:7,r:.88,heli:1,out:[13,6],job:[['spark',180]],what:'12 gates. The city has no power.',tip:'When the power goes, you only see the walls near you. The sparks still show you the way.',
+  off:['The lights go off and on tonight. Nobody at Halden wants to say why.','Follow the sparks. They stay on. Catch a hundred and eighty of them.'],
+  talk:['I have a candle here. It smells like my grandmother’s kitchen.','When the lights go off, the robots don’t slow down. Neither do you. I noticed.','Rosa says the stars are back. She hasn’t seen them for twenty years.'],
+  crash:'You can’t hit what you can’t see. Well. You can.',
+  up:'I read all your flights again. Eleven years. Not one sick day.',end:'My power came back. The heating didn’t. How cold is it in your hangar?'},
+ {g:12,k:.62,v:144,y:[45,160],far:7,r:.86,wire:2,job:[['wire',8]],what:'12 gates and red fences between them.',tip:'Never touch a red fence. Fly over it or under it. The alarm costs you 3 seconds.',
+  off:['Red fences, right across the street. They went up last night. Nobody heard a hammer.','Over them or under them, never through them. Eight times, please.'],
+  talk:['They say the fences are for birds. There are no birds.','A fence in the sky. My father wouldn’t believe one word of this.','I found the cups. Ten of them, outside your door. All full. All cold.'],
+  crash:'The fence was red. The wall was the grey one.',
+  up:'Do you ever drink anything? I’m not angry. I’d only like to know.',end:'Nobody here has ever seen you. Not one person. I asked them all.'},
+ {g:12,k:.55,v:144,y:[50,165],far:7,r:.9,eye:1,blink:1,job:[['perfect',4],['hide',4]],what:'12 gates whose light goes on and off.',tip:'The light of this gate goes on and off. Remember where it was, and don’t turn away.',
+  off:['Even the gates go dark tonight. Look twice, and then trust yourself.','Hit the middle four times. And stay out of the lights, four times.'],
+  talk:['On. Off. On. It’s like flying through somebody’s dream.','I found the wall with the helmets. There’s a hook with your name. It has dust on it.','Rosa has flown next to you for years. She says you never wave.'],
+  crash:'It went dark, and you flew on. I would have closed my eyes, too.',
+  up:'Rosa asked me to say thank you. She’s the only one left who can.',end:'I listened to the old tapes. All my questions are there. You never answered one.'},
+ {g:13,k:.58,v:142,y:[34,110],far:7,r:.85,ev:'low',wire:2,seed:1111,job:[['shave',4],['wire',5]],what:'13 gates, deep in the streets, with red fences.',
+  off:['Stay low. Close to the walls, four times. Past the fences, five times.','And listen to me tonight. I think I’ve found something.'],
+  talk:['There’s a room at Halden with your number on the door. It has no bed and no chair.','Somebody called me today. They knew my name. They asked me to stop asking.','I wrote it all down, and gave it to Rosa. In case I forget. I never forget.'],
+  crash:'That wall is broken and you’re not. How do you do that?',
+  up:'Take it. But for once, ask them why.',end:'I’m going to ask Halden who you are. Wait, someone’s at my door.'},
+ {g:13,k:.56,v:136,y:[50,175],far:8,r:.86,who:'Ines 2',ev:'over',eye:2,job:[['dash',7]],what:'13 gates, much faster, under the searchlights.',
+  off:['Good evening, pilot. Ines does not work here any more. I am Ines 2.','I have all her words. I use them in a better order. Fly through seven gates with boost.'],
+  talk:['Ines asked you forty-one questions. You answered none. I will not ask.','Her chair was still warm. I have asked them to take it away.','You fly nine percent better without questions. This is good for everybody.'],
+  crash:'Human error. That was a joke. I am learning to make jokes.',
+  up:'You took the upgrade. You always take it. Good.',end:'Good flight, pilot. Good flight, pilot. Good flight, pilot.'},
+ {g:13,k:.58,v:146,y:[42,170],far:7,r:.85,who:'Ines 2',ev:'duel',par:1.36,out:[15,5],bots:1,seed:17776,job:[['copy',6]],what:'13 gates against a copy that needs no light.',
+  off:['Tonight you fly against yourself again. This one is from this morning.','Be first at the gate, six times. The power will be off for some of it. The copy does not mind.'],
+  talk:['Rosa has called for you on the old radio. I have told her that you are busy.','Do not look at the windows. There is nobody in them. It saves power.','Ines had a coffee every hour. I have counted your coffees. It was a short count.'],
+  crash:'No pain? Good. The copy has none either.',
+  up:'We liked your last flight. We have kept it.',end:'Rosa asked where Ines is. I said: I am here. She turned the radio off.'},
+ {g:14,k:.52,v:148,y:[36,155],far:8,r:.84,who:'Ines 2',eye:1,wire:1,blink:1,out:[19,5],job:[['hide',4],['wire',4],['streak',2]],what:'14 gates and three jobs. The last flight before the race.',
+  off:['Three jobs tonight. Lights that look for you, fences, and gates that go dark.','This is the last test. Ines would say: be careful. I say: be exact.'],
+  talk:['Ines is well. She is resting. She says: fly faster.','I was asked to say that.','Rosa took off tonight. Nobody had allowed it. We have turned her lights off.','Tomorrow is the race. You are not nervous. I have looked.'],
+  crash:'We have more of those walls.',
+  up:'This is the last part. It fits. It always fits.',end:'Sleep well, pilot. She always said that. I do not know why she said it to you.'},
+ {g:12,v:148,y:[40,165],far:8,r:.82,who:'Ines 2',race:7,out:[17,5],eye:1,after:'s30',what:'Race Pilot 2 in the dark. It doesn’t need light.',
+  off:['This is Pilot 2. It does not need light. You do. We think.'],
+  talk:['The roofs are empty tonight. Nobody will see who wins.','A storm is coming from the sea. Machines do not fly in storms. Be finished before it comes.','Do you hear shouting? No. There is no shouting. It is better.'],
+  crash:'Stand up. We would like to see that again.',
+  up:'You won. We will study how.',end:'You won. Pilot 2 feels nothing about that. Do you?',lost:'Pilot 2 won. It feels nothing about that. Do you?'}];
 /* short lines for what happens in any level. Each is said once, then not again until all of its kind are used */
 const TALKS={
  perfect:['Right through the middle. Beautiful!','Do that again. My neighbours are listening.','Right in the heart. How do you do that?','If gates could smile, that one would.','You make it look easy. It isn’t. I tried.','Perfect. That one goes in the book.'],
@@ -3036,7 +3180,29 @@ const TALKS={
  again:['Again? Good. I had no other plans today.','Same sky, same gates. Go!','I knew you’d come back. You always do.','Rosa lost this one four times. Don’t tell her I told you.'],
  job:['That’s the job done! Now the gates.','Job done. You make my day very short.','You did it! Now bring it home.'],
  more:['That was the last gate, but the job isn’t done. Keep flying!','All the gates, but not the job. Stay up there!'],
+ seen:['They saw you! Get out of the light!','You’re in the light! Turn, turn!','Now they know where you are. Go!'],
+ wire:['The alarm! Now the whole city is awake.','You touched it! Go, before they come!','That was the fence. They heard that at Halden.'],
+ dark:['There goes the light. Don’t slow down.','Everything is black here. Are you still there?','The power is gone again. Follow the sparks.'],
  lost:['It’s only a clock. Try again.','We’ll get it next time. I’m not going anywhere.','I saw that. You were so close.','The sun will wait for you. I asked.']};
+/* the same, from the machine that has the voice of Ines */
+const TALKS2={
+ perfect:['The exact middle. As expected.','Zero centimetres. I have told the others.','Perfect. Ines would have shouted. I will not.','That was correct.'],
+ close:['One metre. You were not afraid. We noted it.','The wall is not hurt.','Ines closed her eyes here. I have no eyes.','Close. Measured. Saved.'],
+ miss:['You missed a gate. This is new.','The gate is behind you. Gates do not wait. Turn.'],
+ bot:['They know you. They made room. That was a joke.','It said hello. You did not hear it.','Two machines passed. Nobody was hurt.'],
+ clock:['The time is almost over. Do something about it.','Hurry. This is the voice she used for hurry.'],
+ half:['Fifty percent.','Half. The other half is the same.'],
+ last:['One gate is left. Then you may rest. You will not.','The last gate. Do not think. You never do.'],
+ crash:['That was a building.','You are complete. We checked.','Again, please. We were not recording.','No damage. No scream. Good.'],
+ ahead:['You are in front. We did not plan this.','You lead. Pilot 2 is taking notes.'],
+ behind:['Pilot 2 is in front. This was planned.','You are behind. Are you tired? You are never tired.'],
+ again:['Again. I have all night. So have you.','Welcome back. You were gone for zero seconds.','She said that you always come back. It is in her notes.'],
+ job:['The job is done. You may be proud, if you have that.','Job done. I will say it with joy: job done.'],
+ more:['There are no gates left, but there is a job left. Here are more gates.','You are not finished. Neither am I.'],
+ seen:['We see you. Hello.','The light has found you. Please smile.','There you are.'],
+ wire:['You touched the fence. The fence has told us.','That is the alarm. It is very loud. I have turned it up.'],
+ dark:['I have turned off the light. I do not need it.','The city sleeps now. I tell it when.','No light. You fly well without it. Interesting.'],
+ lost:['The clock has won. Clocks are machines, too.','Try again. Ines would have said something kind here.','You lost. I have a line for this. It’s only a clock.','You will come back. You have nowhere else to go.']};
 /* what halden's airship says over the streets */
 const AD='Good evening. The sky is safe now. Nobody is in it.';
 /* the voice that tells the story, in the scenes */
@@ -3069,8 +3235,21 @@ const TELL={
  qb:'Nine cups were there already. All of them full.',
  qc:'Nobody opened.',
  qd:'Then the night came.',
- qe:'And this time, it did not want to leave.'};
+ qe:'And this time, it did not want to leave.',
+ r1:'That night, the city turned itself off.',
+ r2:'One street after the other.',
+ r3:'Nobody saw who came for Ines.',
+ r4:'Her coffee was still warm.',
+ r5:'Her chair was still turning.',
+ r6:'They kept her voice.',
+ r7:'They did not need the rest.',
+ r8:'Then the storm came in from the sea.',
+ r9:'Machines do not fly in storms. It costs too much.',
+ ra:'So they went down, and closed their eyes.',
+ rb:'And for the first time in ten years, the sky was empty.',
+ rc:'Almost.'};
 const KNOCK='Hello? It’s me. Ines.';
+const CALL='Pilot? This is Rosa. Don’t answer the other one.';
 const FIRED='Marco and Jun lost their jobs tonight.';
 /* </spoken> */
 const LVMAX=50;   // how many there will be
@@ -3091,6 +3270,10 @@ const JOBS={
  copy:{t:n=>'Reach '+n+' gates before your copy'},
  clean:{t:n=>n+' gates in a row without a crash'},
  bridge:{t:n=>'Fly under '+n+' skybridges'},
+ hide:{t:n=>'Pass '+n+' searchlights in the dark'},
+ wire:{t:n=>'Pass '+n+' red fences'},
+ spark:{t:n=>'Catch '+n+' sparks'},
+ dash:{t:n=>'Fly through '+n+' gates with boost'},
  low:{t:n=>'Fly below 45 m for '+n+' s',now:()=>pos.y<45?'':Math.round(pos.y)+' m'},
  fast:{t:n=>'Fly above 800 km/h for '+n+' s',now:()=>S.speed*3.6>=800?'':Math.round(S.speed*3.6)+' km/h'}};
 const jobText=L=>(L.job||[]).map(j=>JOBS[j[0]].t(j[1])),jobsDone=()=>S.jobs.every(j=>j.done);
@@ -3101,7 +3284,7 @@ function jobAdd(k,v,set){
       const all=jobsDone();pop('Job done · +5 s','gold big');
       if(S.gates>=S.lv.g&&all){lvJobs();lvOver(true);return;}
       if(all){if(S.gates===S.lv.g-1)ringM[1].visible=false;react('job',true);}}
-    else if(Math.floor(j.n)>was&&k!=='low'&&k!=='fast')pop(j.n+' of '+j.goal,'gold');
+    else if(Math.floor(j.n)>was&&!['low','fast','spark'].includes(k))pop(j.n+' of '+j.goal,'gold');
     lvJobs();}
 }
 function lvJobs(){
@@ -3121,7 +3304,7 @@ function lvRoute(){
   const L=S.lv;let p=S.last,len=0;S.nodes=[];
   S.jobs=(L.job||[]).map(j=>({k:j[0],goal:j[1],n:0,done:false,t:JOBS[j[0]].t(j[1])}));
   for(let i=0;i<L.g+2+(L.job?16:0);i++){const q=!i&&S.lvN===1?{k:START.k,l:START.l-5,y:105,xFirst:false,ax:1,sg:-1}:genNode(p,i);gateClear(p,q);S.nodes.push(q);if(i<L.g)len+=legLen(legPts(p,q));p=q;}
-  S.clean=0;S.parK=L.par||1.08;if(L.bots&&!FLEET.bots){fleet('bots').all.forEach(m=>{m.count=1;});renderer.compile(scene,camera);fleetsOff();}
+  S.clean=0;S.parK=L.par||1.08;if(L.eye||L.wire)nightMake();if(L.bots&&!FLEET.bots){fleet('bots').all.forEach(m=>{m.count=1;});renderer.compile(scene,camera);fleetsOff();}
   S.len=len;S.time=L.race?1e3:Math.round(len/(L.v*(L.ev==='over'?1.3:1))*L.k/5)*5+lvBonus(S.lvN);
 }
 /* in flight: the level, a mark for every gate and the time */
@@ -3163,7 +3346,7 @@ function lvGate(grade){
     const f=keyRoot()*2*Math.pow(2,MOTIF[S.motif%MOTIF.length]/12);S.motif++;tone(f,.55,.22,'triangle');tone(f*2,.4,.07,'sine',0,.02);buzz([12,30,12]);}
   else{S.streak=0;S.motif=0;const f=keyRoot()*2;tone(f,.18,.3,'triangle');tone(f*1.5,.35,.3,'triangle',0,.09);buzz(22);}
   lvMarks();
-  if(grade===3)jobAdd('perfect',1);jobAdd('streak',S.streak,true);jobAdd('clean',S.clean,true);if(beat)jobAdd('copy',1);if(S.won)return;
+  if(grade===3)jobAdd('perfect',1);jobAdd('streak',S.streak,true);jobAdd('clean',S.clean,true);if(S.burnOn)jobAdd('dash',1);if(beat)jobAdd('copy',1);if(S.won)return;
   const left=Math.max(0,L.g-S.gates);
   pop((grade===3?'Perfect':left===1?'One gate left':left?left+' gates left':'')+(tb&&!R?' · +'+tb+' s':''),grade===3?'ring big':'ring');if(duel)pop(duel,beat?'gold':'shave');
   if(!left&&jobsDone()){if(R){R.over=true;R.won=!R.first;}lvOver(!R||R.won,'Pilot 2 wins');return;}
@@ -3239,7 +3422,7 @@ function homeShow(kind,d){
     b.setAttribute('aria-label','Level '+i+(i<=LV.n?', done':open?'':', not open yet'));if(open)b.addEventListener('click',()=>homeGo(i));box.appendChild(b);}
   let who='',t='',fact='';
   if(kind==='won'){t=done.end&&STORY.on&&!done.race?done.end:'';who=done.who||'Ines';}
-  else if(kind==='lost'){const D=LEVELS[d.n-1];t=!STORY.on?'':D.race?D.lost:pick('lost');who=D.race&&D.who||'Ines';fact=D.race?'':'You passed '+Math.min(d.gates,D.g)+' of '+D.g+' gates.'+(d.jobs||[]).map(j=>j.done?' Job done.':' '+j.t+': '+Math.floor(j.n)+' of '+j.goal+'.').join('')+(lvBonus(d.n)?' You get '+lvBonus(d.n)+' seconds more now.':'');}
+  else if(kind==='lost'){const D=LEVELS[d.n-1];who=D.who||'Ines';t=!STORY.on?'':D.race?D.lost:pick('lost',who);fact=D.race?'':'You passed '+Math.min(d.gates,D.g)+' of '+D.g+' gates.'+(d.jobs||[]).map(j=>j.done?' Job done.':' '+j.t+': '+Math.floor(j.n)+' of '+j.goal+'.').join('')+(lvBonus(d.n)?' You get '+lvBonus(d.n)+' seconds more now.':'');}
   else t=all?'':L.what+jobText(L).map(j=>' Job: '+j.toLowerCase()+'.').join('');
   $('hmP').textContent=!t?fact:who?who+': “'+t+'”':t;$('hmP').hidden=!t&&!fact;if(t&&who)speak(who,t);else vStop();
   const inv=NET.join&&!NET.nick;
@@ -3671,7 +3854,7 @@ function noirDusk(){
   const {group,add,shader,geo,quad,turned,round,limb,reach,head,coat,collar,shoulders,brolly}=NO.kit,front=o=>{o.traverse(q=>q.layers.set(1));return o;},FN='px "Barlow Condensed","Arial Narrow",Arial,sans-serif',M4=new THREE.Matrix4(),col=new THREE.Color();
   const VS='varying vec3 n,w,q;varying vec2 p;varying vec3 tint;void main(){vec4 a=vec4(position,1.);vec3 m=normal;tint=vec3(1.);\n#ifdef USE_INSTANCING\na=instanceMatrix*a;m=mat3(instanceMatrix)*m;\n#endif\n#ifdef USE_INSTANCING_COLOR\ntint=instanceColor;\n#endif\nq=position;p=uv;w=(modelMatrix*a).xyz;n=normalize(mat3(modelMatrix)*m);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}';
   /* a thing in the light of one lamp: light(point, normal, view, gloss) is written for each room */
-  const lit=(light,body,u,o)=>shader(u||{},VS,'varying vec3 n,w,q;varying vec2 p;varying vec3 tint;'+light+'void main(){vec3 N=normalize(n),V=normalize(w-camPos);if(dot(N,V)>0.)N=-N;vec3 col=vec3(.1);float sp=.2,gl=30.,al=1.;'+body+'vec3 c=light(w,N,V,col,sp,gl);gl_FragColor=vec4(finish(c,V,length(w-camPos)),al);}',Object.assign({transparent:false,depthWrite:true},o));
+  const lit=(light,body,u,o)=>shader(u||{},VS,'varying vec3 n,w,q;varying vec2 p;varying vec3 tint;'+light+'void main(){vec3 N=normalize(n),V=normalize(w-camPos);if(dot(N,V)>0.)N=-N;vec3 col=vec3(.1),em=vec3(0.);float sp=.2,gl=30.,al=1.;'+body+'vec3 c=light(w,N,V,col,sp,gl)+em;gl_FragColor=vec4(finish(c,V,length(w-camPos)),al);}',Object.assign({transparent:false,depthWrite:true},o));
   const Y=HL+'.',tex=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new THREE.CanvasTexture(c);t.anisotropy=adTex.anisotropy;return t;};
   /* ---- the pilots' room: evening light through a window with blinds, a wall, forty hooks and one more */
   {const G=group('lockers'),HP0=.46,R=[1.72,1.14],U1=NO.wall={sl:{value:0},wk:{value:1}};
@@ -3733,7 +3916,7 @@ vec3 light(vec3 w,vec3 N,vec3 V,vec3 col,float sp,float gl){vec3 c=col*(ambCol*1
      col*=.35+.65*smoothstep(.0,.16,w.z);for(int i=0;i<10;i++){vec2 e=w.xz-cp[i];float k=smoothstep(.066,.034,length(e))*.75+.5*smoothstep(.05,.0,abs(e.x+e.y*.15))*smoothstep(.16,.02,e.y*-1.)*step(e.y,0.);col*=1.-min(.88,k);sp*=1.-min(.8,k);}`,Object.assign({cp:{value:Array.from({length:10},(_,i)=>new THREE.Vector2(i<9?CX(i):9,CZ(i)))}},U1))));g.rotation.x=-Math.PI/2;g.scale.set(24,24,1);g.position.set(0,HL,12);NO.doorG=g.material.uniforms;
    const s=add('door',new THREE.Mesh(quad,lit('uniform sampler2D m;uniform float sh;'+lamp,'vec3 k=texture2D(m,p).rgb;float n1=texture2D(nT,p*vec2(.9,.5)).r,n2=texture2D(nT,p*vec2(2.2,1.6)+.3).b;vec2 e=min(p,1.-p)*vec2(1.6,1.);float ed=min(e.x,e.y),ru=smoothstep(.70,.80,n1*.5+n2*.4+.24*smoothstep(.09,.0,ed));col=k*k*(.62+.4*n1);col=mix(col,vec3(.10,.035,.012)*(.5+n2),ru);vec2 dr=vec2(p.x*46.,p.y*3.2+t*.10+hash(vec2(floor(p.x*46.),2.))*9.);float r1=hash(vec2(floor(p.x*46.),floor(dr.y))),x=fract(dr.x)-.5,wt=step(.62,r1)*smoothstep(.32,.05,abs(x))*smoothstep(.0,.08,fract(dr.y))*smoothstep(.9,.1,fract(dr.y));N=normalize(N+vec3(-x*1.6*wt,(n2-.5)*.10,0.));sp=.35*(1.-ru)+.9*wt;gl=40.+90.*wt;vec2 rv=abs(p-.5)-vec2(.462,.43);float b=length(rv*vec2(1.6,1.));col=mix(col,vec3(.16,.15,.14),smoothstep(.026,.020,b));col*=1.-.80*sh*smoothstep(-.35,.25,p.x-1.6+sh*1.2);',Object.assign({m:{value:sg},sh:{value:0}},U1))));s.scale.set(.56,.35,1);s.position.set(.80,HL+1.50,.03);NO.sign=s;
    /* nine cups that nobody has touched, and one that is still warm */
-   const enamel='float n1=texture2D(nT,q.xy*6.+tint.xy*7.).b;col=vec3(.62,.60,.55)*(.80+.25*n1);col=mix(col,vec3(.020,.045,.13),smoothstep(.0868,.0880,q.y)+smoothstep(.0062,.0045,q.y));col=mix(col,vec3(.02,.018,.02),smoothstep(.80,.81,n1*.8+.2*texture2D(nT,q.xy*17.).g));if(length(q.xz)<.0375&&q.y<.086)col*=.35;sp=.55;gl=90.;',cof='float r=length(q.xz)/.036,n1=texture2D(nT,q.xz*9.+tint.xy*3.).r;col=mix(vec3(.018,.008,.003),vec3(.075,.036,.014),smoothstep(.80,1.,r)*.8+smoothstep(.55,.8,n1)*.4*tint.b);N=normalize(vec3((n1-.5)*.06,1.,(texture2D(nT,q.zx*9.+t*.08).g-.5)*.06));sp=.95;gl=240.;';
+   const enamel='float n1=texture2D(nT,q.xy*6.+tint.xy*7.).b;col=vec3(.62,.60,.55)*(.80+.25*n1);col=mix(col,vec3(.020,.045,.13),smoothstep(.0868,.0880,q.y)+smoothstep(.0062,.0045,q.y));col=mix(col,vec3(.02,.018,.02),smoothstep(.80,.81,n1*.8+.2*texture2D(nT,q.xy*17.).g));if(length(q.xz)<.0375&&q.y<.086)col*=.35;sp=.55;gl=90.;',cof='float r=length(q.xz)/.036,n1=texture2D(nT,q.xz*9.+tint.xy*3.).r;col=mix(vec3(.018,.008,.003),vec3(.075,.036,.014),smoothstep(.80,1.,r)*.8+smoothstep(.55,.8,n1)*.4*tint.b);N=normalize(vec3((n1-.5)*.06,1.,(texture2D(nT,q.zx*9.+t*.08).g-.5)*.06));sp=.95;gl=240.;';Object.assign(NO.kit,{enamel,cof});
    const cg=geo(cupG()),dg=new THREE.CircleGeometry(.0366,30);dg.rotateX(-Math.PI/2);dg.translate(0,.0800,0);
    NO.cups=[[0,5],[5,9]].map(([a,b])=>[[cg,enamel],[dg,cof]].map(([g0,f])=>{const m=add('door',new THREE.InstancedMesh(g0,lit(lamp,f,U1),b-a));for(let i=a;i<b;i++){fQ.setFromEuler(fE.set(0,-.6+1.5*hash1(i*3.1),0));fM.compose(fP.set(CX(i),HL,CZ(i)),fQ,fS.setScalar(1));m.setMatrixAt(i-a,fM);m.setColorAt(i-a,col.setRGB(hash1(i+.2),hash1(i+.7),1));}if(a)front(m);return m;}));
    {const T=NO.ten=new THREE.Group(),c=new THREE.Mesh(cg,lit(lamp,enamel,U1)),f=new THREE.Mesh(dg,lit(lamp,cof.replace('tint.b','0.'),U1));T.add(c,f);G.add(T);c.rotation.y=f.rotation.y=-.35;
@@ -3749,8 +3932,108 @@ vec3 light(vec3 w,vec3 N,vec3 V,vec3 col,float sp,float gl){vec3 c=col*(ambCol*1
    /* steam */
    NO.steam=[0,1].map(i=>{const e=front(add(i?'yard':'door',new THREE.Mesh(quad,shader({k:{value:.4},sd:{value:i*3.7}},'varying vec2 p;void main(){p=uv;vec4 v=modelViewMatrix*vec4(0.,0.,0.,1.);v.xy+=position.xy*vec2(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz));gl_Position=projectionMatrix*v;}',`uniform float k,sd;varying vec2 p;void main(){float x=(p.x-.5)*2.+(texture2D(nT,vec2(p.y*.35-t*.10+sd,.3+sd)).r-.5)*1.5*p.y,n=texture2D(nT,vec2(p.x*.45+sd,p.y*.55-t*.17)).g;float a=smoothstep(.25+.55*p.y,.0,abs(x))*smoothstep(.0,.10,p.y)*smoothstep(1.,.25,p.y)*smoothstep(.36,.78,n);gl_FragColor=vec4(vec3(.95,.80,.62)*a*k,1.);}`,{blending:THREE.AdditiveBlending}))));e.renderOrder=7;return e;});
    const W=NO.inesB=woman(true);G.add(W.P);W.P.position.set(-.50,HL,.80);W.P.visible=false;}
-  round.n=8;[EMBER,MOON,WARD,YARD,DOOR,DARKEN,VOID].forEach(mirrorOf);
+  Object.assign(NO.kit,{front,lit,tex,cupG,VS});round.n=8;[EMBER,MOON,WARD,YARD,DOOR,DARKEN,VOID].forEach(mirrorOf);
 }
+/* the things that only the scene after level 30 needs: the room of the voice, the machine that learns it, a storm, and a field of machines that sleep */
+function noirStorm(){
+  noirDusk();if(NO.storm)return;NO.storm=true;
+  const {group,add,shader,geo,quad,turned,round,limb,lit,tex,cupG,enamel,cof,front,VS}=NO.kit,FN='px "Barlow Condensed","Arial Narrow",Arial,sans-serif',Y=HL+'.',M4=new THREE.Matrix4();round.n=18;
+  /* ---- the room: a desk at a window, a radio that is on, a cup, and a chair with a coat on it. somebody stands in the door behind us: his shadow is on the wall */
+  {const G=group('room'),U1=NO.roomU={dr:{value:1},mx:{value:1.8},ca:{value:0},dl:{value:1},fl:{value:0},cw:{value:0},nd:{value:.3}};
+   const L=`uniform float dr,mx,ca,dl,fl,cw,nd;const vec3 LP=vec3(2.3,${HL+1.5},6.5);
+float door(vec3 w){vec2 q=w.xy+(LP.xy-w.xy)*(3.4-w.z)/(LP.z-w.z);q.y-=${Y};float g=smoothstep(.0,.012,q.x-1.30)*smoothstep(.0,.014,1.30+.98*dr-q.x)*smoothstep(2.12,2.09,q.y)*step(.004,dr);
+ float x=abs(q.x-mx),b=smoothstep(.014,-.008,x-.066-.150*pow(clamp((1.565-q.y)/.26,0.,1.),.62)+.022*smoothstep(1.2,.9,q.y))*step(q.y,1.60),h=smoothstep(1.06,.94,length((q-vec2(mx,1.640))/vec2(.079-.02*smoothstep(1.63,1.54,q.y),.118))),k=smoothstep(.168,.156,x)*smoothstep(.0145,.0065,abs(q.y-1.722+.62*x*x))+smoothstep(.101,.092,x+(q.y-1.72)*.22)*step(1.715,q.y)*smoothstep(1.823,1.813,q.y+.16*x*step(0.,q.x-mx)-.05*x+.012*exp(-x*x*900.));g*=1.-min(1.,max(b,max(h,k)));
+ if(w.z<-.52){vec2 c=w.xy+(LP.xy-w.xy)*(-.30-w.z)/(LP.z-w.z);c-=vec2(.40,${Y}+.80);float a=.26*abs(cos(ca))+.075*abs(sin(ca));vec2 e=abs(c)-vec2(a-.05,.27);float s=length(max(e,0.))-.05;g*=mix(.04,1.,smoothstep(-.012,.014,s));}
+ return g;}
+vec3 light(vec3 w,vec3 N,vec3 V,vec3 col,float sp,float gl){vec3 D=normalize(LP-w),h=normalize(D-V);float g=door(w);vec3 wm=vec3(1.,.66,.33);vec3 c=col*(ambCol+wm*g*max(dot(N,D),0.)*2.1+wm*.012*dr*(1.+N.z));c+=wm*g*sp*pow(max(dot(N,h),0.),gl)*2.;
+ vec3 A=vec3(-.255,${Y}+.93,-.93)-w;float d=length(A);A/=d;float a=dl*1.25/(1.+d*d*8.);c+=vec3(1.,.50,.13)*a*(col*max(dot(N,A)*.85+.15,0.)*1.0+sp*pow(max(dot(N,normalize(A-V)),0.),gl)*.8);
+ vec3 B=vec3(-.95,${Y}+1.80,-1.50)-w;d=length(B);B/=d;a=(.30+.10*(1.-cw)+fl*4.5)/(1.+d*d*.55);c+=vec3(.42,.58,.85)*a*(col*max(dot(N,B),0.)+sp*pow(max(dot(N,normalize(B-V)),0.),gl)*.9);return c;}`;
+   const on=(f,body,o)=>new THREE.Mesh(f,lit(L,body,U1,o)),put=(f,body,x,y,z)=>{const m=add('room',on(f,body));m.position.set(x||0,HL+(y||0),z||0);return m;};
+   const wall=put(quad,`vec2 a=vec2(w.x,w.y-${Y});float n1=texture2D(nT,a*vec2(.7,.5)).r,n2=texture2D(nT,a*3.1).b,s=abs(fract(a.x/.19)-.5);col=vec3(.120,.118,.098)*(.62+.5*n1+.25*n2)*(.86+.14*smoothstep(.10,.13,s));if(a.y<.96)col=vec3(.075,.050,.032)*(.6+.8*texture2D(nT,a*vec2(3.,.4)).g)*(.6+.4*smoothstep(.0,.03,abs(fract(a.x/.42)-.5)));if(abs(a.y-.98)<.022){col=vec3(.10,.066,.040);N=normalize(vec3(0.,(a.y-.98)*30.,1.));}sp=.04;`,.5,2.8,-1.6);wall.scale.set(20,6,1);
+   const fl=put(quad,'float n=texture2D(nT,w.xz*vec2(.35,2.4)).g,e=abs(fract(w.z/.12)-.5);col=vec3(.050,.032,.020)*(.5+n)*(.5+.5*smoothstep(.49,.46,e));sp=.22;gl=26.;',0,0,1);fl.rotation.x=-Math.PI/2;fl.scale.set(9,6,1);
+   /* the window: rain on the glass, and the lamps of a town that go out one after the other */
+   const wi=put(quad,`vec2 a=p,f=abs(p-.5);float fr=max(smoothstep(.462,.470,max(f.x,f.y)),smoothstep(.016,.010,min(f.x,abs(p.y-.56))));if(fr>.5){col=vec3(.17,.155,.125)*(.7+.5*texture2D(nT,p*2.).r);N=normalize(vec3((p.x-.5)*.6,(p.y-.5)*.6,1.));sp=.2;}else{
+     col=vec3(0.);sp=.0;float r1=texture2D(nT,vec2(p.x*3.4,p.y*.55+t*.035)).g,r2=texture2D(nT,vec2(p.x*7.1+.3,p.y*1.1+t*.07)).b;a+=(vec2(r1,r2)-.5)*vec2(.018,.022);em=mix(vec3(.008,.010,.015),vec3(.020,.026,.040),a.y)*(1.-.5*cw)+fl*vec3(.45,.55,.80)*(.25+.75*a.y);
+     for(int i=0;i<3;i++){float k=float(i);vec2 g=a*vec2(6.,6.4)*(1.+.33*k)+k*3.7,id=floor(g),o=fract(g)-.5-(vec2(hash(id+3.1),hash(id+5.7))-.5)*.55;float l=length(o),R=.27-.03*k,b=smoothstep(R,R-.05,l)*(.55+.45*smoothstep(R-.14,R-.03,l)),h=hash(id*1.7+k*9.);
+      em+=mix(vec3(1.,.55,.20),vec3(.55,.75,1.),step(.76,hash(id+8.)))*b*step(.50,hash(id+k))*smoothstep(.90,.62,a.y+.18*hash(id+2.))*step(cw,h*.98+.01)*.24;}
+     em*=.72+.5*smoothstep(.4,.7,r1);em+=vec3(.05,.07,.10)*smoothstep(.66,.74,r2)*(.35+fl*4.);}`,-.95,1.74,-1.585);wi.scale.set(1.42,1.30,1);
+   /* the desk and what lies on it */
+   const bx=(w,h,d,x,y,z)=>[new THREE.BoxGeometry(w,h,d),x,y,z];put(geo([bx(2.5,.045,.78,0,.757,-1.19),bx(2.3,.12,.03,0,.67,-.86),bx(.42,.62,.62,-.95,.40,-1.22),bx(.05,.72,.05,1.10,.36,-.88),bx(.05,.72,.05,1.10,.36,-1.5)]),'float n=texture2D(nT,vec2(w.x*.55,w.z*5.+w.y*4.)).g,n2=texture2D(nT,w.xz*1.7).b;col=vec3(.120,.062,.030)*(.45+1.0*n);sp=.30*smoothstep(.25,.6,n2);gl=34.;');
+   const rr=(w,h,d,r)=>{const s=new THREE.Shape(),a=w/2-r,b=h/2-r;s.absarc(a,b,r,0,Math.PI/2);s.absarc(-a,b,r,Math.PI/2,Math.PI);s.absarc(-a,-b,r*.4,Math.PI,Math.PI*1.5);s.absarc(a,-b,r*.4,Math.PI*1.5,Math.PI*2);const g=new THREE.ExtrudeGeometry(s,{depth:d-.02,bevelThickness:.01,bevelSize:.01,bevelSegments:4,curveSegments:14});g.translate(0,0,-d/2+.01);return g.index?g.toNonIndexed():g;};
+   const dial=tex(1024,512,x=>{x.fillStyle='#000';x.fillRect(0,0,1024,512);x.fillStyle=x.strokeStyle='#fff';x.textAlign='center';x.lineWidth=5;for(const [y,n] of [[150,10],[330,8]]){x.beginPath();x.moveTo(60,y);x.lineTo(964,y);x.stroke();for(let i=0;i<=n*5;i++){const u=60+904*i/(n*5);x.fillRect(u-2,y-(i%5?16:34),4,i%5?16:34);}}x.font='600 56'+FN;['88','92','96','100','104','108'].forEach((t,i)=>x.fillText(t,60+904*i/5,212));['6','7','9','11','13','16'].forEach((t,i)=>x.fillText(t,60+904*i/5,392));x.font='600 50'+FN;x.fillText('SKY RADIO',512,470);});
+   const R=put(rr(.60,.335,.24,.05),'float n=texture2D(nT,vec2(q.x*.8,q.y*6.+q.z*6.)).g;col=vec3(.135,.058,.024)*(.45+1.05*n);sp=.62;gl=70.;if(N.z>.6){sp=.10;vec2 g=(q.xy-vec2(-.150,.030))/vec2(.125,.108);float e=length(max(abs(g)-.72,0.))-.28;if(e<0.){float k=abs(fract(q.x*230.)-.5)*abs(fract(q.y*230.)-.5);col=vec3(.150,.105,.050)*(.35+3.*k);sp=.05;float b=abs(fract(q.x/.042)-.5);if(b>.44){col=vec3(.30,.20,.08);sp=.7;}}else if(e<.05){col=vec3(.36,.24,.09);sp=.9;}vec2 d=(q.xy-vec2(.125,.055))/vec2(.130,.072);float f=max(abs(d.x),abs(d.y));if(f<1.){vec2 u=d*.5+.5;float m=texture2D(dm,u).r,nl=smoothstep(.0085,.0055,abs(u.x-(.06+.88*nd)))*step(.05,u.y)*step(u.y,.95);col=vec3(.02);sp=0.;em=vec3(1.,.50,.115)*dl*(.19+.10*exp(-dot(d,d)*1.4)+.26*exp(-pow((u.x-(.06+.88*nd))*7.,2.)))*(1.-.86*m)*(1.-nl)+vec3(.55,.012,.004)*nl*(.05+dl);}else if(f<1.07){col=vec3(.36,.24,.09);sp=.9;}}',-.38,.950,-1.10);
+   R.material.uniforms.dm={value:dial};R.material.fragmentShader=R.material.fragmentShader.replace('varying vec3 n,w,q;','uniform sampler2D dm;varying vec3 n,w,q;');
+   const kn=[-.325,-.185].map(x=>{const g=new THREE.CylinderGeometry(.026,.029,.034,28);g.rotateX(Math.PI/2);const m=put(g,'float a=atan(q.y,q.x);col=vec3(.045,.028,.018);N=normalize(N+vec3(cos(a),sin(a),0.)*sin(a*26.)*.35*(1.-step(.5,abs(N.z))));sp=.6;gl=40.;if(q.z>.0165&&abs(q.x)<.0026&&q.y>.004)col=vec3(.6,.5,.35);',x+.02,.845,-.968);return m;});NO.knob=kn[1];
+   put(geo([[new THREE.CylinderGeometry(.062,.070,.022,28),.54,.79,-1.03],limb([.54,.79,-1.03],[.54,1.00,-1.05],.0085,.0085),limb([.54,1.00,-1.05],[.50,1.075,-1.00],.010,.010)]),'col=vec3(.18,.18,.19)*(.7+.5*texture2D(nT,q.xy*9.).r);sp=1.2;gl=60.;');
+   {const g=new THREE.CylinderGeometry(.034,.030,.105,26);g.rotateX(Math.PI/2);const m=put(g,'float a=abs(fract(q.z*120.)-.5),b=abs(fract(atan(q.y,q.x)*5.)-.5);col=vec3(.24,.24,.25)*(.35+1.4*a*b*2.);sp=.9;gl=30.;if(abs(q.z)<.006)col=vec3(.35,.24,.10);',.485,1.10,-.985);m.rotation.set(-.42,.18,0);}
+   {const C=NO.lastCup=new THREE.Group(),c=on(geo(cupG()),enamel),dg=new THREE.CircleGeometry(.0366,30);dg.rotateX(-Math.PI/2);dg.translate(0,.0800,0);C.add(c,on(dg,cof.replace('tint.b','0.')));C.position.set(.02,HL+.780,-.955);C.rotation.y=-.5;G.add(C);front(C);const s=NO.lastSteam=front(NO.steam[0].clone());s.material=s.material.clone();s.material.uniforms.t=NO.t;s.material.uniforms.nT.value=NO.tex;G.add(s);}
+   {const pg=tex(900,640,x=>{x.fillStyle='#e6dcc2';x.fillRect(0,0,900,640);x.strokeStyle='#8fa3b8';x.lineWidth=2;for(let y=90;y<640;y+=62){x.beginPath();x.moveTo(30,y);x.lineTo(870,y);x.stroke();}x.fillStyle='#1a2030';let r=mulberry(9);['Marco   Jun','Leo   Ada','Rosa','WHO IS PILOT 1?','no bed   no chair','ten cups'].forEach((l,i)=>{let u=70;x.font=(i===3?'italic 700 92px':'italic 58px')+' Georgia,"Times New Roman",serif';for(const ch of l){x.save();x.translate(u,(i<3?142+i*62:i===3?372:334+i*62+0)+r()*7);x.rotate(-.05+r()*.09);x.fillText(ch,0,0);x.restore();u+=x.measureText(ch).width*(.93+.1*r());}if(i<2){x.fillRect(60,120+i*62,u-50,5);}if(i===3){x.fillRect(66,392,u-60,5);x.fillRect(72,402,u-90,4);}});});
+    const m=put(quad,'vec3 k=texture2D(pgm,p).rgb;col=k*k*.72*(.8+.3*texture2D(nT,p).r)*(.55+.45*smoothstep(.0,.05,p.x));sp=.02;',.30,.7815,-.985);m.rotation.set(-Math.PI/2,0,.16);m.scale.set(.27,.19,1);m.material.uniforms.pgm={value:pg};m.material.fragmentShader=m.material.fragmentShader.replace('varying vec3 n,w,q;','uniform sampler2D pgm;varying vec3 n,w,q;');const pen=put(geo([limb([.42,.789,-.90],[.505,.789,-.985],.0042,.0042)]),'col=vec3(.03,.04,.10);sp=.9;gl=60.;');front(m);front(pen);}
+   /* the chair, and her coat */
+   {const C=NO.chair=new THREE.Group();G.add(C);C.position.set(.40,HL,-.30);const pad=(w,h,d,x,y,z)=>{const g=new THREE.SphereGeometry(1,28,18),P=g.attributes.position;for(let i=0;i<P.count;i++){const f=v=>Math.sign(v)*Math.pow(Math.abs(v),.42);P.setXYZ(i,f(P.getX(i))*w,f(P.getY(i))*h,f(P.getZ(i))*d);}g.computeVertexNormals();return [g,x,y,z];};
+    const legs=[0,1,2,3,4].flatMap(i=>{const a=i*1.2566,c=Math.cos(a),s=Math.sin(a);return [limb([0,.12,0],[c*.27,.065,s*.27],.024,.016),[new THREE.SphereGeometry(.026,12,8),c*.27,.030,s*.27]];});
+    C.add(on(geo([pad(.235,.040,.225,0,.475,0),pad(.215,.180,.026,0,.86,.225)]),'float n=texture2D(nT,q.xy*4.+q.zz*3.).b;col=vec3(.060,.030,.022)*(.6+.8*n);sp=.32;gl=22.;'),on(geo([...legs,[new THREE.CylinderGeometry(.022,.022,.34,14),0,.29,0],limb([0,.44,.08],[0,.52,.235],.016,.016),limb([0,.52,.235],[0,.80,.240],.016,.016),...[-1,1].flatMap(k=>[limb([k*.245,.46,.02],[k*.265,.66,.02],.011,.011),limb([k*.265,.665,.10],[k*.265,.665,-.12],.017,.017)])]),'col=vec3(.085,.080,.075)*(.6+.6*texture2D(nT,q.xy*5.).r);sp=.8;gl=44.;'));
+    const nu=36,nv=30,g=new THREE.PlaneGeometry(1,1,nu,nv),P=g.attributes.position,S0=[[.165,.60],[.170,.80],[.180,.96],[.200,1.045],[.236,1.060],[.270,1.030],[.288,.93],[.300,.78],[.318,.60],[.336,.40]].map(([z,y])=>new THREE.Vector2(z,y)),cv=new THREE.SplineCurve(S0);
+    for(let i=0;i<P.count;i++){const u=P.getX(i)*2,v=.5-P.getY(i),s=cv.getPoint(v),b=Math.max(0,v-.45)/.55,w=.205+.040*Math.exp(-Math.pow((v-.42)/.13,2))+.050*b,dr=-.035*Math.pow(Math.abs(u),2.6)*Math.exp(-Math.pow((v-.42)/.2,2));
+      P.setXYZ(i,u*w,s.y+dr*1.6+(v>.98?.012*Math.sin(u*7):0),s.x+b*(.020*Math.sin(u*8.2+1.)+.011*Math.sin(u*17.+v*4.))-.028*Math.pow(Math.abs(u),4)*(v>.45?1:-1));}g.computeVertexNormals();
+    const cloth='float k=abs(fract(dot(q,vec3(300.,340.,210.)))-.5),n1=texture2D(nT,q.xy*vec2(3.2,1.1)+q.zz).r,n2=texture2D(nT,q.xy*vec2(7.5,2.1)+.4).g,n3=texture2D(nT,q.xy*vec2(2.1,5.5)+.7).g;col=vec3(.070,.050,.036)*(.55+.35*k+.65*n1);N=normalize(N+vec3((n2-.5)*1.5+(n1-.5)*.9,(n3-.5)*.9,0.));sp=.035;gl=8.;',
+     body=cloth+'if(q.z>.2){float m=abs(q.x+.004*sin(q.y*30.));col*=.45+.55*smoothstep(.0012,.0042,m);if(q.y<.62&&m<.02)N=normalize(N+vec3(sign(q.x)*.7,0.,0.));float h=abs(q.y-.435);col*=.7+.3*smoothstep(.0,.004,h);}',
+     sl=[-1,1].flatMap(k=>{const c=new THREE.CatmullRomCurve3([[.196,1.012,.252],[.232,.955,.272],[.256,.84,.290],[.262,.72,.294],[.250,.600,.300]].map(([x,y,z])=>new THREE.Vector3(k*x,y,z))),g=new THREE.TubeGeometry(c,46,.047,18),P=g.attributes.position;
+      for(let i=0;i<P.count;i++){const r=Math.floor(i/19)/46,a=c.getPointAt(r),w=1+.055*Math.sin(r*46+k)+.04*Math.sin(r*83)+.10*r,d=[P.getX(i)-a.x,P.getY(i)-a.y,P.getZ(i)-a.z];P.setXYZ(i,a.x+d[0]*w,a.y+d[1]*w,a.z+d[2]*w*.62);}g.computeVertexNormals();return [[g,0,0,0],[new THREE.SphereGeometry(.047,14,10),k*.196,1.012,.252,1,.7,.62]];}),
+     hole=[-1,1].map(k=>{const g=new THREE.CircleGeometry(.047,18);g.scale(1.12,.70,1);g.rotateX(Math.PI/2);return [g,k*.250,.606,.300];});
+    C.add(on(g,body),on(geo([...sl,(()=>{const c=new THREE.TorusGeometry(.088,.024,12,30,Math.PI*1.2);c.rotateX(Math.PI/2);c.rotateY(-.31);return [c,0,1.062,.226,1.12,1.25,.62];})()]),cloth),on(geo(hole),'col=vec3(.004);sp=0.;'));}}
+  /* ---- the machine that learns a voice: a tape that turns, and a tube with two lines of light. the warm one is hers */
+  {const G=group('scope'),U1=NO.scopeU={am:{value:1},cy:{value:0},mm:{value:1},hot:{value:0}},TX=.36,TY=1.44;
+   const wave=`uniform float am,cy,mm,hot;const vec3 AM=vec3(1.,.50,.12),CY=vec3(.16,.80,1.);
+float word(float x){vec3 a=vec3(x-.17,x-.33,x-.68)/vec3(.055,.12,.055),b=vec3(x-.78,x-1.17,x-1.31)/vec3(.07,.065,.10);return exp(-a.x*a.x)*.80+exp(-a.y*a.y)+exp(-a.z*a.z)*.50+exp(-b.x*b.x)*.34+exp(-b.y*b.y)*.72+exp(-b.z*b.z)*.68;}
+float env(float x){return ${TAKES.map(a=>`word(x-${a.toFixed(2)})`).join('+')};}
+float tone(float x,float k){return sin(x*52.*k)*.50+sin(x*97.*k+1.3)*.27+sin(x*171.*k+.4)*.16+sin(x*23.*k)*.12;}`;
+   const L=wave+`vec3 light(vec3 w,vec3 N,vec3 V,vec3 col,float sp,float gl){vec3 c=col*ambCol;vec3 A=vec3(${TX},${HL+TY},.16)-w;float d=length(A);A/=d;float a=1./(1.+d*d*13.);vec3 K=(AM*am+CY*cy)*(.40+.9*env(t))*.75;c+=K*a*(col*max(dot(N,A)*.8+.2,0.)*1.5+sp*pow(max(dot(N,normalize(A-V)),0.),gl)*1.2);
+ vec3 B=normalize(vec3(-.62,.55,.55));c+=vec3(1.,.70,.42)*(col*max(dot(N,B),0.)*.40+sp*pow(max(dot(N,normalize(B-V)),0.),gl)*.55)*smoothstep(.75,-.65,w.x);vec3 D=normalize(vec3(.9,.2,.25));c+=vec3(.35,.55,.85)*(col*max(dot(N,D),0.)*.10+sp*pow(max(dot(N,normalize(D-V)),0.),gl)*.3);return c;}`;
+   const on=(f,body,x,y,z)=>{const m=add('scope',new THREE.Mesh(f,lit(L,body,U1)));m.position.set(x||0,HL+(y||0),z||0);return m;};
+   const txt=tex(1536,1024,x=>{x.fillStyle='#fff';x.textAlign='center';const w=(t,s,a,b)=>{x.font='700 '+s+FN;x.fillText(t,a,b);};w('TAPE 1',50,220,800);w('INES',86,220,890);w('VOICE 2',58,1112,800);w('HALDEN',44,1390,72);['GAIN','PITCH','BREATH'].forEach((t,i)=>w(t,32,930+i*182,985));});
+   const pn=on(quad,`vec2 a=vec2(w.x,w.y-${Y}-1.40);float n1=texture2D(nT,a*vec2(1.3,1.3)).r,n2=texture2D(nT,a*9.).b;col=vec3(.050,.060,.058)*(.7+.35*n1+.35*n2);N=normalize(vec3((n2-.5)*.22,(texture2D(nT,a*9.+.4).b-.5)*.22,1.));sp=.30;gl=26.;float s=min(abs(a.x-.085),min(abs(abs(a.y)-.47),abs(abs(a.x)-.755)));col*=.25+.75*smoothstep(.001,.005,s);
+     vec2 b=a*vec2(1./1.5,1.)+.5;float tx=b.x>0.&&b.x<1.&&b.y>0.&&b.y<1.?texture2D(lm,b).a:0.;col=mix(col,vec3(.42,.38,.30),tx*.85);vec2 k=abs(abs(a)-vec2(.70,.43));float r=length(k);if(r<.016){col=vec3(.16);sp=.9;N=normalize(vec3(k*20.,1.));if(abs(k.x-k.y)<.0022)col=vec3(.01);}col*=1.-.75*smoothstep(.235,.20,length(a-vec2(${TX},.04)));`,0,1.40,0);pn.scale.set(3.2,1.8,1);
+   pn.material.uniforms.lm={value:txt};pn.material.fragmentShader=pn.material.fragmentShader.replace('varying vec3 n,w,q;','uniform sampler2D lm;varying vec3 n,w,q;');
+   NO.reel=[-.545,-.165].map((x,i)=>{const m=on(new THREE.CylinderGeometry(.168,.168,.016,64).rotateX(Math.PI/2),`float r=length(q.xy),a=atan(q.y,q.x),h=abs(fract(a/2.0944)-.5)*2.;col=vec3(.34,.34,.35)*(.8+.3*texture2D(nT,vec2(r*7.,a*.1)).g);sp=.9;gl=34.;N=normalize(N+vec3(-sin(a),cos(a),0.)*(texture2D(nT,vec2(r*26.,.3)).b-.5)*.35);float cut=smoothstep(.76,.70,h)*step(.058,r)*step(r,.146);if(cut>.5){float n=texture2D(nT,vec2(r*34.,a*.2)).b;col=vec3(.060,.026,.014)*(.5+n);sp=.45;gl=16.;if(r>${i?'.128':'.100'})col=vec3(.006);}if(r<.030){col=vec3(.10);if(r<.009)col=vec3(.3);}`,x,1.56,.030);return m;});
+   on(geo([[new THREE.BoxGeometry(.30,.090,.05),-.355,1.215,.035],[new THREE.CylinderGeometry(.014,.014,.05,18).rotateX(Math.PI/2),-.60,1.255,.03],[new THREE.CylinderGeometry(.014,.014,.05,18).rotateX(Math.PI/2),-.11,1.255,.03],...[.23,.42,.60].map(()=>0).flatMap((_,i)=>[[new THREE.CylinderGeometry(.034,.038,.036,30).rotateX(Math.PI/2),.180+i*.178,1.005,.02]])]),'col=vec3(.055,.056,.060)*(.7+.6*texture2D(nT,q.xy*6.).r);sp=.75;gl=40.;');
+   on(geo([limb([-.712,1.54,.030],[-.614,1.255,.030],.0016,.0016),limb([-.60,1.241,.030],[-.11,1.241,.030],.0016,.0016),limb([-.096,1.255,.030],[-.002,1.54,.030],.0016,.0016)]),'col=vec3(.09,.040,.020);sp=.7;gl=20.;');
+   on(new THREE.TorusGeometry(.212,.020,18,72),'col=vec3(.030,.031,.034);sp=.95;gl=44.;',TX,TY,.012);
+   scopeSay('');NO.sayT=new THREE.CanvasTexture(NO.say);NO.sayT.minFilter=THREE.LinearFilter;NO.sayT.generateMipmaps=false;
+   {const m=add('scope',new THREE.Mesh(new THREE.CircleGeometry(.205,72),shader(Object.assign({sm:{value:NO.sayT}},U1),VS,`uniform sampler2D sm;varying vec3 n,w,q;varying vec2 p;varying vec3 tint;${wave}
+float ln(float y,float a,float b){float s=(b-a)/.012;float d=abs(y-a)/sqrt(1.+s*s*.9);return .000060/(d*d+.000045)+.0035/(d+.012);}
+void main(){vec2 u=q.xy/.205;float r=length(u);u*=1.+.10*r*r;float x=t-(1.-(u.x*.5+.5))*1.35,x1=x+.008;vec3 V=normalize(w-camPos);
+ vec3 c=vec3(.0035,.0050,.0050);vec2 g=abs(fract(u*4.)-.5);c+=vec3(.022,.034,.032)*smoothstep(.470,.495,max(g.x,g.y));c+=vec3(.02,.03,.03)*smoothstep(.012,.0,min(abs(u.x),abs(u.y)));
+ float e0=env(x)*.30,e1=env(x1)*.30,j=.004*sin(t*120.);float a0=e0*tone(x,1.)+j,a1=e1*tone(x1,1.)+j;float k=1.+.42*mm;float b0=e0*(1.+.45*mm*sin(x*9.))*mix(tone(x,k),sign(tone(x,k))*.62,mm*.8),b1=e1*(1.+.45*mm*sin(x1*9.))*mix(tone(x1,k),sign(tone(x1,k))*.62,mm*.8);
+ float ag=.35+.65*smoothstep(-1.,.9,u.x);c+=AM*am*ln(u.y-.30*mm*step(.01,cy)*0.,a0,a1)*ag;vec3 C2=mix(CY,AM,hot);c+=C2*cy*ln(u.y-.0+.46*mm,b0,b1)*ag;
+ vec2 y=(u-vec2(.02,.62))/vec2(1.12,.14)+.5;if(y.x>0.&&y.x<1.&&y.y>0.&&y.y<1.)c+=mix(CY,AM,hot)*texture2D(sm,y).r*.85;
+ float hz=smoothstep(.55,.95,r);vec2 o=u-vec2(-.42,.50);c+=vec3(.55,.70,.85)*.014*smoothstep(.34,.10,length(o*vec2(.8,1.7)))+vec3(1.,.7,.4)*.018*smoothstep(.1,.0,abs(r-.90))*smoothstep(.2,-.9,u.x);c*=1.-.75*hz;gl_FragColor=vec4(finish(c,V,length(w-camPos)),1.);}`,{transparent:false,depthWrite:true})));m.position.set(TX,HL+TY,.016);NO.tube=m;}
+   {const m=on(new THREE.CylinderGeometry(.010,.010,.014,18).rotateX(Math.PI/2),'col=vec3(.1);em=vec3(1.,.05,.02)*(.25+1.6*smoothstep(.1,.5,env(t)));',.655,1.70,.012);NO.rec=m;}}
+  /* ---- the storm: a wall of cloud from one end of the world to the other, with light inside it */
+  {group('front');const O=COARSE?'':'+abs(texture2D(nT,q*2.7+vec2(.1,-t*.009)).g*2.-1.)*.085';const e=add('front',new THREE.Mesh(quad,shader({as:{value:4},hz:{value:.1},fl:{value:[0,1,2].map(()=>new THREE.Vector4(0,0,0,1))},bt:{value:new THREE.Vector4(0,.4,0,1)}},'uniform float as;varying vec2 p;varying vec3 w;void main(){p=vec2(position.x*as,position.y+.5);w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
+   `uniform vec4 fl[3],bt;uniform float hz;varying vec2 p;varying vec3 w;
+float puf(vec2 q){q+=(texture2D(nT,q*.23+vec2(t*.0011,.3)).rg-.5)*.26;return abs(texture2D(nT,q*.21+vec2(t*.0010,-t*.0016)).r*2.-1.)*.62+abs(texture2D(nT,q*.62+vec2(-t*.0016,-t*.0036)).g*2.-1.)*.34+abs(texture2D(nT,q*1.37+vec2(t*.002,-t*.006)).r*2.-1.)*.16${O};}
+float jag(float y,float s){return (texture2D(nT,vec2(y*.55+s,s*1.7)).r-.5)*.42+(texture2D(nT,vec2(y*2.6,s*.9)).b-.5)*.060+(texture2D(nT,vec2(y*9.,s)).b-.5)*.014;}
+void main(){vec2 q=p;const float e=.022;float n=puf(q),nx=puf(q+vec2(e,0.)),ny=puf(q+vec2(0.,e)),m=texture2D(nT,vec2(q.x*.070+.13,.2)).r,m2=texture2D(nT,vec2(q.x*.21,.55)).g;vec2 g=(vec2(nx,ny)-n)/e;vec3 N=normalize(vec3(-g*.17,1.));
+ float top=.70+.34*(m-.5)+.10*(m2-.5)+.17*n,a=smoothstep(top+.02,top-.17,q.y),base=.205+.075*(m2-.5)+.075*n,up=smoothstep(.12,.95,q.y);
+ vec3 c=mix(vec3(.0040,.0054,.0085),vec3(.0125,.0165,.0255),up)*(.35+1.35*n);c+=vec3(.030,.042,.066)*max(0.,dot(N,normalize(vec3(-.35,.85,.25))))*(.18+.82*up)*(.35+n);
+ float lip=smoothstep(base-.012,base+.015,q.y)*smoothstep(base+.15,base+.015,q.y);c*=1.-.45*lip;c+=vec3(.018,.024,.034)*smoothstep(.034,.0,abs(q.y-base-.010))*n*(.3+1.2*m2);
+ for(int i=0;i<3;i++){vec2 v=q-fl[i].xy;v.x*=.8;float L=fl[i].z*exp(-dot(v,v)/fl[i].w),s=clamp(dot(N,normalize(vec3(-v,.16))),0.,1.);c+=mix(vec3(.26,.34,.80),vec3(.88,.90,1.),clamp(L*1.1,0.,1.))*L*(.035+.95*s*s)*(.25+1.15*n)*.86*smoothstep(base-.05,base+.02,q.y);}
+ float fs=fl[0].z+fl[1].z+fl[2].z,un=smoothstep(base+.012,base-.045,q.y);if(un>0.){float r=texture2D(nT,vec2(q.x*1.5+q.y*.22,q.y*.10+t*.022)).g,r2=texture2D(nT,vec2(q.x*4.3+q.y*.6,q.y*.16+t*.05)).b;vec3 u=mix(vec3(.026,.033,.045),vec3(.0045,.006,.009),smoothstep(.0,.24,q.y))*(.35+.9*r+.4*r2);u+=vec3(.45,.54,.85)*fs*.060*(.3+r)*exp(-abs(q.x-fl[0].x)*.9);c=mix(c,u,un);}
+ if(bt.z>0.){float B=0.;for(int i=0;i<3;i++){float k=float(i),y0=bt.y-(k>.5?.10+.09*k:0.),y=q.y;if(y>y0)continue;float x=bt.x+jag(y,bt.w)-jag(bt.y,bt.w);if(k>.5)x=bt.x+jag(y0,bt.w)-jag(bt.y,bt.w)+(jag(y,bt.w+k*3.1)-jag(y0,bt.w+k*3.1))*1.2+(y0-y)*(k>1.5?-.55:.65);float dx=abs(q.x-x)*(1.+k*1.1);B+=(.000016/(dx*dx+.0000045)+.016/(dx+.035))*(k>.5?.35*smoothstep(y0-.20,y0-.02,y):smoothstep(y0,y0-.05,y));}c+=vec3(.70,.80,1.)*min(B,6.)*bt.z*.55;}
+ vec3 V=normalize(w-camPos);c=mix(c,skyBase(vec3(V.x,.035,V.z)),smoothstep(hz+.13,hz-.005,q.y));gl_FragColor=vec4(grade(pow(aces(c),vec3(1./2.2))),a);}`)));e.renderOrder=-1;NO.wallC=e;}
+  /* ---- the field where the machines sleep: wet ground, and in it every red eye once more */
+  {group('field');const f=add('field',new THREE.Mesh(quad,shader({eo:{value:0}},'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',`uniform float eo;varying vec3 w;void main(){vec3 V=normalize(w-camPos);float d=length(w-camPos),n=texture2D(nT,w.xz*.021).r,n2=texture2D(nT,w.xz*.23+t*.04).g,n3=texture2D(nT,w.xz*.8-t*.15).b,pd=smoothstep(.40,.58,n+.10*(n3-.5));vec3 N=normalize(vec3((n2-.5)*.050+(n3-.5)*.035,1.,(n2-.5)*.04+(n3-.5)*.05)),R=reflect(V,N);
+    float fr=.05+.95*pow(1.-max(-V.y,0.),4.);vec3 c=vec3(.0036,.0042,.0055)*(.5+n3)*(1.+flash*6.)+skyBase(vec3(R.x,abs(R.y)+.03,R.z))*fr*(.12+.50*pd);
+    for(int j=0;j<${COARSE?6:9};j++){float z=-float(j)*${FZ}.+3.4,k=(z-w.z)/min(R.z,-.02);if(k<0.)continue;vec3 h=w+R*k;float i=floor(h.x/${FX}.+.5),dx=h.x-i*${FX}.,dy=h.y-${HL+3.7};if(abs(i)>${FN2}.5)continue;float on=step(float(j)+.6*fract((i+20.)*.618+float(j)*.377),eo);c+=vec3(1.,.085,.030)*on*exp(-dx*dx*1.6-dy*dy*.055)*(.16+.84*pd)*.85*exp(-k*.004);}
+    gl_FragColor=vec4(finish(c,V,d),1.);}`,{transparent:false,depthWrite:true})));f.rotation.x=-Math.PI/2;f.scale.set(700,700,1);f.position.set(0,HL,-250);NO.fieldU=f.material.uniforms;}
+  round.n=8;[LASTNIGHT,RADIOROOM,FRONT,FIELD].forEach(mirrorOf);
+}
+/* the wall of cloud: how wide and how high, and what burns inside it at this moment */
+function stormAt(x,y,z,w,h,t,hz){const e=NO.wallC,u=e.material.uniforms;u.hz.value=hz===undefined?((camera.position.y-y)/h):hz;e.position.set(x,y+h/2,z);e.scale.set(w,h,1);u.as.value=w/h;
+  u.fl.value.forEach(f=>{f.z=0;});u.bt.value.z=0;let k=0,sum=0;for(const f of STROKES){const a=t-f[0];if(a<0||a>1.1)continue;const i=(a<.07?1:a<.12?.18:a<.20?.85:.85*Math.exp(-(a-.20)*4.6))*f[3];sum+=i;if(k<3)u.fl.value[k++].set(f[1],f[2],i,f[4]);if(f[5]&&a<.42)u.bt.value.set(f[1],f[2]-.12,i*(a<.20?1:.6),f[0]*.37);}return sum;}
+/* what the tube says under the lines */
+function scopeSay(t){let c=NO.say;if(!c){c=NO.say=document.createElement('canvas');c.width=512;c.height=64;}const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,512,64);x.fillStyle='#fff';x.textAlign='center';x.font='700 54px "Barlow Condensed","Arial Narrow",Arial,sans-serif';x.fillText(t,256,51);if(NO.sayT)NO.sayT.needsUpdate=true;}
 /* the people on the roof: at(i) gives how high each of them is off the ground, 0 to 1 */
 function roofAt(x,y,z,ry){const g=NO.g.roof;g.position.set(x,y,z);g.rotation.y=ry||0;}
 function fansAt(t,jump,sway,wide){   /* a standing phone sees a narrow piece of the roof, so there they stand closer together */
@@ -3798,10 +4081,16 @@ function torch(i,x,y,z,t,k){const e=NO.torch[i];e.visible=k>0;e.position.set(x+.
 function hush(v){if(CROWD.g){const t=A.ctx.currentTime;CROWD.g.gain.cancelScheduledValues(t);CROWD.g.gain.setTargetAtTime(v,t,.12);}}
 /* everything that a film may leave behind goes back to its place */
 function filmReset(){
+  SC.fk=0;U.cut.value.set(0,0,0,0);U.grid.value=1;U.torch.value=0;plane.scale.setScalar(1);
   Object.assign(POST,{split:false,bok:0,rk:0,crt:0,blk:1,warm:0,glow:1});camera.clearViewOffset();camera.near=1.5;camera.layers.mask=1;near(plane,false);near(pilot2,false);if(NO.ready)NO.puff.forEach(e=>near(e,false));if(FLEET.bots)FLEET.bots.all.forEach(m=>near(m,false));pilot2.visible=false;pilot2.children.forEach(o=>{if(o.isSprite)o.visible=true;});pilot2Tag.visible=true;fMat.size=30;NO.off=[];
   if(NO.ready){NO.neon.forEach((e,i)=>neonAt(i,1));NO.wetU.pap.value=0;NO.men.forEach(m=>{m.count=NO.NP;});NO.rays.visible=true;NO.near.visible=false;stillGlass(false);}
   if(NO.more){NO.fans.forEach((m,k)=>{m.count=NO.fanN[k];});NO.flags.forEach(f=>{f.visible=true;});NO.bang.forEach(b=>{b.t=-9;b.e.visible=false;});NO.pane.visible=false;NO.wetU.far.value.set(0,0);NO.sol.material.uniforms.moon.value=0;}
-  if(NO.dusk){NO.halden.material.opacity=1;NO.slit.material.color.setHex(0xff2412);NO.steam[1].visible=false;const F=FLEET.people;F.tr.setColorAt(0,new THREE.Color(1,1,1));F.tr.setColorAt(1,new THREE.Color(1,.5,.16));F.tr.instanceColor.needsUpdate=true;F.tr.material.uniforms.o.value=.7;}if(FLEET.bots)FLEET.bots.fire.forEach(m=>{m.visible=true;});}
+  if(NO.dusk){NO.halden.material.opacity=1;NO.slit.material.color.setHex(0xff2412);NO.steam[1].visible=false;const F=FLEET.people;if(F){F.tr.setColorAt(0,new THREE.Color(1,1,1));F.tr.setColorAt(1,new THREE.Color(1,.5,.16));F.tr.instanceColor.needsUpdate=true;F.tr.material.uniforms.o.value=.7;}}if(FLEET.bots)FLEET.bots.fire.forEach(m=>{m.visible=true;});}
+/* the scene after level 30: when the switches fall and how far the dark goes each time, when the voice speaks, where the rows of
+   machines stand, when they close their eyes, and every flash: when, where in the wall of cloud, how strong, how wide, and does it strike */
+const SWITCH=[3.5,4.8,5.9,6.9,7.8,8.6,9.3,9.9,10.45,10.95],SWZ=[2350,600,600,620,640,660,700,740,900,1600],TAKES=[31.7,34.6,37.6],FX=17,FZ=24,FN2=7,FROWS=14,EYES=61.6,EYESTEP=.27,
+ STROKES=[[43.15,-.75,.52,.75,.10],[45.55,.70,.44,.85,.12],[46.95,-.42,.40,1,.07,1],[49.05,.36,.42,1.1,.09,1],[50.9,.45,.50,.7,.12],[52.75,-.35,.55,.9,.14],[54.9,.12,.45,1.1,.10,1],[56.7,-.6,.5,.9,.12],[59.3,.4,.40,.35,.10],[66.35,-.12,.42,1.35,.16,1],[68.0,.55,.5,.55,.12],[70.6,-.55,.42,.8,.10],[72.2,.15,.62,.5,.16],[74.35,.55,.46,.6,.10],[76.35,-.04,.50,1.25,.13,1],[78.3,-.45,.5,.8,.12],[79.55,.22,.46,1.3,.10,1],[80.7,-.1,.55,1,.16]];
+const eHash=(i,j)=>{const v=i*.618+j*.377;return v-Math.floor(v);};   // the same in the ground, where the eyes are seen again
 const nEnv=o=>Object.assign({},ENVS[2],{shadowK:0,stars:0,discI:0,night:1,lamp:1,wet:0,rain:0,dens:1},o);
 const HADES=nEnv({sun:[.06,.03,-1],sunCol:[.15,.075,.03],amb:[.013,.011,.012],hor:[.105,.050,.024],mid:[.026,.017,.017],zen:[.005,.006,.011],fogK:.00023,cloud:.30,hemi:.25,sunLI:.5}),
  PYRE=nEnv({sun:[-.05,.09,-1],sunCol:[.36,.185,.075],amb:[.016,.013,.014],hor:[.235,.115,.050],mid:[.082,.044,.032],zen:[.013,.011,.017],fogK:.00034,cloud:.34,hemi:.3,sunLI:.7}),
@@ -3823,6 +4112,12 @@ const EMBER=nEnv({sun:[0,.095,-1],sunCol:[.42,.16,.05],amb:[.026,.018,.027],hor:
  DOOR=Object.assign({},YARD,{fogK:.0001,rain:.6}),
  DARKEN=nEnv({sun:[-.05,.05,-1],sunCol:[.40,.12,.05],amb:[.015,.012,.014],hor:[.40,.105,.045],mid:[.105,.036,.036],zen:[.014,.010,.018],fogK:.00026,cloud:.34,hemi:.3,sunLI:.7}),
  VOID=nEnv({sun:[-.05,.05,-1],sunCol:[.004,.002,.002],amb:[.001,.001,.0015],hor:[.0034,.002,.002],mid:[.0015,.001,.0015],zen:[.0006,.0006,.001],fogK:.0018,cloud:0,lamp:0,dens:0,hemi:0,sunLI:0});
+const LASTNIGHT=nEnv({sun:[-.05,.05,-1],sunCol:[.20,.12,.09],amb:[.022,.024,.038],hor:[.175,.098,.075],mid:[.045,.040,.066],zen:[.007,.011,.028],fogK:.00020,cloud:.36,hemi:.4,sunLI:.8}),
+ OFFNIGHT=Object.assign({},LASTNIGHT,{sunCol:[.03,.03,.04],amb:[.008,.010,.017],hor:[.026,.024,.034],mid:[.013,.015,.026],zen:[.004,.006,.015],lamp:.6}),
+ RADIOROOM=nEnv({sun:[-.3,.3,-1],sunCol:[.02,.02,.03],amb:[.0085,.0095,.0125],hor:[.03,.03,.035],mid:[.02,.02,.03],zen:[.01,.01,.012],fogK:.00001,hemi:.1,sunLI:.2}),
+ FRONT=nEnv({sun:[0,.12,-1],sunCol:[.06,.07,.10],amb:[.0085,.0115,.0185],hor:[.030,.037,.050],mid:[.016,.021,.032],zen:[.006,.008,.014],fogK:.00020,cloud:.1,wet:1,rain:.7,lamp:0,hemi:.32,sunLI:.22}),
+ FIELD=nEnv({sun:[.25,.35,-1],sunCol:[.05,.06,.09],amb:[.006,.008,.013],hor:[.018,.023,.033],mid:[.010,.013,.021],zen:[.004,.006,.010],fogK:.0024,cloud:.1,rain:.9,lamp:0,hemi:.10,sunLI:.10}),
+ FIELDLIT=Object.assign({},FIELD,{sunCol:[.55,.62,.80],amb:[.05,.06,.085],hor:[.16,.19,.27],mid:[.11,.13,.20],zen:[.05,.06,.10],hemi:1.6,sunLI:4.5});
 /* two pictures that are almost the same: when each of them comes, and how much alike they are by then */
 const SAME=[38.2,39.4,40.35,41.1,41.7,42.2,42.6,42.95,43.25,43.5,43.72,43.94,44.16].map((t,i)=>[t,i,[0,61,68,75,81,86,89,92,94,95,96,97,98][i]]),KNOCKS=[63.4,63.76,64.12];
 /* a sky between two others */
@@ -4035,7 +4330,63 @@ const SCENES={
     const u=t-68;NO.doorU.lp.value.set(.35,HL+3.0,1.5);NO.doorU.hs.value=9;NO.sign.material.uniforms.sh.value=1-eS(68.6,70.6,t);c.set(.80+.22-.05*u,HL+1.46,1.16-.07*u);L.set(.80,HL+1.50,0);camera.fov=fovFor(tall?44:33);POST.bok=.022*(1-eS(.25,1.5,u));}
    else{/* the night */
     const u=t-71.4,k=eS(1.2,6.4,u);envMix(DARKEN,VOID,k);c.set(-206+u,330+7*u,-1460-40*u);L.set(-200,560-6*u,HZ);camera.fov=fovFor(48-.7*u);SC.pow=.4*(1-k);NO.halden.material.opacity=1-eS(3.6,6.2,u);NO.slit.material.color.setRGB(1,.14-.05*k,.07-.03*k);POST.rp.set(HX,640,HZ+60);POST.rk=.42;POST.glow=1;
-    for(let i=0;i<5;i++)cone(i,HX+(i-2)*170,90,HZ-190,.16*Math.sin(t*.3+i*2),.30*Math.cos(t*.24+i*1.7),1500*(1-k)+1,44*(1-.8*k));}}}};
+    for(let i=0;i<5;i++)cone(i,HX+(i-2)*170,90,HZ-190,.16*Math.sin(t*.3+i*2),.30*Math.cos(t*.24+i*1.7),1500*(1-k)+1,44*(1-.8*k));}}},
+ s30:{len:90.8,music:'storm',film:true,vol:[[0,13,1.3],[13,29.4,1.15],[29.4,43,1.05],[43,67.4,1.4],[67.4,81.4,1.3],[81.4,92,1.2]],cuts:[[0,1.0,1.2],[90.8,1.9]],
+  start(){noirStorm();stillGlass(true);envGo(LASTNIGHT,true);noirShow('tower','lanes');setSigns(3);bigSign(false);plane.visible=false;S.heading=0;boltNext=1e9;boltLife=0;SC.pow=1;SC.fk=.07;POST.warm=.6;POST.glow=1;beamsOn(10,0);beamsOn(0,0);fleet('bots');fleetsOff();U.cut.value.set(-200,-7000,1,1);
+   for(const k in TELL)if(k[0]==='r')vLoad('Story',TELL[k]);vLoad('Ines',KNOCK);vLoad('Ines 2',KNOCK);vLoad('Rosa',CALL);},
+  at:[[1.7,()=>{envGo(LASTNIGHT,true);noirShow('tower','lanes');POST.split=false;fleetsOff();plane.visible=false;}],
+   ...SWITCH.map((t,i)=>[t,()=>{burst(260,46,.42,.42+.05*i);tone(58-2*i,.55,.30,'sine',34);tone(1500,.03,.05,'square',500);}]),
+   [2.4,()=>tell('r1','That night,|the city turned itself off.',3)],[6.6,()=>cap('')],[7.4,()=>tell('r2','One street after the other.',3)],[10.4,()=>cap('')],
+   [13,()=>{melt(1.3);U.cut.value.w=0;camera.near=.05;envGo(RADIOROOM,true);noirShow('room');POST.split=true;POST.warm=.8;POST.glow=.9;}],[14,()=>tell('r3','Nobody saw|who came for Ines.',3)],[17.4,()=>cap('')],
+   [19.2,()=>melt(.8)],[19.9,()=>tell('r4','Her coffee was still warm.',3)],[22.9,()=>cap('')],[28.75,()=>{burst(420,60,.16,.9);tone(92,.30,.35,'sine',52);burst(2400,900,.05,.35,.03);}],
+   [24.2,()=>melt(.8)],[24.9,()=>tell('r5','Her chair was still turning.',3)],[26.35,()=>burst(380,42,2.6,.35,.9)],[28,()=>cap('')],
+   [29.4,()=>{melt(.6);noirShow('scope');POST.warm=.3;scopeSay('');}],[29.7,()=>tell('r6','They kept her voice.',3)],[31.5,()=>cap('')],
+   ...TAKES.map((t,i)=>[t,()=>{speak(i===1?'Ines 2':'Ines',KNOCK);cap('“Hello? It’s me. Ines.”',3);scopeSay(['TAPE','VOICE 2','VOICE 2'][i]);}]),...TAKES.map(t=>[t+2.1,()=>cap('')]),
+   [TAKES[1]+1.9,()=>{scopeSay('SAME: 61 %');tone(620,.05,.09,'square');}],[TAKES[2]+1.9,()=>{scopeSay('SAME: 100 %');tone(1240,.05,.09,'square');tone(1240,.05,.09,'square',0,.12);}],
+   [40.2,()=>tell('r7','They did not need the rest.',3)],[42.7,()=>cap('')],
+   [43,()=>{melt(1.1);camera.near=1.5;POST.split=false;envGo(FRONT,true);noirShow('front','tower');SC.pow=0;POST.warm=0;POST.glow=1;U.grid.value=0;}],[44,()=>tell('r8','Then the storm|came in from the sea.',3)],[47.6,()=>cap('')],
+   ...STROKES.map(f=>[f[0],()=>{flashT=0;U.flash.value=1;const d=f[5]?.10:.5;burst(420,42,f[5]?3.4:2.6,(f[5]?.9:.45)*f[3],d);if(f[5]){burst(3800,160,.55,.6*f[3],.02);tone(66,1.8,.35,'sine',28,d);}}]),
+   [50.4,()=>{melt(.8);noirShow('front');}],[51,()=>tell('r9','Machines do not fly in storms.',3)],[53.75,()=>cap('It costs too much.',3)],[56.6,()=>cap('')],
+   [58.4,()=>{melt(1.0);fleetsOff();envGo(FIELD,true);noirShow('field','front');POST.glow=1;}],[59.2,()=>tell('ra','So they went down,|and closed their eyes.',3)],[63,()=>cap('')],...Array.from({length:FROWS},(_,j)=>[EYES+(FROWS-1-j)*EYESTEP,()=>{burst(700,160,.07,.10+.03*(FROWS-j));tone(190-6*(FROWS-j),.18,.05+.008*(FROWS-j),'triangle',70);}]),
+   [67.4,()=>{melt(.3);fleetsOff();envGo(FRONT,true);noirShow('front');POST.glow=1;U.grid.value=0;}],[68.4,()=>tell('rb','And for the first time in ten years,|the sky was empty.',3)],[73.3,()=>cap('')],[75.2,()=>tell('rc','Almost.',3)],[76.9,()=>cap('')],
+   [77.4,()=>{melt(.25);burst(900,140,1.4,.6);}],
+   [81.4,()=>{melt(1.0);camera.near=.05;plane.visible=false;envGo(RADIOROOM,true);noirShow('room');POST.split=true;POST.warm=.6;POST.glow=.9;U.grid.value=1;}],[82.3,()=>{burst(1600,700,.05,.5);tone(120,.12,.2,'square');burst(3200,1500,1.8,.16,.05);tone(900,1.5,.018,'sine',2300,.15);}],[83.5,()=>{burst(2600,1200,.9,.13);tone(2100,.7,.016,'sine',700);}],
+   [84.4,()=>{speak('Rosa',CALL);cap('“Pilot? This is Rosa.',3);}],[86.5,()=>cap('Don’t answer the other one.”',3)],[89,()=>cap('')]],
+  cam(t,dt){
+   const c=camera.position,L=look,tall=UPRIGHT.matches;POST.rk=0;POST.bok=0;NO.t.value=t;NO.lane.uniforms.px.value=canvas.height/900;for(let i=0;i<10;i++)if(beams[i])beams[i].visible=false;const RU=NO.roomU;
+   if(t<1.7){noirStorm();const K=['tower','room','scope','front','field','lanes'];noirShow(K[(t*10|0)%6]);Object.assign(POST,{split:true,bok:.01,rk:.01});c.set(-200,HL+40,300);L.set(-200,HL,0);camera.fov=60;plane.visible=true;jetAt(-200,HL+20,200,0,0,0,1);stormAt(0,HL,-900,3000,900,0);fleetAt('bots',3,(i,p,q)=>{p.set(-200+i*20,HL+20,150);});return;}   /* behind the black: everything is drawn once */
+   if(t<13){/* the city goes dark, one part after the other */
+    const u=t-1.7;let z=0;SWITCH.forEach((s,i)=>{z+=SWZ[i]*eS(s,s+.22,t);});U.cut.value.z=z;const k=eS(3.2,11.6,t);
+    c.set(-200+46*Math.sin(.42-.05*u),610-15*u,1150-38*u);L.set(-200,c.y-330+16*u,c.z-1300);camera.fov=fovFor(47-.55*u);envMix(LASTNIGHT,OFFNIGHT,k);NO.lane.uniforms.o&&(NO.lane.uniforms.o.value=1-k);POST.rp.set(HX,640,HZ+60);POST.rk=.18+.20*k;}
+   else if(t<29.4){/* the room of the voice */
+    const u=t-13,w=Math.min(1,u/15.4),C=NO.lastCup.position;RU.ca.value=.62-5.4*Math.pow(1-w,2.1);NO.chair.rotation.y=RU.ca.value;RU.mx.value=1.80+.012*Math.sin(t*1.7)+.95*eS(16.0,18.4,t);RU.dr.value=1-.87*eS(20.4,23.3,t)-.13*eS(27.9,28.72,t);RU.cw.value=eS(14.5,28.6,t);RU.dl.value=.92+.05*Math.sin(t*9)*Math.sin(t*3.1);RU.fl.value=0;RU.nd.value=.34+.004*Math.sin(t*2.3);
+    if(t<19.2){c.set((tall?.10:-.16)+.030*u,HL+1.40-.012*u,2.30-.075*u);L.set((tall?.08:.06)+.004*u,HL+1.30,-1.1);camera.fov=fovFor(tall?58:49);}
+    else if(t<24.2){const v=t-19.2,k=eS(21.3,23.0,t);c.set(C.x+.36-.030*v+.06*k,C.y+.215-.006*v+.13*k,C.z+.50-.018*v+.02*k);L.set(C.x-(tall?.01:.085)+(tall?.285:.29)*k,C.y+.052-.055*k,C.z-.05+.02*k);camera.fov=fovFor(tall?33+7*k:25);POST.bok=.012;NO.lastSteam.visible=true;}
+    else{const v=t-24.2;c.set(1.34-.05*v,HL+.80+.012*v,1.42-.04*v);L.set((tall?.30:.02),HL+.92,-.55);camera.fov=fovFor(tall?50:40);{const d=t-26.35;RU.fl.value=d>0&&d<1?.75*(d<.07?1:d<.12?.2:d<.2?.8:.8*Math.exp(-(d-.2)*4)):0;}}
+    const e=NO.lastSteam;e.position.set(C.x,C.y+.185,C.z);e.scale.set(.12,.24,1);e.material.uniforms.k.value=.22+.55*RU.dr.value;}
+   else if(t<43){/* the machine learns her voice: the warm line is hers, the cold one comes nearer until there is only one */
+    const u=t-29.4,SU=NO.scopeU,k=eS(30.6,34.4,t),r=eS(TAKES[2]-.2,TAKES[2]+1.5,t);NO.reel.forEach((m,i)=>{m.rotation.z=-u*(i?2.1:2.9);});SU.cy.value=eS(33.6,34.4,t);SU.mm.value=1-eS(TAKES[1]+1.6,TAKES[2]-.1,t);SU.hot.value=r;SU.am.value=1-.45*eS(33.6,34.4,t)-.55*eS(40.1,42.2,t);
+    c.set(-.30+.60*k+.02*Math.sin(u*.3),HL+1.47-.02*k,1.02-.22*k-.17*eS(34.6,42.8,t));L.set(-.36+(.36+(tall?.36:.31))*k,HL+1.475-.035*k,0);camera.fov=fovFor(tall?44-4*k:33);POST.bok=.004;}
+   else if(t<50.4){/* the storm */
+    const u=t-43;stormAt(-200,-420-10*u,-13000+120*u,44000,11600+240*u,t);c.set(-206+2*u,300+4*u,-1240-16*u);L.set(-200,(tall?720:690)+14*u,HZ);camera.fov=fovFor(52-.6*u);NO.slit.material.color.setRGB(1,.14,.07);U.grid.value=0;}
+   else if(t<58.4){/* they fall out of the sky, one row after the other */
+    const u=t-50.4,cz=1400;stormAt(-200,330,cz-9000,30000,7600,t);c.set(-200+5*Math.sin(u*.35),640+1.2*Math.sin(u*.8),cz);L.set(-200+10*Math.sin(u*.25),c.y+(tall?90:128)-9*u,cz-1000);camera.fov=fovFor(43);U.grid.value=0;FLEET.bots.eye.material.size=9;FLEET.bots.eye.material.color.setHex(0xff2010);
+    fleetAt('bots',132,(i,p,q)=>{const row=Math.floor(i/12),j=i%12-5.5,h=n=>hash1(i*7.3+n),T=53.1+.42*(10-row)*.62+1.1*h(1),f=Math.max(0,t-T),g=.6+.8*h(5),sh=1+1.6*eS(51,56,t);
+      p.set(-200+(j+(row%2?.5:0))*(26+row*7)+3*Math.sin(t*g+i)*sh-j*2.2*f,c.y+20+row*17+9*(h(2)-.5)+1.6*Math.sin(t*1.9*g+i*2)*sh-2.2*f*f*5.2,cz-120-row*62-24*h(3)+20*u+16*f);
+      q.setFromEuler(fE.set(.05*Math.sin(t*1.7*g+i)*sh+Math.min(1.15,f*.75),Math.PI+.06*Math.sin(t*1.1+i),.13*Math.sin(t*2.3*g+i*3)*sh+(h(4)-.5)*f*1.5));return 0;},i=>hash1(i*3.1+Math.floor(t*9))>.04);}
+   else if(t<67.4){/* and they close their eyes */
+    const u=t-58.4,f=stormAt(-200,HL-300,-7400,26000,5600,t),q0=EYES;U.cut.value.w=0;envMix(FIELD,FIELDLIT,Math.min(1,f));NO.fieldU.eo.value=FROWS-(t-q0)/EYESTEP;FLEET.bots.eye.material.size=4.2;FLEET.bots.eye.material.color.setHex(0xff2010);
+    c.set(8.5+.25*u,HL+5.3+.10*u,27-1.5*u);L.set(6.5,HL+(tall?1:2.6),-60);camera.fov=fovFor(tall?52:42);const eo=NO.fieldU.eo.value;
+    fleetAt('bots',FROWS*(2*FN2+1),(i,p,q)=>{const j=Math.floor(i/(2*FN2+1)),k=i%(2*FN2+1)-FN2;p.set(k*FX,HL+2.2,-j*FZ);q.setFromEuler(fE.set(0,Math.PI,0));return 0;},i=>{const j=Math.floor(i/(2*FN2+1)),k=i%(2*FN2+1)-FN2;return j+.6*eHash(k+20,j)<eo;});FLEET.bots.fire.forEach(m=>{m.visible=false;});}
+   else if(t<77.4){/* nobody is up there. almost */
+    const u=t-67.4,w=t-73.4,cz=900;FLEET.bots.fire.forEach(m=>{m.visible=true;});stormAt(-200,-900,cz-9800,34000,9600+60*u,t);c.set(-200,420+6*u,cz);L.set(-200+20*u*.2,c.y+(tall?470:400)-16*u,cz-1000);camera.fov=fovFor(56-1.1*u);U.grid.value=0;
+    if(w>0){const x=-200+(tall?-150:-330)+(tall?62:118)*w,y=c.y+118+20*w,z=cz-560-46*w;plane.visible=true;jetAt(x,y,z,.10,-1.10,.30,2.4);plane.scale.setScalar(1.25);flare(x-6,y,z+3,15+5*Math.sin(t*31),.55*eS(73.4,74,t));}else{plane.visible=false;flare(0,0,0,1,0);}}
+   else if(t<81.4){/* you */
+    const u=t-77.4,cz=700-150*u;plane.visible=true;sunL.intensity=.012;FLEET.bots.fire.forEach(m=>{m.visible=true;});stormAt(-200,-700,cz-7600,30000,8600,t);jetAt(-200+1.8*Math.sin(u*1.2),640+20*u+.8*Math.sin(u*2.1),cz,.13,0,.16*Math.sin(u*1.1),3.2);plane.scale.setScalar(1);const p=plane.position;c.set(p.x-(tall?5:9.5)+(tall?1.4:2.6)*u,p.y+2.2+.25*Math.sin(u*37)*.1,p.z+(tall?25:22)-1.6*u);L.set(p.x+(tall?.2:1.5)-.3*(tall?.2:1)*u,p.y+(tall?6.5:4.6)+.5*u,p.z-40);camera.fov=fovFor(tall?50:42);flare(p.x,p.y+.3,p.z+8,7+1.2*Math.sin(t*41),.20,true);U.grid.value=0;}
+   else{/* an empty room, and a radio that switches itself on */
+    const u=t-81.4,f=t<82.3?0:t<82.55?(Math.sin(t*90)>0?1:.2):.95+.05*Math.sin(t*23);flare(0,0,0,1,0);NO.lastSteam.visible=false;RU.dr.value=0;RU.cw.value=1.05;RU.ca.value=.62;NO.chair.rotation.y=.62;RU.dl.value=f*1.1;RU.nd.value=.34+.44*eS(82.5,84.1,t)+.012*Math.sin(t*7)*(1-eS(84,84.4,t))-.02*eS(84.1,84.4,t);NO.knob.rotation.z=-2.2*eS(82.5,84.1,t);
+    let s=0;for(const [a,b] of [[82.9,.5],[86.9,.75]]){const d=t-a;if(d>0&&d<1)s+=b*(d<.07?1:d<.12?.2:d<.2?.8:.8*Math.exp(-(d-.2)*5));}RU.fl.value=s;
+    c.set((tall?-.10:.10)-.030*u,HL+1.10-.008*u,-.10-.045*u);L.set((tall?-.33:-.33)+.006*u,HL+.955,-1.05);camera.fov=fovFor(tall?54:33);POST.bok=.002;}}}};
 function sceneStart(id,then){
   const C=SCENES[id];C.at.sort((a,b)=>a[0]-b[0]);SC.on=C;SC.id=id;SC.t=SC.i=0;SC.run=(SC.run|0)+1;SC.then=then;leaveAir();S.lv=null;lvBar();S.mode='scene';intro.hidden=home.hidden=true;$('pops').textContent='';coachClear();radioOff();
   document.body.classList.add('end');document.body.classList.toggle('wide',!!C.film);POST.on=!!C.film;POST.hold=0;POST.amt=1;eBlack.style.opacity=1;eSkip.hidden=false;cap('');filmReset();C.start();bMat.uniforms.power.value=SC.pow;
@@ -4128,6 +4479,7 @@ function frame(now){
   let close=0,boosting=false,trailAmt=0;
   if(S.p2&&!frozen&&S.mode!=='end'&&S.mode!=='scene')p2Frame(rdt,dt);
   if(PT.n&&!frozen&&['fly','crash','rewind'].includes(S.mode))patrolFrame(S.mode==='fly'?dt:rdt);
+  if(S.lv&&!frozen&&['fly','crash','rewind'].includes(S.mode))nightFrame(dt,rdt);
   if(S.mode==='replay'){
     clipFrame(rdt);
   }else if(S.mode==='intro'||S.mode==='over'){
@@ -4216,7 +4568,7 @@ function frame(now){
     if(!(FILM&&STUNT.cur))pos.addScaledVector(fwd,S.speed*dt);plane.position.copy(pos);
     if(!S.free)S.rAcc+=dt;if(S.rAcc>=.1){S.rAcc-=.1;recPush();}
     S.hAcc+=dt;if(S.hAcc>=1/15){S.hAcc=0;H.push({t:S.ft,x:pos.x,y:pos.y,z:pos.z,h:S.heading,p:S.pitch,r:S.roll,v:S.speed});if(H.length>160)H.shift();}
-    const bs=boosting?1.3:.8;burn.visible=S.ot<=0;burn.scale.set(bs,bs,boosting?3.5+Math.random()*1.5:1);
+    S.burnOn=boosting;const bs=boosting?1.3:.8;burn.visible=S.ot<=0;burn.scale.set(bs,bs,boosting?3.5+Math.random()*1.5:1);
     const near=nearDist(),fx=fxNow();S.lastNear=near;
     if(S.won)S.inv=.9;
     if(near<4.3&&S.inv<=0){stuntReset();crash();}
@@ -4249,7 +4601,7 @@ function frame(now){
       if(got||moved)spGeo.attributes.position.needsUpdate=true;
       if(got){S.chain+=got;S.chainT=2.6;S.maxChain=Math.max(S.maxChain,S.chain);
         S.score+=got*40*S.mult*fx;S.fever=Math.min(1,S.fever+got*.028*feverK());S.combo=Math.min(1,S.combo+.12);if(!S.lv)S.time=Math.min(TCAP,S.time+got*.06);
-        tone(587.33*Math.pow(2,NOTE[Math.min(12,Math.floor(S.chain/3))]/12),.12,.16,'triangle');missionAdd('chain',S.chain,true);
+        tone(587.33*Math.pow(2,NOTE[Math.min(12,Math.floor(S.chain/3))]/12),.12,.16,'triangle');missionAdd('chain',S.chain,true);if(S.lv)jobAdd('spark',got);
         if(S.chain%10===0){bump();if(!S.lv)pop('Chain '+S.chain,'ring');}}
       if(S.chainT>0){S.chainT-=dt;if(S.chainT<=0){S.chain=0;missionAdd('chain',0,true);}}
       /* orbs */
@@ -4346,7 +4698,7 @@ function frame(now){
     if(tmp.z>1){x=-x;y=-y;const s=1/Math.max(Math.abs(x),Math.abs(y),1e-3);x*=s;y*=s;}
     x=Math.max(-.9,Math.min(.9,x));y=Math.max(-.78,Math.min(.8,y));
     marker.style.left=((x*.5+.5)*window.innerWidth)+'px';marker.style.top=((-y*.5+.5)*window.innerHeight)+'px';
-    marker.style.opacity=ringM[0].position.distanceTo(pos)<130?0:1;
+    marker.style.opacity=ringM[0].position.distanceTo(pos)<(DARK.bk<.5?420:130)?0:1;
     /* before a corner the label says which way and how far; after it, how far to the gate */
     const md=GD.corner||GD.left,mt=(GD.corner?(GD.turn>0?'right in ':'left in '):'')+(md>=1000?(md/1000).toFixed(1)+' km':(GD.corner?Math.round(md/10)*10:Math.round(md))+' m');
     if(mt!==markTxt){markTxt=mt;mDist.textContent=mt;}}
@@ -4364,14 +4716,14 @@ function frame(now){
   /* lightning */
   if(RAIN>.5&&S.mode!=='intro'){boltNext-=rdt;if(boltNext<=0){strike();boltNext=4+Math.random()*7;}}
   if(U.flash.value>0||boltLife>0){flashT+=rdt;boltLife-=rdt;
-    U.flash.value=(POST.on?(RAIN>.5?.4:.16):1)*Math.max(0,(flashT<.08?1:flashT<.14?.25:flashT<.22?.8:Math.max(0,.8-(flashT-.22)*2.2)));
+    U.flash.value=(POST.on?SC.fk||(RAIN>.5?.4:.16):1)*Math.max(0,(flashT<.08?1:flashT<.14?.25:flashT<.22?.8:Math.max(0,.8-(flashT-.22)*2.2)));
     bolt.visible=boltLife>0&&(flashT<.08||flashT>.14);}
   explFrame(rdt);fwFrame(rdt);musicFrame();reelFrame(rdt);coachFrame(rdt);radioFrame(rdt);ringFxFrame(rdt);
   if(p1On&&S.mode!=='end'&&S.mode!=='scene'){pilot1.visible=S.mode!=='replay';p1Head.rotation.y+=(Math.max(-1.1,Math.min(1.1,-S.roll*1.1))-p1Head.rotation.y)*Math.min(1,rdt*5);}
   if(plane.visible&&(S.mode==='fly'||S.mode==='rewind'))trailFrame(frozen?0:dt,trailAmt,T);
   const vt=S.mode==='fly'?(boosting?.85:close*.55):0;vigNow+=(vt-vigNow)*(1-Math.exp(-rdt*6));vig.style.opacity=vigNow.toFixed(3);
   tint.style.opacity=S.mode==='fly'?(1-ts).toFixed(3):'0';document.body.classList.toggle('focus',S.mode==='fly'&&(FILM&&FILM.reel?FILM.slow<1:(focusing||S.reflexT>0||S.razorT>0)));
-  otEl.style.opacity=S.ot>0?(.55+.45*Math.sin(T*8.7)).toFixed(3):'0';
+  otEl.style.opacity=S.ot>0?(.55+.45*Math.sin(T*8.7)).toFixed(3):DARK.al>0?(DARK.al*(.75+.25*Math.sin(T*26))).toFixed(3):'0';
   audioFrame(S.mode==='fly'&&!frozen,boosting,close,ts);
   sky.position.copy(camera.position);
   bcMat.opacity=(.35+.65*Math.pow(.5+.5*Math.sin(T*3.2),4))*(.3+.7*Math.max(U.night.value,U.lamp.value));
@@ -4992,6 +5344,6 @@ function dbgFrame(now,raw){
 }
 
 requestAnimationFrame(frame);
-window.__game={gt:()=>GT,PT,BR,gateK,lvSky,MUSIC,jobAdd,boxDist,FLEET,SC,SCENES,plane,camera,MUS,A,orbs,VOX,RADIO,TALKS,GD,REEL,keys,TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
+window.__game={gt:()=>GT,PT,BR,DARK,gateK,lvSky,MUSIC,jobAdd,boxDist,FLEET,SC,SCENES,plane,camera,MUS,A,orbs,VOX,RADIO,TALKS,GD,REEL,keys,TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
   META,LV,LEVELS,homeShow,sceneStart,sceneStop,lvEnd,get P(){return P;},setP:o=>{P=o;},openDraft,pickPerk,passGate,rollCache,crash,endRun,H,REELQ,goldR,caches,layoutLeg,rankOf,gN,boxDist,helis,RNG,seedRun,course:()=>course,rec:{REC,encode:recEncode,decode:recDecode},CLIP,clipStart,bestMoment,STAT,track};
 })();

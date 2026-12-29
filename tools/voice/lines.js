@@ -4,16 +4,16 @@
 const fs = require('fs'), path = require('path'), ROOT = path.join(__dirname, '../..');
 const src = fs.readFileSync(path.join(ROOT, 'game.js'), 'utf8');
 const part = src.slice(src.indexOf('/* <spoken>'), src.indexOf('/* </spoken> */'));
-const { LEVELS, TALKS, TELL, FIRED, KNOCK, AD } = new Function(part + ';return {LEVELS,TALKS,TELL,FIRED,KNOCK,AD};')();
+const { LEVELS, TALKS, TALKS2, TELL, FIRED, KNOCK, CALL, AD } = new Function(part + ';return {LEVELS,TALKS,TALKS2,TELL,FIRED,KNOCK,CALL,AD};')();
 const key = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(16).padStart(8, '0'); };   // the same as vKey in game.js
 const out = [], add = (who, kind, t) => { const k = key(who + '|' + t); if (!out.some((o) => o.key === k)) out.push({ key: k, who, kind, text: t }); };
 LEVELS.forEach((L) => { const w = L.who || 'Ines', by = L.by || {};
   for (const t of L.off || []) add(w, 'off', t);
   for (const t of L.talk || []) add(w, 'talk', t);
   for (const k of ['crash', 'up', 'end', 'lost', 'half', 'gap']) if (L[k]) add(by[k] || w, k, L[k]); });
-for (const k in TALKS) for (const t of TALKS[k]) add('Ines', k, t);
+for (const [w, T] of [['Ines', TALKS], ['Ines 2', TALKS2]]) for (const k in T) for (const t of T[k]) add(w, k, t);
 for (const k in TELL) add('Story', k, TELL[k]);
-add('Ines', 'off', FIRED); add('Ines', 'off', KNOCK); add('Halden', 'ad', AD);
+add('Ines', 'off', FIRED); add('Ines', 'off', KNOCK); add('Ines 2', 'off', KNOCK); add('Rosa', 'off', CALL); add('Halden', 'ad', AD);
 if (process.argv.includes('--check')) {
   const have = fs.readdirSync(path.join(ROOT, 'voice')).filter((f) => f.endsWith('.mp3')).map((f) => f.slice(0, -4));
   const miss = out.filter((o) => !have.includes(o.key)), old = have.filter((k) => !out.some((o) => o.key === k));
