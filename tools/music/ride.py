@@ -16,10 +16,17 @@ FluidR3 sound set, and ffmpeg). It writes music/<name>.mp3:
   gold4
   race3   against a pilot that copies: somebody plays every note again, one beat later. race4 for the last gates
   race4
+  night1  the same steps for the night, levels 21 to 30: slower, lower and heavier, with a deep synthesizer under everything,
+  night2  a great bell, and darker chords
+  night3
+  night4
+  race5   against a pilot at night; race6 for the last gates, one tone higher
+  race6
   win     a level is done
   open    the scene before level 1, on the scene's own clock: synthesizers, slow, in a very large room
   party   the scene after level 10, on the scene's own clock: a feast, and then the machines
   dusk    the scene after level 20, on the scene's own clock: a goodbye, a lesson, a piano in the rain, and the night
+  storm   the scene after level 30, on the scene's own clock: the lights go out, an empty room, a machine that learns a voice, and the storm
 """
 import sys
 from syn import *
@@ -29,6 +36,7 @@ RIDE=[['B3','F#3','B3','D4','B3'],['D4','B3','D4','F#4','D4'],['F#4','D4','F#4',
 MAJOR=[['B3','F#3','B3','D#4','B3'],['D#4','B3','D#4','F#4','D#4'],['F#4','D#4','F#4','B4',None]]
 LEN=[1.5,.5,1,3,3]
 CHORDS=[['B1','B1'],['B1','G1'],['D2','D2'],['D2','F#1']]
+DARK=[['B1','B1'],['B1','C2'],['D2','B1'],['G1','F#1']]
 def tr(x,k): return None if x is None else m(x)+k
 def row_notes(row,t,e,shift=0,vel=100,last=3,gap=.96):
     o=[];x=0
@@ -77,7 +85,7 @@ def tempo(bpm):   # big beats a minute; four of them, each of three short notes,
 tempo(128)
 UP=[['F#4','G4','A4','B4','C#5','D5'],['A4','B4','C#5','D5','E5','F#5'],['F#4','G4','A4','B4','C#5','D5']]
 class Band:
-    def __init__(s,sec): s.M=Mix(sec); s.tpt=[];s.brs=[];s.tbn=[];s.cho=[];s.str=[];s.timp=[];s.kick=[]
+    def __init__(s,sec): s.M=Mix(sec); s.tpt=[];s.brs=[];s.tbn=[];s.cho=[];s.str=[];s.timp=[];s.kick=[];s.bel=[]
     def drums(s,t0,kind,k=0):
         M=s.M
         for q in range(4):
@@ -128,6 +136,8 @@ class Band:
         y+=br+verb(br,2.6)*.35+B(M,'lead')+verb(B(M,'lead'),2)*.2+co*2.4+verb(co,3.5)+st*2.4+verb(st,2.5)*.6+ti*2+verb(ti,3)*.6+B(M,'hit')*.6+verb(B(M,'hit'),4)*.35+B(M,'fx')+verb(B(M,'fx'),3)*.4
         if 'tw' in M.b: t=B(M,'tw'); y+=t*1.0+delay(t,DQ,.42,2600)*.5+verb(t,3.2,3600)*.5
         if 'arp' in M.b: a=B(M,'arp'); y+=a*.62*D+verb(a,2,4000)*.18
+        if 'deep' in M.b: a=B(M,'deep'); y+=a*.75*D+verb(a,3,1400)*.18
+        if s.bel: a=R(14,s.bel); y+=a*1.5+verb(a,5.5,3000)*1.3
         return y+extra
 def twang(M,notes,g=.34):   # an electric guitar with little drive, a lot of spring and a slow shake
     for t,d,q,v in notes:
@@ -137,10 +147,13 @@ def flight(name,bpm,plan,key=0,lufs=-14,rate='112k'):
     """One loop. plan: a word for every four bars, each letter an instrument:
     q bass and damped guitars, g guitars, o guitars wide open, h soft horns, t the tune on trumpets, u the same a fourth higher, x trombones low,
     s guitars sing the tune, r running strings, c choir holds, C choir sings, m timpani, w sirens, n the tune on a guitar full of echo, a a synthesizer that
-    walks through the chord, p a copy of the tune, one beat later; then the drums, and * for a crash"""
+    walks through the chord, p a copy of the tune, one beat later, d a deep synthesizer and the dark chords, b a great bell; then the drums, and * for a crash"""
     tempo(bpm); n=4*len(plan); L=n*BAR; b=Band(L+6); M=b.M
     for k in range(n):
-        w,dr=plan[k//4].split(':'); t0=k*BAR; r=k%4; up=5 if 'u' in w else 0; ch=[m(x)+key+up for x in CHORDS[r]]; tune=row_notes(RIDE[r],t0,E,key+up,116,5.6)
+        w,dr=plan[k//4].split(':'); t0=k*BAR; r=k%4; up=5 if 'u' in w else 0; ch=[m(x)+key+up for x in (DARK if 'd' in w else CHORDS)[r]]; tune=row_notes(RIDE[r],t0,E,key+up,116,5.6)
+        if 'd' in w:
+            for h in range(2): c=ch[h]; M.add('deep',t0+h*2*DQ,cs([c,c+7,c+12,c+(15 if r<3 else 16)],2*DQ*.97,peak=700+130*(k%8),a=.10,d=1.1,r=.35,vib=5),.34)
+        if 'b' in w and r%2==0: b.bel+=[(t0,2*BAR,ch[0]+24,112),(t0,2*BAR,ch[0]+12,96)]
         if 'q' in w: b.gallop(t0,ch,gtrs='g' in w,quiet=True)
         elif 'o' in w or 'g' in w: b.gallop(t0,ch,openall='o' in w)
         else: b.gallop(t0,ch,gtrs=False)
@@ -152,7 +165,7 @@ def flight(name,bpm,plan,key=0,lufs=-14,rate='112k'):
         if 'x' in w: b.tbn+=[(t,d,q-12,118) for t,d,q,v in tune]; b.brs+=[(t,d,q-12,104) for t,d,q,v in tune]; lead(M,'lead',[(t,d,q-12,v) for t,d,q,v in tune],1700,.11)
         if 's' in w:
             for t,d,q,v in tune: gtr(M,t,q-12,d,one=True); gtr(M,t,q,d,one=True,g=.7)
-        if 'r' in w and r<3: b.str+=[(t0+3*DQ+z*E/2,E*.55,m(q)+key+up+o,96+3*z-o) for o in(0,12) for z,q in enumerate(UP[r])]
+        if 'r' in w and r<3: b.str+=[(t0+3*DQ+z*E/2,E*.55,m(q)+key+up+o,96+3*z-o) for o in(0,12) for z,q in enumerate([x.replace('C#','C') if 'd' in w and r==1 else x for x in UP[r]])]
         if 'r' in w and r==3: b.str+=[(t0+2*DQ+z*E/2,E*.55,m('B3')+key+up+q,88+2*z) for z,q in enumerate([0,2,3,5,7,8,11,12,14,15,17,19])]
         if 'c' in w: b.cho+=[(t0+h*2*DQ,2*DQ*.98,ch[h]+o,84) for h in range(2) for o in(24,31,36)]
         if 'C' in w: b.cho+=[(t,d,q+o,98) for t,d,q,v in tune for o in(0,12)]
@@ -180,7 +193,13 @@ FLY={'fly1':(100,['q:soft*','qh:soft','qgh:soft','qghr:toms'],0,-17.5),
  'gold3':(135,['sac:toms*','tgran:punk*','snacm:toms','ugrcam:ride*'],-2,-13.5),
  'gold4':(150,['tgrCam:double*','ugrCma:double*','tonCam:toms*','uorCam:double*'],0,-12),
  'race3':(142,['oxmp:war*','gtpa:punk*','oxcmp:war','ugrmp:ride*'],-2,-13.5),
- 'race4':(160,['tgrCmp:double*','oxCmwp:war*','ugrCmp:double*','uorCmp:double*'],0,-12)}
+ 'race4':(160,['tgrCmp:double*','oxCmwp:war*','ugrCmp:double*','uorCmp:double*'],0,-12),
+ 'night1':(96,['dqb:half*','dqh:half','dqhb:half','dqhr:toms'],-4,-17.5),
+ 'night2':(108,['dgb:half*','dgx:half*','dgnb:toms','dgxr:half*'],-4,-15),
+ 'night3':(120,['dscb:war*','dgxcm:half*','dgtmb:toms*','dgxrcm:war*'],-4,-13.5),
+ 'night4':(132,['dgxCmb:war*','dogtm:double*','dgxCmwb:war*','dgtrCm:double*'],-4,-12),
+ 'race5':(138,['doxmb:war*','dgxcp:toms*','doxcmb:war','dgtrmp:double*'],-4,-13.5),
+ 'race6':(152,['dgtrCm:double*','doxCmwb:war*','dgtrCmp:double*','duorCmb:double*'],-2,-12)}
 def win():   # the last bar of the opera, and the hall stands up
     tempo(138); b=Band(9); M=b.M; k0=2
     for k,r in enumerate(MAJOR[:2]):
@@ -409,7 +428,65 @@ def dusk():   # the times are those of SCENES.s20 in game.js: a goodbye, a wall,
     x=np.arange(len(y))/SR; y+=rain(len(y),x,[44.2,45.2,51.1,51.4,54.8,55.4,62.4,62.9,67.9,68.3,71.2,72.6],[0,1.0,1.0,.8,.8,.55,.55,.85,.85,.6,.6,0],46,70)+wind(X,.035)*np.interp(x,[0,1.6,3,12.6,14,24.6,25.5,38,38.4,44,71,74,81],[0,0,1,1,.1,.1,1.2,1.2,.2,.2,.3,1.3,1.5])[:,None]
     g=np.interp(x,[0,13.2,14.4,24.7,25,44.0,44.9,71.2,71.5,79.4,81.2],[.74,.74,1,1,.85,.85,1,1,.95,.95,0]); y=np.tanh(y*g[:,None]*.9)*1.05
     r=once(y[:int((T+.12)*SR)],OUT+'dusk.mp3',-15,.3,'112k'); print('dusk:',T); return r
+def storm():   # the times are those of SCENES.s30 in game.js: the lights go out, an empty room, a machine that learns a voice, the storm, and a radio
+    T=90.8; X=T+3; M=Mix(X); low=[];cho=[];org=[];keys=[];horn=[];trem=[];pno=[]
+    def line(L,g=.1,**k):
+        for a in L: M.add('cs',a[0],cs(a[1],a[2],**{**k,**(a[3] if len(a)>3 else {})}),g)
+    def drum(a,v=1): M.add('hit',a,boomhit(v)); M.add('hit',a,lp(kick(v),160)*.8)
+    # the city goes dark: every switch takes the chord down, and takes one voice out of it
+    SW=[3.5,4.8,5.9,6.9,7.8,8.6,9.3,9.9,10.45,10.95]
+    M.add('pad',0,pad(['B0','B1','F#2'],3.6,420,1.4,.5),.9); line([(.9,['B1','F#2','B2','D3','F#3','A3'],2.6)],.13,peak=1900,a=.9,d=2.2,r=.5)
+    line([(1.9,'B3',.42),(2.32,'F#3',.18),(2.5,'B3',.32),(2.82,'D4',.7)],.15,peak=2600,a=.08,d=.8,r=.8)
+    for i,a in enumerate(SW):
+        d=(SW[i+1] if i<9 else 11.2)-a; q=[m(x)-i for x in('B1','F#2','B2','D3','F#3','C4')][:max(2,6-i//2)]; drum(a,.55+.075*i); line([(a,q,d*.96)],.13,peak=1900-130*i,a=.03,d=1.0,r=.12); M.add('pad',a,pad(q[:2],d,360,.05,.12),.8)
+        for z in range(max(1,int(d/.15))): M.add('seq',a+z*.15,pluck(q[-1]+12,.12,2400-170*i,.05,8),.8*(1-.06*i),.6 if z%2 else -.6)
+    # the room: almost nothing. steps that go away, and four notes of her song
+    M.add('pad',13.2,pad(['G#0','G#1','D#2'],8.2,250,1.6,1.8),.75); M.add('pad',21,pad(['G0','G1','D2','A#2'],8.2,280,1.8,.5),.8)
+    for i,a in enumerate((15.95,16.55,17.12,17.66,18.2,18.75)): M.add('hb',a,lp(kick(.8-.12*i),140)*1.1)
+    pno+=[(19.55,4,'F#4',50),(20.45,3,'D4',42),(20.95,4,'B3',48),(20.97,4,'G2',40),(23.3,4,'A4',44),(24.3,3,'F#4',38),(24.32,4,'E2',38),(26.4,4,'C4',46),(26.42,4,'F#2',40)]
+    trem+=[(24.6+i*.1,.1,q,int(16+.75*i)) for i in range(41) for q in('F#5','G5')]; M.add('fx',28.0,riser(.72,.10)); drum(28.75,.75)
+    # the machine learns a voice: it counts. it is quiet when somebody speaks, and it comes closer every time
+    talk=[(31.55,33.8),(34.45,36.7),(37.45,39.8)]
+    for i in range(int((42.6-29.5)/.15)):
+        a=29.5+i*.15; q=['B2','B2','F#3','B2','C4','B2','F#3','A#2'][i%8]; v=.35 if any(p<a<r for p,r in talk) else 1; M.add('seq',a,pluck(q,.14,700+70*(a-29.5),.06,7),.95*v,.5 if i%2 else -.5)
+        if i%4==0: M.add('hb',a,lp(kick(.55*v+.1),110)*1.1)
+    for a,d,q,p in((29.4,2.2,['B0','F#1','B1'],420),(33.75,.75,['B1','F2','C3','F#3'],1500),(36.65,.85,['B1','F2','B2','C3','F#3'],2200),(39.7,3.2,['B0','B1','B2','B3'],2600)): line([(a,q,d)],.14,peak=p,a=.05,d=1.2,r=.35)
+    M.add('pad',29.4,pad(['B0','B1'],13.4,300,.8,.6),.7); M.add('bell',33.6,bell('B5',3),.10,-.5); M.add('bell',36.5,bell('C6',3),.10,.5); M.add('bell',39.5,bell('B5',4),.13); M.add('bell',39.62,bell('B5',4),.13); drum(39.7,.9)
+    M.add('fx',41.9,riser(1.2,.24)); trem+=[(41+i*.1,.1,q,int(22+2.4*i)) for i in range(21) for q in('B4','F5','B5')]
+    # the storm: the Ride in the deep, as slow as a wall of water
+    e=.40
+    for a,v in((43.15,1.4),(46.95,1.3),(49.05,1.35),(50.4,1.0),(52.75,.9),(54.9,1.4),(56.7,1.0)): drum(a,v); M.add('cy',a,crash(.5*v))
+    P=[(43.15,2.0,['B1','F#2','B2','D3','F#3']),(45.15,1.8,['G1','D2','B2','D3','G3']),(46.95,2.1,['C1','C2','G2','E3','F#3']),(49.05,1.35,['F#1','C#2','A#2','E3','F#3']),
+       (50.4,2.35,['B1','F#2','D3','B3']),(52.75,2.15,['A#1','F2','D3','A#3']),(54.9,1.8,['A1','E2','C3','A3','D#4']),(56.7,1.75,['G#1','D2','B2','F3','G#3'])]
+    for a,d,q in P: line([(a,q,d)],.17,peak=3200,a=.10,d=1.6,r=.5); org+=[(a,d,x,84) for x in q]; low+=[(a,d*.97,x,104) for x in q[:3]]; cho+=[(a,d,m(x)+12,92) for x in q[1:]]; M.add('pad',a,pad([m(q[0])-12,q[0],q[1]],d,480,.05,.4),1.0)
+    for a,d,q in((43.2,.62,'B3'),(43.85,.22,'F#3'),(44.07,.42,'B3'),(44.5,1.1,'D4'),(45.6,1.3,'B3'),(46.95,.62,'D4'),(47.6,.22,'B3'),(47.82,.42,'D4'),(48.25,.8,'F#4'),(49.05,1.35,'F#4')): low+=[(a,d*.97,m(q)-12,122),(a,d*.97,m(q)-24,112)]; horn+=[(a,d*.97,q,112)]; line([(a,[q,m(q)-12],d)],.12,peak=3600,a=.03,d=.9,r=.3)
+    for i in range(int((58.1-43.15)/(e/2))):
+        a=43.15+i*e/2; M.add('hit',a,tom(['B1','A2','E2','A2'][i%4],(.62 if i%4==0 else .34)*(1 if a<56.5 else .6)),.8)
+    # they fall, one row after the other: the strings fall with them
+    for r in range(6):
+        t0=52.7+r*.85; q0=m('F#6')-3*r
+        for i in range(12): trem.append((t0+i*.085,.09,q0-i,max(30,92-3*i-4*r)))
+        M.add('cs',t0,cs(q0-12,1.1,peak=2600,a=.03,d=.8,r=.5,to=q0-36,tau=.55),.075,(-.6,.6)[r%2])
+    # and they close their eyes: one note for each row, one step lower and one step softer
+    M.add('pad',58.3,pad(['E0','E1','B1','F#2'],8.6,330,.6,.5),.95); cho+=[(58.4,3.4,q,58) for q in('B3','E4','F#4')]+[(61.7,4.0,q,42) for q in('A3','D4','E4')]
+    SC=['F#5','E5','D5','C#5','B4','A4','G4','F#4','E4','D4','C#4','B3','A3','G3']
+    for i in range(14):
+        a=61.6+i*.27; M.add('seq',a,pluck(SC[i],.5,2300-130*i,.16,7),1.25-.055*i,.8-1.6*(i%2)); M.add('bell',a,bell(m(SC[i])+12,2.4),.065*(1-.055*i),.5-(i%2)); M.add('hb',a,lp(kick(.6-.02*i),120)*.9)
+    drum(66.35,1.5); M.add('pad',66.35,pad(['B0','F#1'],1.3,300,.05,.6),.9)
+    # the empty sky. then one small light
+    trem+=[(68.6+i*.1,.1,'F#6',int(12+.42*i)) for i in range(76)]; M.add('pad',67.6,pad(['B0','B1'],9.6,170,2.4,.3),.55); M.add('bell',73.4,bell('F#6',5),.10,-.4); line([(73.5,'F#5',2.6)],.045,peak=1800,a=.9,d=2.2,r=.9)
+    horn+=[(75.25,.42,'B3',70),(75.67,.16,'F#3',60),(75.83,.32,'B3',72),(76.15,1.1,'D4',86)]; drum(76.35,.8); M.add('fx',76.5,riser(.9,.22))
+    # you: the tune comes up out of the deep
+    for a,d,q in((77.4,2.15,['B1','F#2','B2','D3','F#3']),(79.55,1.8,['G1','D2','B2','D3','A3'])): drum(a,1.25); M.add('cy',a,crash(.6)); line([(a,q,d)],.17,peak=3800,a=.06,d=1.7,r=.35); org+=[(a,d,x,82) for x in q]; low+=[(a,d*.97,x,108) for x in q[:3]]; cho+=[(a,d,m(x)+12,94) for x in q[1:]]; M.add('pad',a,pad([m(q[0])-12,q[0]],d,480,.05,.3),1.0)
+    for a,d,q in((77.4,.60,'D4'),(78.0,.21,'B3'),(78.21,.40,'D4'),(78.61,.92,'F#4'),(79.55,.60,'F#4'),(80.15,.21,'D4'),(80.36,.40,'F#4'),(80.76,.62,'A4')): horn+=[(a,d*.98,q,122),(a,d*.98,m(q)-12,108)]; low+=[(a,d*.98,m(q)-12,112)]; line([(a,[q,m(q)-12],d)],.13,peak=4200,a=.02,d=.9,r=.25)
+    for i in range(int(3.95/(e/2))): M.add('hit',77.4+i*e/2,tom(['B1','A2','E2','A2'][i%4],.62 if i%4==0 else .36),.8)
+    # the room again. somebody is still there
+    M.add('pad',81.5,pad(['B0','B1','F#2'],8.6,240,1.6,1.0),.6); pno+=[(88.0,4,'B2',36),(88.05,4,'F#3',34),(88.5,3,'A3',34),(88.95,3,'D4',42)]; line([(87.9,['D3','F#3','A3'],2.4)],.06,peak=1100,a=1.0,d=1.6,r=.6)
+    y=night(M,X,low,cho,org,keys,horn,trem,.15); K=lp(gm(0,pno,X),3300,1); K=K+np.roll(K,int(.021*SR),0)*.22; y+=K*5.2+verb(K,5.5,2600)*3.6
+    x=np.arange(len(y))/SR; y+=rain(len(y),x,[12.6,13.4,29.0,29.6,42.8,43.6,66.8,67.6,81.0,81.6,90,91],[0,.45,.45,.12,.12,1.1,1.1,.8,1.1,.45,.45,0],44,80)+wind(X,.035)*np.interp(x,[0,1.6,10.9,11.2,13,14,42.6,43.4,58,66,68,77,81.3,81.8,91],[0,.4,.8,1.6,1.3,.25,.2,2.0,2.0,1.3,1.8,1.8,1.6,.3,.3])[:,None]
+    g=np.interp(x,[0,11.15,11.3,13,13.3,29.3,29.5,42.9,43.1,58.2,59,66.3,66.4,67.3,67.9,77.3,77.4,81.25,82.0,83.2,85,89.6,90.8],[.9,.95,.8,.9,1,1,.8,.95,.9,.9,.95,1,1,.9,1,1,.92,.92,.42,.42,1,1,0]); y=np.tanh(y*g[:,None]*.9)*1.05
+    r=once(y[:int((T+.12)*SR)],OUT+'storm.mp3',-15,.3,'112k'); print('storm:',T); return r
 if __name__=='__main__':
-    for n in sys.argv[1:] or ['far',*FLY,'win','open','party','dusk']:
+    for n in sys.argv[1:] or ['far',*FLY,'win','open','party','dusk','storm']:
         if n in FLY: a=FLY[n]; flight(n,a[0],a[1],a[2],a[3])
-        else: {'far':far,'open':opening,'win':win,'party':party,'dusk':dusk}[n]()
+        else: {'far':far,'open':opening,'win':win,'party':party,'dusk':dusk,'storm':storm}[n]()
