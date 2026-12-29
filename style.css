@@ -509,12 +509,18 @@ body.end #radio{bottom:calc(9vh + 5vh);font-size:clamp(17px,2vw,24px);max-width:
 /* in a race the bar says how far away Pilot 2 is, which takes more room than a clock */
 /* the bar never reaches the numbers on its left; in a narrow window they go below it */
 @media (min-width:1101px){.lvbar{width:min(640px,calc(100vw - 760px))}.lvbar .g{flex:1 1 0;justify-content:center}.lvbar .g i{flex:0 1 22px;width:auto}}
-@media (max-width:1100px) and (pointer:fine){html:not(.film) .lvl .hud{padding-top:70px}html:not(.film) .jobs .hud{padding-top:102px}html:not(.film) .jobs:has(#lvJob>:nth-child(2)) .hud{padding-top:132px}}
+@media (max-width:1100px) and (pointer:fine){html:not(.film) .lvl .hud{padding-top:70px}html:not(.film) .jobs .hud{padding-top:102px}html:not(.film) .jobs:has(#lvJob>:nth-child(2)) .hud{padding-top:132px}html:not(.film) .jobs:has(#lvJob>:nth-child(3)) .hud{padding-top:162px}}
 /* what pops up comes below the job */
 @media (orientation:landscape){.jobs #reel{top:calc(118px + env(safe-area-inset-top,0px))}.jobs:has(#lvJob>:nth-child(2)) #reel{top:calc(146px + env(safe-area-inset-top,0px))}
-  .jobs #pops{top:max(24%,142px)}.jobs:has(#lvJob>:nth-child(2)) #pops{top:max(24%,176px)}}
-.lvbar.race em{font-size:22px;min-width:12ch}.lvbar.race .g i{width:17px}
-@media (max-width:1100px){.lvbar.race em{font-size:17px}.lvbar.race .g i{width:10px}}
+  .jobs:has(#lvJob>:nth-child(3)) #reel{top:calc(176px + env(safe-area-inset-top,0px))}
+  .jobs #pops{top:max(24%,142px)}.jobs:has(#lvJob>:nth-child(2)) #pops{top:max(24%,176px)}.jobs:has(#lvJob>:nth-child(3)) #pops{top:max(24%,206px)}
+  /* a tip comes below the job too, and what the cube gives below the tip */
+  .jobs #coach{top:calc(118px + env(safe-area-inset-top,0px))}.jobs:has(#lvJob>:nth-child(2)) #coach{top:calc(150px + env(safe-area-inset-top,0px))}.jobs:has(#lvJob>:nth-child(3)) #coach{top:calc(180px + env(safe-area-inset-top,0px))}
+  #coach[style*="opacity: 1"]~#reel{margin-top:58px}
+  .jobs:has(#reel:not([hidden])) #pops{margin-top:34px}
+  html:not(.film) .jobs:has(#lvJob>:nth-child(2)) #banner{top:max(33%,172px)}}
+.lvbar.race em{font-size:22px;min-width:12ch}.lvbar.race .g{flex:1 1 0;min-width:0;justify-content:center}.lvbar.race .g i{flex:0 1 17px;width:auto}
+@media (max-width:1100px){.lvbar.race em{font-size:17px}.lvbar.race .g i{flex-basis:10px}}
 /* phones: the bar has the top row in portrait and the middle in landscape; the pause button leaves it free */
 @media (pointer:coarse) and (orientation:portrait){
   html:not(.film) .lvl .lvbar{left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));top:calc(10px + env(safe-area-inset-top,0px));transform:none;justify-content:space-between;gap:10px}
@@ -530,8 +536,14 @@ body.end #radio{bottom:calc(9vh + 5vh);font-size:clamp(17px,2vw,24px);max-width:
   html:not(.film) .jobs :is(#pauseBtn,#levelBtn){top:calc(98px + env(safe-area-inset-top,0px))}
   html:not(.film) .jobs:has(#lvJob>:nth-child(2)) .hud{padding-top:calc(128px + env(safe-area-inset-top,0px))}
   html:not(.film) .jobs:has(#lvJob>:nth-child(2)) #map{top:calc(178px + env(safe-area-inset-top,0px))}
-  html:not(.film) .jobs:has(#lvJob>:nth-child(2)) :is(#pauseBtn,#levelBtn){top:calc(128px + env(safe-area-inset-top,0px))}}
+  html:not(.film) .jobs:has(#lvJob>:nth-child(2)) :is(#pauseBtn,#levelBtn){top:calc(128px + env(safe-area-inset-top,0px))}
+  html:not(.film) .jobs:has(#lvJob>:nth-child(3)) .hud{padding-top:calc(158px + env(safe-area-inset-top,0px))}
+  html:not(.film) .jobs:has(#lvJob>:nth-child(3)) #map{top:calc(208px + env(safe-area-inset-top,0px))}
+  html:not(.film) .jobs:has(#lvJob>:nth-child(3)) :is(#pauseBtn,#levelBtn){top:calc(158px + env(safe-area-inset-top,0px))}}
 @media (pointer:coarse) and (orientation:landscape){
+  html:not(.film) .lvl .lvbar .g{flex:1 1 0;justify-content:center}html:not(.film) .lvl .lvbar .g i{flex:0 1 15px;width:auto}
+  /* two or three jobs on a low screen: smaller lines, or they hide the sky */
+  html:not(.film) .jobs:has(#lvJob>:nth-child(2)) #lvJob{gap:2px}html:not(.film) .jobs:has(#lvJob>:nth-child(2)) #lvJob>div{font-size:14px;padding:2px 8px 3px}html:not(.film) .jobs:has(#lvJob>:nth-child(2)) #lvJob b{font-size:13px}
   html:not(.film) .lvl #pauseBtn{left:auto;right:max(16px,env(safe-area-inset-right,0px))}
   html:not(.film) .lvl #levelBtn{left:auto;right:calc(max(16px,env(safe-area-inset-right,0px)) + 52px)}
   html:not(.film) .lvl .chips{margin-top:52px}
