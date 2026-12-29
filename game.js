@@ -60,7 +60,7 @@ precision highp float;
 ${GL2?'':'#define textureLod(s,uv,l) texture2D(s,uv)\n#define textureGrad(s,uv,a,b) texture2D(s,uv)'}
 uniform vec3 sunDir,sunCol,ambCol,skyHor,skyMid,skyZen,camPos;
 uniform float time,night,lamp,fogK,cloud,shadowK,flash,wet,grid,torch;uniform vec4 cut;
-float gridAt(vec2 p){return cut.w<.5?grid:grid*smoothstep(0.,150.,length(p-cut.xy)-cut.z);}
+float gridAt(vec2 p){return cut.w<.5?grid:cut.w<1.5?grid*smoothstep(0.,150.,length(p-cut.xy)-cut.z):grid*smoothstep(12.+cut.z*.06,0.,length((p-cut.xy)*vec2(1.+(3.-cut.w)*9.*min(1.,cut.z*.02),1.))-cut.z);}
 uniform sampler2D hmap;uniform float topY;
 const float CELL=${CELL}.0;const float HALF=${HALF}.0;const float NB=${N}.0;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -730,15 +730,19 @@ const ENVS=[
  {name:'First Light',sun:[.72,.17,.45],sunCol:[3.0,1.7,1.55],amb:[.16,.17,.26],hor:[.95,.56,.52],mid:[.50,.45,.68],zen:[.12,.20,.45],night:.22,lamp:.35,fogK:.00023,cloud:.5,shadowK:1,wet:.35,stars:.15,discX:.99988,discI:40,rain:0,dens:.9,hemi:.7,sunLI:1.8}
 ];
 const EV=['sun','sunCol','amb','hor','mid','zen'],EF=['night','lamp','fogK','cloud','shadowK','wet','stars','discX','discI','rain','dens','hemi','sunLI'];
-/* from level 11 to 30 it gets darker: every level has a later sky than the one before. A level's sky is kept, so its mirror image is made once */
+/* from level 11 to 36 it gets darker: every level has a later sky than the one before. A level's sky is kept, so its mirror image is made once */
 const GLOW=Object.assign({},ENVS[2],{sun:[-.45,.05,-.86],sunCol:[.16,.12,.17],amb:[.048,.050,.095],hor:[.33,.135,.115],mid:[.080,.058,.125],zen:[.012,.018,.052],stars:.7,discI:0,cloud:.5}),
  PITCH={sunCol:[.075,.10,.15],amb:[.026,.034,.060],hor:[.058,.052,.066],mid:[.017,.020,.040],zen:[.004,.005,.013],stars:.35,cloud:.34,fogK:.00027};
+/* the storm: grey first, then as black as it gets, and then a thin line of light under the clouds */
+const GALE=Object.assign({},ENVS[3],{sunCol:[.12,.15,.20],amb:[.054,.066,.094],hor:[.120,.142,.160],mid:[.060,.074,.090],zen:[.022,.028,.038],night:.85,lamp:.8,fogK:.00135}),
+ EYE=Object.assign({},ENVS[3],{sunCol:[.10,.12,.18],amb:[.038,.046,.072],hor:[.076,.090,.108],mid:[.034,.042,.056],zen:[.011,.014,.021],night:1,lamp:.6,fogK:.00165,cloud:.16}),
+ RIFT={sun:[.72,.055,.45],sunCol:[1.15,.60,.36],amb:[.066,.066,.100],hor:[.62,.34,.23],mid:[.070,.074,.112],zen:[.020,.024,.044],night:.8,lamp:.6,fogK:.00075,cloud:.5,sunLI:1.0,hemi:.5};
 const DUSK={sun:[-.45,.085,-.86],sunCol:[2.9,1.12,.46],amb:[.115,.115,.195],hor:[1.0,.40,.17],mid:[.36,.25,.42],zen:[.045,.075,.23],night:.5,lamp:.95,fogK:.00022,cloud:.44},LVSKY={};
 function lvSky(n){
-  const g=Math.floor((n-1)/10);if(g!==1&&g!==2)return ENVS[g];if(LVSKY[n])return LVSKY[n];
+  const g=Math.floor((n-1)/10);if(g<1||g>3)return ENVS[g];if(LVSKY[n])return LVSKY[n];
   /* from 21 on: what is left of the evening, then night, then a night with fewer and fewer stars */
-  const [a,b,u]=g===1?[ENVS[1],DUSK,(n-11)/9]:n<24?[GLOW,ENVS[2],(n-21)/3]:[ENVS[2],PITCH,(n-24)/6],o=LVSKY[n]=Object.assign({},a);
-  for(const k in b)if(typeof b[k]!=='string')o[k]=Array.isArray(b[k])?a[k].map((v,i)=>v+(b[k][i]-v)*u):a[k]+(b[k]-a[k])*u;return o;}
+  const [a,b,u]=g===3?n<37?[GALE,EYE,(n-31)/5]:[EYE,RIFT,(n-36)/4]:g===1?[ENVS[1],DUSK,(n-11)/9]:n<24?[GLOW,ENVS[2],(n-21)/3]:[ENVS[2],PITCH,(n-24)/6],o=LVSKY[n]=Object.assign({},a);
+  for(const k in b)if(typeof b[k]!=='string')o[k]=Array.isArray(b[k])?a[k].map((v,i)=>v+(b[k][i]-v)*u):a[k]+(b[k]-a[k])*u;const F=LEVELS[n-1]&&LEVELS[n-1].fog;if(F){o.fogK=F;o.hor=o.hor.map((v,i)=>v*.25+[.120,.140,.152][i]);o.mid=o.mid.map((v,i)=>v+(o.hor[i]-v)*.6);o.zen=o.zen.map((v,i)=>v+(o.hor[i]-v)*.25);}return o;}
 let envC=null,envT=ENVS[0],RAIN=0;
 /* the sky of a sector: a story chapter starts under its own and goes on from there */
 const skyOf=sec=>ENVS[(sec+(FILM?FILM.look:S.look||0))%ENVS.length];
@@ -1108,6 +1112,152 @@ function nightFrame(dt,rdt){
     if(w.sd<0&&w.sd>-60&&sd>=0&&la>-w.a-4&&la<w.b+4){w.done=true;if(Math.abs(pos.y-w.p.y)<WH+2.4&&S.inv<=0){w.hit=1;S.clean=0;alarm(3,'Alarm','wire');}else{tone(300,.2,.14,'triangle',900);jobAdd('wire',1);}}
     w.sd=sd;}
 }
+/* ---------- the storm, from level 31 on ----------
+   wind: [every, strength]: every so many seconds a gust pushes you across the street, so many metres a second. The arrows show where to, a second before.
+   bolt: so many places on every street where the lightning strikes again and again, from the clouds to the ground. Fly past it, never through it: that costs 3 seconds. Close past it fills the boost.
+   fall: so many robots on every street that the storm throws down in front of you. They are as hard as a wall.
+   mast: so many old radio masts on every street. Close past one, and its lamp goes on: then the people there can hear Rosa.
+   rosa: Rosa flies in front of you, with a lamp and red smoke; stay within 90 metres. fog: how thick the air is. In a race a mistake costs speed, not time. */
+const STM={bolts:[],falls:[],masts:[],nb:0,nf:0,nm:0,ready:false,wt:0,wd:0,wp:0,wk:0,wn:0,ph:0,crash:0,x:0,z:0,fd:0},BOLTR=8.5,BOLTH=640,FALLT=2.55,FALLH=175,ROSNEAR=90;
+const ROS={g:null,L:[],i:-1,d:0,h:0,b:0,p:0,side:8,dist:0,far:0,wave:0,on:false,fresh:true,hist:[],rib:null,lamp:null,glow:null};
+const eGust=document.createElement('div');eGust.id='gust';eGust.innerHTML='<i></i><i></i><i></i>';eGust.setAttribute('aria-hidden','true');document.body.append(eGust);
+const stU={t:{value:0},a:{value:0}};
+function stormMake(){
+  const M=STM;if(M.ready)return;M.ready=true;
+  /* lightning: one jagged stem and two branches, always turned towards the camera. a: how bright, sd: which shape */
+  const v=[],k=[];for(const [b,n] of [[0,46],[1,14],[2,14]])for(let i=0;i<n;i++){const y0=i/n,y1=(i+1)/n;for(const [y,s] of [[y0,-1],[y0,1],[y1,1],[y0,-1],[y1,1],[y1,-1]]){v.push(s,y,b);k.push(0,0,1);}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+  const mk=()=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{a:{value:0},sd:{value:0},h:{value:BOLTH}},
+    vertexShader:`uniform float a,sd,h;varying float u,br,yy;float hs(float n){return fract(sin(n*127.1)*43758.5453);}float ns(float x){float i=floor(x),f=fract(x);return mix(hs(i),hs(i+1.),f)-.5;}
+float jag(float y){return ns(y*.021+sd*7.)*13.+ns(y*.083+sd*3.)*5.+ns(y*.31+sd)*1.6;}
+void main(){float b=position.z,y=position.y*h;u=position.x;br=b;float x=0.;if(b<.5)x=jag(y);else{float y0=h*(b<1.5?.62:.40)*(.75+.4*hs(sd+b)),l=y0*.55*(.6+.5*hs(sd*2.+b)),q=position.y*l;y=y0-q;x=jag(y0)+(b<1.5?1.:-1.)*q*(.45+.4*hs(sd+b*5.))+ns(q*.06+sd*9.+b)*16.+ns(q*.27+sd)*4.;}
+ yy=b<.5?1.:1.-position.y;vec3 c=(modelMatrix*vec4(0.,0.,0.,1.)).xyz,e=c-cameraPosition;vec2 r=normalize(vec2(-e.z,e.x)+1e-4);float d=length(e.xz),w=(b<.5?5.5:2.6)*(.35+.65*a)*max(1.,d/420.);
+ gl_Position=projectionMatrix*viewMatrix*vec4(c.x+r.x*(x+u*w),c.y+y,c.z+r.y*(x+u*w),1.);}`,
+    fragmentShader:'uniform float a;varying float u,br,yy;void main(){float d=abs(u),k=exp(-d*d*46.)*1.5+exp(-d*5.)*.55*(1.-d);vec3 c=mix(vec3(.30,.42,1.),vec3(1.),clamp(exp(-d*d*60.)*(.35+a),0.,1.))*k*a*(br<.5?1.:.7*yy);gl_FragColor=vec4(c,1.);}'});
+  const disc=new THREE.CircleGeometry(1,30);disc.rotateX(-Math.PI/2);const spr=(c,o)=>new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:c,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false}));
+  const rod=new THREE.CylinderGeometry(.35,.9,1,8);rod.translate(0,.5,0);const iron=new THREE.MeshStandardMaterial({color:0x2a313d,metalness:.6,roughness:.45});
+  for(let i=0;i<4;i++){const m=new THREE.Mesh(g,mk()),D=new THREE.Mesh(disc,new THREE.MeshBasicMaterial({map:dotTex,color:0x8fa8ff,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false})),P=new THREE.Mesh(rod,iron),l=spr(0x9fb4ff,1);
+    m.frustumCulled=false;m.renderOrder=5;D.renderOrder=3;P.scale.y=26;for(const o of [m,D,P,l]){o.visible=false;scene.add(o);}M.bolts.push({m,D,P,l,x:0,z:0,y:0,s:0,lat:new V3(),dir:new V3(),per:1.6,ph:0,next:0,a:0,done:false,arm:false});}
+  /* smoke that a robot leaves when it falls, and the red line that shows where it will fall */
+  const line=new THREE.CylinderGeometry(.55,.55,1,6,1,true);line.translate(0,.5,0);
+  const sg=new THREE.BufferGeometry(),sv=[];for(const [a,b] of [[1,0],[0,1]])for(let i=0;i<8;i++){const p=(q,s)=>[a*s*(1+5*Math.sqrt(q)),q,b*s*(1+5*Math.sqrt(q))],A=p(i/8,-1),B=p(i/8,1),C=p((i+1)/8,1),E=p((i+1)/8,-1);sv.push(...A,...B,...C,...A,...C,...E);}sg.setAttribute('position',new THREE.Float32BufferAttribute(sv,3));
+  const su=[];for(let i=0;i<sv.length/18;i++)su.push(-1,1,1,-1,1,-1);sg.setAttribute('sd',new THREE.Float32BufferAttribute(su,1));
+  const sm=()=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{o:{value:1},t:stU.t,L:{value:80}},vertexShader:'attribute float sd;uniform float L;varying float u,w,y;void main(){u=position.y;w=sd;y=u*L;gl_Position=projectionMatrix*modelViewMatrix*vec4(position.x,y,position.z,1.);}',
+    fragmentShader:'uniform float o,t;varying float u,w,y;void main(){float n=.6+.4*sin(y*.55+w*2.+t*9.)*sin(y*.21-t*5.);vec3 c=mix(vec3(1.,.42,.10),vec3(.10,.11,.13),smoothstep(.0,.13,u));gl_FragColor=vec4(c,o*n*(1.-w*w)*pow(1.-u,1.3)*(u<.13?1.:.75));}'});
+  for(let i=0;i<3;i++){const m=new THREE.Mesh(sg,sm()),l=spr(0xff5a24,1),W=spr(0xff2a1c,1),B=new THREE.Mesh(line,new THREE.MeshBasicMaterial({color:0xff2a14,transparent:true,opacity:.5,blending:THREE.AdditiveBlending,depthWrite:false}));m.frustumCulled=false;m.renderOrder=3;B.renderOrder=4;for(const o of [m,l,W,B]){o.visible=false;scene.add(o);}M.falls.push({p:new V3(),m,l,W,B,x:0,z:0,y:0,s:0,t:-1,rx:0,rz:0,on:false,done:false,near:1e9,boom:0,said:false});}
+  /* the masts: a thin tower of iron with a lamp, and the waves that go out from it */
+  const L=[],tri=3;for(let j=0;j<tri;j++){const a=j/tri*6.283,b=(j+1)/tri*6.283,p=(q,y,r)=>[Math.cos(q)*r,y,Math.sin(q)*r];const bar=(A,B,w)=>{const d=new V3(B[0]-A[0],B[1]-A[1],B[2]-A[2]),l=d.length(),c=new THREE.CylinderGeometry(w,w,l,5);c.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0,1,0),d.normalize())));c.translate((A[0]+B[0])/2,(A[1]+B[1])/2,(A[2]+B[2])/2);L.push(c.toNonIndexed());};
+    bar(p(a,0,2.2),p(a,60,.5),.22);for(let i=0;i<10;i++){const y=i*6,r=2.2-1.7*i/10,r2=2.2-1.7*(i+1)/10;bar(p(a,y,r),p(b,y+6,r2),.10);}}
+  const mg=new THREE.BufferGeometry();mg.setAttribute('position',new THREE.Float32BufferAttribute(L.flatMap(c=>[...c.attributes.position.array]),3));mg.setAttribute('normal',new THREE.Float32BufferAttribute(L.flatMap(c=>[...c.attributes.normal.array]),3));
+  const ring=new THREE.RingGeometry(.93,1,44);
+  for(let i=0;i<3;i++){const m=new THREE.Mesh(mg,iron),l=spr(0xff3a26,1),R=[0,1,2].map(()=>{const r=new THREE.Mesh(ring,new THREE.MeshBasicMaterial({color:0xffc27a,transparent:true,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,depthWrite:false}));r.renderOrder=4;return r;});
+    for(const o of [m,l,...R]){o.visible=false;scene.add(o);}M.masts.push({p:new V3(),m,l,R,on:false,at:0,s:0});}
+}
+/* Rosa's jet: an old one, red, with a lamp under its nose */
+function rosaMake(){
+  const R=ROS;if(R.g)return;const h=R.g=pilot2.clone();h.children.filter(o=>o.isSprite).forEach(o=>h.remove(o));h.visible=false;h.traverse(o=>{if(o!==h)o.visible=true;});
+  const M=h.children.filter(o=>o.isMesh),std=(c,m,r)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r,side:THREE.DoubleSide});M[0].material=std(0xa8201c,.25,.38);if(M[1])M[1].material=std(0xe9dcc0,.15,.5);M.forEach(o=>{if(o.name==='canopy')o.material=std(0x3a6d8c,.5,.1);});
+  R.burn=h.getObjectByName('burn');const spr=(c,s,o)=>{const e=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:c,transparent:true,opacity:o,blending:THREE.AdditiveBlending,depthWrite:false}));e.scale.setScalar(s);h.add(e);return e;};
+  R.lamp=spr(0xffc070,9,1);R.lamp.position.set(0,-.7,2.6);R.glow=spr(0xff9a48,30,.28);R.glow.position.set(0,0,4);R.tag=nameTag(h,'#ffb0a0');R.tag.userData.say('Rosa');scene.add(h);
+  /* her smoke stays where she was */
+  const n=46,g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(n*4*3),3));const w=[],ix=[];for(let i=0;i<n;i++){w.push(-1,i/(n-1),1,i/(n-1),-1,i/(n-1),1,i/(n-1));if(i<n-1){const a=i*4;ix.push(a,a+1,a+4,a+1,a+5,a+4,a+2,a+3,a+6,a+3,a+7,a+6);}}
+  g.setAttribute('w',new THREE.Float32BufferAttribute(w,2));g.setIndex(ix);R.n=n;
+  R.rib=new THREE.Mesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{c:{value:new THREE.Color(1,.30,.22)},o:{value:.62},t:stU.t},vertexShader:'attribute vec2 w;varying vec2 v;varying float d;void main(){v=w;vec4 p=modelViewMatrix*vec4(position,1.);d=-p.z;gl_Position=projectionMatrix*p;}',
+    fragmentShader:'uniform vec3 c;uniform float o,t;varying vec2 v;varying float d;void main(){float n=.72+.28*sin(v.y*46.-t*1.5+v.x*2.)*sin(v.y*17.+t);gl_FragColor=vec4(c*(.85+.3*n),o*n*(1.-v.x*v.x)*pow(1.-v.y,1.2)*smoothstep(0.,.03,v.y)*smoothstep(6.,34.,d));}'}));R.rib.frustumCulled=false;R.rib.visible=false;R.rib.renderOrder=3;scene.add(R.rib);
+}
+function stormOff(){const M=STM;if(M.fd){M.fd=0;fleetAt('bots',0);}M.nb=M.nf=M.nm=0;M.wp=M.wk=M.wd=0;M.wt=0;eGust.className='';ROS.on=false;ROS.L.length=0;ROS.i=-1;ROS.hist.length=0;if(ROS.g){ROS.g.visible=false;ROS.rib.visible=false;}if(!M.ready)return;
+  for(const b of M.bolts)for(const o of [b.m,b.D,b.P,b.l])o.visible=false;for(const f of M.falls){f.on=false;f.m.visible=f.l.visible=f.W.visible=f.B.visible=false;}for(const m of M.masts)for(const o of [m.m,m.l,...m.R])o.visible=false;}
+/* is there room to fly past something at this point of the way: no bridge in front of it, and air on both sides */
+function roomAt(s){for(let d=-120;d<=45;d+=15){routeAt(s+d);const y=rp.y+wayY(s+d),x=rp.x,z=rp.z,lx=-rt.z,lz=rt.x;if(boxDist(x,y,z)<11)return false;if(d>=-60)for(const q of [-19,19])if(boxDist(x+lx*q,y,z+lz*q)<7)return false;}return true;}
+/* what waits in the next street */
+function stormLeg(a0,b0,c0){
+  const L=S.lv,M=STM;if(!L||S.lvN<=30)return;
+  M.nb=M.nm=0;for(const f of M.falls){f.on=false;f.t=-1;f.boom=0;f.m.visible=f.l.visible=f.W.visible=f.B.visible=false;}M.nf=0;
+  if(L.rosa)rosaLeg(a0,b0,c0);
+  let q=[];if(S.gates){for(let i=0;i<(L.bolt||0);i++)q.push('b');for(let i=0;i<(L.fall||0);i++)q.push('f');for(let i=0;i<(L.mast||0);i++)q.push('m');}else if(L.mast)q.push('m');
+  if(q.length){stormMake();
+    const len=routeLen,c=route.length===3?Math.abs(route[1].x-route[0].x)+Math.abs(route[1].z-route[0].z):-999,room=Math.max(1,Math.floor((len-300)/155));for(let i=q.length-1;i>0;i--){const j=Math.floor(LEG()*(i+1));[q[i],q[j]]=[q[j],q[i]];}q=q.slice(0,room);
+    const n=q.length;q.forEach((k,i)=>{let s=205+(len-370)*(i+.25+.5*LEG())/n;const e=k==='m'?60:105;if(Math.abs(s-c)<e)s=s<c?c-e:c+e;if(s<150||s>len-95)return;
+      if(k!=='m'){const s1=[0,35,-35,70,-70].map(d=>s+d).find(d=>d>140&&d<len-90&&Math.abs(d-c)>85&&roomAt(d));if(!s1)return;s=s1;}routeAt(s);const tx=rt.x,tz=rt.z,x0=rp.x,y0=rp.y,z0=rp.z;
+      if(k==='b'){for(const off of [(LEG()-.5)*18,(LEG()-.5)*8,0]){const x=x0-tz*off,z=z0+tx*off;let ok=true;for(let y=20;y<=y0+60&&ok;y+=16)ok=boxDist(x,y,z)>5;if(!ok)continue;
+          const b=M.bolts[M.nb++];Object.assign(b,{x,z,y:y0,s,per:1.25+.5*LEG(),next:GT+LEG(),last:GT-9,was:-999,a:0,done:false,arm:false,off});b.lat.set(-tz,0,tx);b.dir.set(tx,0,tz);break;}}
+      else if(k==='f'){for(const off of [(LEG()-.5)*16,(LEG()-.5)*8,0]){const x=x0-tz*off,z=z0+tx*off,y=y0+wayY(s);let ok=true;for(let h=6;h<=y+FALLH+20&&ok;h+=12)ok=boxDist(x,h,z)>7;if(!ok)continue;
+          const f=M.falls[M.nf++];Object.assign(f,{x,z,y,s,t:-1,on:true,done:false,near:1e9,boom:0,rx:LEG()*6,rz:LEG()*6,said:false});f.p.set(x,y+FALLH,z);break;}}
+      else for(let t=0;t<7;t++){const o=offLine(s+t*12,13,6,(LEG()-.5)*22,4.5);if(!o)continue;const m=M.masts[M.nm++];m.p.set(...o);m.on=false;m.at=0;m.s=s;m.m.scale.y=o[1]/60;m.m.position.set(o[0],0,o[2]);m.l.position.copy(m.p);break;}});}
+  if(!M.ready)return;
+  M.bolts.forEach((b,i)=>{const on=i<M.nb;for(const o of [b.m,b.D,b.P,b.l])o.visible=on;if(!on)return;b.m.position.set(b.x,0,b.z);b.D.position.set(b.x,.9,b.z);b.P.position.set(b.x,0,b.z);b.l.position.set(b.x,27,b.z);b.m.material.uniforms.sd.value=LEG()*50;});
+  M.masts.forEach((m,i)=>{for(const o of [m.m,m.l])o.visible=i<M.nm;m.R.forEach(r=>{r.visible=false;});});stormDraw(0);
+}
+/* Rosa knows the way through all of it: she goes round the lightning, and she does not wait for ever */
+function rosaLeg(a,b,c){const R=ROS;if(!R.g)rosaMake();const leg=(p,q)=>{const e=legPts(p,q),len=legLen(e),l=R.L[R.L.length-1];R.L.push({p:e,len,o:clearWay(d=>routeAt(d,e,len),len),s0:l?l.s0+l.len:0});};
+  R.i++;GD.s=0;if(!R.L.length){leg(a,b);R.d=70;R.fresh=true;R.on=true;R.side=8;R.b=R.p=0;R.wave=0;}leg(b,c);}
+function rosaFrame(rdt,dt){
+  const R=ROS,L=R.L;if(!R.on||!L.length)return;const l1=L[L.length-1],me=L[Math.min(R.i,L.length-1)].s0+GD.s,gap=R.d-me,v0=baseSpeed();
+  /* a little faster than you fly without boost, but never out of sight */
+  let v=v0*(1.0+.045*Math.sin(GT*.31+1));if(gap<46)v=Math.max(v,S.speed+(46-gap)*1.6);else if(gap>84)v*=Math.max(.52,1-(gap-84)/150);if(S.ev==='over')v*=1.2;
+  if(S.mode==='rewind')R.d=Math.max(me+34,R.d-v0*1.35*rdt);else R.d=Math.min(l1.s0+l1.len-40,R.d+v*(S.mode==='crash'?.5:1)*dt);
+  const p0=R.g.position,h0=R.h;p2Soft(R.d-5,p2A,L);const ax=p2A.x,ay=p2A.y,az=p2A.z;p2Soft(R.d+5,p2A,L);const dx=p2A.x-ax,dy=p2A.y-ay,dz=p2A.z-az,l=Math.hypot(dx,dz)||1,cx=(ax+p2A.x)/2,cy=(ay+p2A.y)/2,cz=(az+p2A.z)/2;
+  let side=9*Math.sin(R.d/210+.7);for(let i=0;i<STM.nb;i++){const b=STM.bolts[i],k=(b.x-cx)*dx/l+(b.z-cz)*dz/l;if(k>-20&&k<150){const o=(b.x-cx)*-dz/l+(b.z-cz)*dx/l;if(Math.abs(o)<30)side=o>0?o-17:o+17;}}
+  if(boxDist(cx-dz/l*side,cy,cz+dx/l*side)<10)side*=.35;R.side+=(side-R.side)*Math.min(1,(dt||rdt)*2.4);
+  R.h=Math.atan2(-dx,-dz);const x=cx-dz/l*R.side,y=cy+4*Math.sin(R.d/130),z=cz+dx/l*R.side;p0.set(x,y,z);
+  const turn=R.fresh||dt<=0?0:wrapA(R.h-h0)/dt;R.fresh=false;R.b+=(Math.max(-1.15,Math.min(1.15,turn*1.5))-R.b)*Math.min(1,dt*5);R.p+=(Math.atan2(dy,l)-R.p)*Math.min(1,dt*4);if(R.wave>0)R.wave=Math.max(0,R.wave-rdt);
+  R.g.rotation.set(R.p,R.h,R.b+(R.wave>0?.65*Math.sin(R.wave*7.5)*Math.min(1,R.wave):0),'YXZ');R.g.visible=S.mode!=='over'&&S.mode!=='intro';const f=1.6+Math.random()*.7;R.burn.scale.set(.85,.85,f);R.lamp.material.opacity=.8+.2*Math.sin(T1()*23)*Math.sin(T1()*7);
+  R.dist=p0.distanceTo(pos);const z1=Math.max(.3,Math.min(1.1,p0.distanceTo(camera.position)/85));R.tag.scale.set(26*z1,6.5*z1,1);R.tag.position.y=4+4*z1;
+  if(S.mode==='fly'&&!S.introFly){if(R.dist<ROSNEAR){R.far=0;jobAdd('rosa',dt);}else{R.far+=dt;if(R.far>2.5){R.far=-6;react('apart',true);}}}
+  /* the smoke */
+  const H1=R.hist;tmp.set(0,.2,6).applyQuaternion(R.g.quaternion).add(p0);if(S.mode==='rewind')while(H1.length>2&&H1[0].d>R.d)H1.shift();
+  if(!H1.length||R.d-H1[0].d>5.2){H1.unshift({x:tmp.x,y:tmp.y,z:tmp.z,d:R.d,w:Math.random()});if(H1.length>R.n-1)H1.pop();}
+  const P=R.rib.geometry.attributes.position,put=(i,a,b,c,w,sx,sz)=>{P.setXYZ(i*4,a-sx*w,b,c-sz*w);P.setXYZ(i*4+1,a+sx*w,b,c+sz*w);P.setXYZ(i*4+2,a,b-w,c);P.setXYZ(i*4+3,a,b+w,c);};
+  for(let i=0;i<R.n;i++){const e=i?H1[Math.min(H1.length-1,i-1)]:tmp,n=H1[Math.min(H1.length-1,i)],q=Math.max(.01,Math.hypot(e.x-n.x,e.z-n.z)),sx=i<H1.length?-(e.z-n.z)/q:0,sz=i<H1.length?(e.x-n.x)/q:0,u=i/R.n;put(i,e.x,e.y+2.5*u*u+(i?(e.w-.5)*1.6*u:0),e.z,.35+2.7*Math.sqrt(u),sx,sz);}
+  P.needsUpdate=true;R.rib.visible=R.g.visible;
+}
+const T1=()=>performance.now()/1000;
+function stormDraw(rdt){
+  const M=STM;stU.t.value=GT;
+  for(let i=0;i<M.nb;i++){const b=M.bolts[i],e=b.m.material.uniforms,q=GT-b.last;
+    b.a=q<.07?1.25:q<.12?.3:q<.24?1:q<.5?1-(q-.24)*3:.20;const f=b.a>.25?1:.65+.35*Math.sin(GT*47+i*9)*Math.sin(GT*13+i);e.a.value=Math.max(.13,b.a*f);
+    const g=Math.max(0,b.a-.2);b.D.scale.setScalar(20+34*g);b.D.material.opacity=Math.min(1,.42+g);b.l.scale.setScalar(9+44*g);b.l.material.opacity=Math.min(1,.55*f+g);}
+  for(let i=0;i<M.nm;i++){const m=M.masts[i];m.l.material.color.setHex(m.on?0xffc470:0xff3a26);m.l.scale.setScalar(m.on?15+3*Math.sin(GT*3)+30*Math.max(0,1-(GT-m.at)*2):9*(Math.sin(GT*5+i)>-.2?1:.45));
+    m.R.forEach((r,j)=>{const u=((GT-m.at)*.75+j/3)%1;r.visible=m.on&&GT-m.at>j*.4;if(!r.visible)return;r.position.copy(m.p);r.quaternion.copy(camera.quaternion);r.scale.setScalar(4+26*u);r.material.opacity=.75*(1-u)*(1-u);});}
+}
+/* the storm hits you */
+function zapped(){flashScreen(.8);U.flash.value=1;flashT=0;if(S.lv.race)S.speed*=.66;else S.time=Math.max(.1,S.time-3);S.clean=0;S.boost=Math.max(0,S.boost-.3);pop('Struck by lightning'+(S.lv.race?'':' · −3 s'),'shave big');buzz([60,30,90]);burst(3800,140,.6,.95);burst(500,45,2.4,.8,.05);tone(58,1.1,.4,'sawtooth',30);react('zap',true);}
+function windFrame(dt){
+  const M=STM,W=S.lv.wind;M.wk=0;if(!W)return;
+  if(M.wp===0){M.wt+=dt;const free=GD.corner||GD.left;
+    if(M.wt>W[0]&&free>baseSpeed()*3.1&&S.mode==='fly'&&!S.won&&!S.lost&&S.gates){M.wn++;M.wp=1;M.ph=0;M.wd=Math.sin(M.wn*12.9898+S.lvN*4.1)>0?1:-1;M.crash=S.crashes;routeAt(GD.s);M.x=-rt.z*M.wd;M.z=rt.x*M.wd;
+      eGust.className=M.wd>0?'on r':'on l';burst(300,900,1.2,.22);tone(330,.12,.10,'triangle',420);tone(330,.12,.10,'triangle',420,.22);}}
+  else{M.ph+=dt;if(S.mode!=='fly'){M.wp=0;M.wt=W[0]*.4;eGust.className='';return;}
+    if(M.wp===1&&M.ph>1.05){M.wp=2;M.ph=0;eGust.className+=' hard';burst(260,1100,1.9,.75);burst(1800,500,1.6,.30,.1);buzz([30,60,30]);react('wind');}
+    else if(M.wp===2){const u=M.ph/1.75;if(u>=1){M.wp=0;M.wt=0;eGust.className='';if(M.crash===S.crashes){S.boost=Math.min(1,S.boost+.12);tone(520,.18,.12,'triangle',780);jobAdd('gust',1);}}else M.wk=Math.pow(Math.sin(Math.PI*u),.7);}}
+}
+function stormFrame(dt,rdt){
+  const L=S.lv,M=STM;if(!L||S.lvN<=30)return;
+  windFrame(dt);if(ROS.on)rosaFrame(rdt,dt);if(!M.ready)return;const fly=S.mode==='fly'&&!S.won&&!S.lost;
+  for(let i=0;i<M.nb;i++){const b=M.bolts[i],sd=(pos.x-b.x)*b.dir.x+(pos.z-b.z)*b.dir.z,la=(pos.x-b.x)*b.lat.x+(pos.z-b.z)*b.lat.z,away=-sd;
+    /* it strikes again and again, and once more just before you are there */
+    if(GT>=b.next||fly&&!b.arm&&away>0&&away<S.speed*.34){if(away<S.speed*.34&&away>0)b.arm=true;b.last=GT;b.next=GT+b.per*(.8+.4*Math.random());b.m.material.uniforms.sd.value=Math.random()*50;
+      const n=Math.max(0,1-Math.abs(sd)/900);if(sd<60&&n>.05){burst(3600,200,.32,.10+.55*n*n,.01);burst(420,46,1.6,.14+.5*n*n,.05);if(n>.6&&GT-(M.fl||0)>2.2&&!reduce){M.fl=GT;flashT=.1;U.flash.value=.3;}}}
+    if(b.done||!fly)continue;
+    if(sd>=0&&sd<70&&b.was<0&&b.was>-70){b.done=true;const d=Math.abs(la);if(d<BOLTR&&S.inv<=0)zapped();else if(d<BOLTR+13){S.boost=Math.min(1,S.boost+.4);S.lock=false;pop('Charged · boost','ring');tone(180,.35,.28,'sawtooth',1400);burst(5200,1400,.35,.35);react('bolt');jobAdd('bolt',1);}}
+    b.was=sd;}
+  for(let i=0;i<M.nf;i++){const f=M.falls[i];if(!f.on)continue;const v=Math.max(90,S.speed);
+    if(S.mode==='rewind'){if(f.t>=0){f.t-=rdt*1.6;f.boom=0;if(f.t<0)f.t=-1;}f.done=false;f.near=1e9;}
+    else if(f.t<0){if(fly&&f.s-GD.s<v*FALLT&&f.s-GD.s>40){f.t=0;burst(240,1300,1.5,.30);tone(1150,1.9,.075,'sawtooth',150);if(!f.said){f.said=true;react('fall');}}}
+    else f.t+=dt;
+    const t=Math.max(0,f.t),T0=FALLT*.95,y=f.y+FALLH-FALLH*Math.pow(t/T0,1.22);f.vy=t>0?-FALLH*1.22*Math.pow(t/T0,.22)/T0:0;
+    f.p.set(f.x+Math.sin(GT*2+i)*(t>0?.6:2.4),Math.max(3,y),f.z);const down=y<=3;
+    if(down&&!f.boom){f.boom=GT;const n=Math.max(0,1-Math.abs(f.s-GD.s)/260);burst(700,60,1.1,.25+.5*n);}
+    const vis=f.s-GD.s<900;f.m.visible=vis&&!down&&t>0;f.l.visible=vis;f.W.visible=vis&&!down;f.m.position.set(f.p.x,f.p.y,f.p.z);f.m.material.uniforms.L.value=Math.min(95,8+Math.max(0,f.y+FALLH-y)*.8);
+    f.W.position.set(f.p.x,f.p.y+1.5,f.p.z);f.W.scale.setScalar(t>0?17:26*(Math.sin(GT*19+i*3)>0?1:.35));f.B.visible=vis&&!down&&(t>0||f.s-GD.s<620);if(f.B.visible){f.B.position.set(f.x,1,f.z);f.B.scale.set(1,Math.max(1,f.p.y),1);f.B.material.opacity=(t>0?.85:.4)*(.6+.4*Math.sin(GT*(t>0?40:14)));}
+    if(down){const u=(GT-f.boom)/.7;f.l.position.set(f.x,4,f.z);f.l.scale.setScalar(90*Math.min(1,u*4)+10);f.l.material.opacity=Math.max(0,1-u);f.l.material.color.setHex(0xffb060);}else{f.l.position.copy(f.p);f.l.scale.setScalar(t>0?34+7*Math.sin(GT*31):0.01);f.l.material.opacity=.7;f.l.material.color.setHex(0xff6a24);}
+    if(fly&&!f.done&&f.t>0){f.near=Math.min(f.near,f.p.distanceTo(pos));if(GD.s>f.s+16){f.done=true;if(f.near<30){pop(f.near<14?'That was close':'Past the robot','shave');jobAdd('fall',1);}}}}
+  for(let i=0;i<M.nm;i++){const m=M.masts[i];if(m.on||!fly||m.p.distanceTo(pos)>(ASSIST?31:27)+(S.lvN>38?-2:0))continue;m.on=true;m.at=GT;const r=keyRoot();burst(3200,700,.5,.30);[1,1.25,1.5,2].forEach((k,j)=>tone(r*k*2,.5,.16,'triangle',0,.10+j*.09));tone(620,.07,.09,'square',0,.5);S.boost=Math.min(1,S.boost+.15);pop('Mast on','gold');react('mast');jobAdd('mast',1);}
+  if(M.nf||M.fd){const F=fleet('bots');if(!M.fd){F.eye.material.size=13;F.eye.material.color.setHex(0xff2a1c);F.fire.forEach(m=>{m.visible=true;});}M.fd=M.nf;fleetAt('bots',M.nf,fallsAt);}
+  stormDraw(rdt);
+}
+/* the falling robots are drawn together with the ones on patrol */
+function fallsAt(i,p,q){const f=STM.falls[i];if(!f.on||f.boom||f.s-GD.s>900)return -1;p.copy(f.p);const t=Math.max(0,f.t);q.setFromEuler(ptE.set(f.rx+t*3.1,f.rz+t*1.7,t*2.3+f.rz,'YXZ'));return 0;}
 /* a gate that moves: up and down, from the moment it is the next one. A gate that closes gets smaller all the way to it */
 const gateK=()=>S.lv&&S.lv.shut?1-(1-S.lv.shut)*Math.max(0,Math.min(1,(GT-S.legT)*S.lv.v/routeLen)):1;
 function gateFrame(){
@@ -1171,7 +1321,7 @@ function layoutLeg(){
   if(S.introFly){caches.forEach(c=>{c.visible=false;});goldR.visible=false;}
   if(gapLeg){for(const m of [...orbs,...caches,...helis,goldR,ringM[1]])m.visible=false;}
   if(S.lv&&S.gates===S.lv.g-1&&jobsDone())ringM[1].visible=false;   // the last gate of a level
-  S.legT=GT;patrolLeg();nightLeg();gateFrame();
+  S.legT=GT;patrolLeg();nightLeg();stormLeg(a,b,course[1]);gateFrame();
   S.gSd=rel.copy(pos).sub(ringM[0].position).dot(gN);
 }
 
@@ -1285,13 +1435,14 @@ const LEAD=.4,MUSIC={far:{loop:57.6,v:.5},open:{v:.72},party:{v:.72},win:{len:8,
  fly1:{loop:38.4,v:.8},fly2:{loop:33.10344827586207,v:.8},fly3:{loop:29.31297709923664,v:.8},fly4:{loop:26.301369863013697,v:.8,k:2},
  race1:{loop:28.235294117647058,v:.86},race2:{loop:25.263157894736842,v:.86,k:2},
  dusk:{v:.72},gold1:{loop:3840/104,v:.8,k:-2},gold2:{loop:32,v:.8,k:-2},gold3:{loop:3840/135,v:.8,k:-2},gold4:{loop:25.6,v:.8},race3:{loop:3840/142,v:.86,k:-2},race4:{loop:24,v:.86},
- night1:{loop:40,v:.8,k:-4},night2:{loop:3840/108,v:.8,k:-4},night3:{loop:32,v:.8,k:-4},night4:{loop:3840/132,v:.8,k:-4},race5:{loop:3840/138,v:.86,k:-4},race6:{loop:3840/152,v:.86,k:-2},storm:{v:.72}};
-for(const k in MUSIC)MUSIC[k].air=/^(fly|gold|race)/.test(k);
+ night1:{loop:40,v:.8,k:-4},night2:{loop:3840/108,v:.8,k:-4},night3:{loop:32,v:.8,k:-4},night4:{loop:3840/132,v:.8,k:-4},race5:{loop:3840/138,v:.86,k:-4},race6:{loop:3840/152,v:.86,k:-2},storm:{v:.72},
+ gale1:{loop:3840/92,v:.8,k:-5},gale2:{loop:3840/104,v:.8,k:-5},gale3:{loop:3840/116,v:.8,k:-5},gale4:{loop:30,v:.8,k:-5},race7:{loop:3840/140,v:.86,k:-5},race8:{loop:3840/156,v:.86,k:-3},dawn:{v:.72}};
+for(const k in MUSIC)MUSIC[k].air=/^(fly|gold|night|gale|race)/.test(k);
    // k: so many half tones higher
 /* in flight the music has steps, each faster, louder and fuller than the one before. RISE: the step on which a level begins, and
    the one it has reached at its last gate. A race has steps of its own. */
-const AIRS=[['fly1','fly2','fly3','fly4'],['gold1','gold2','gold3','gold4'],['night1','night2','night3','night4']],WARS=[['race1','race2'],['race3','race4'],['race5','race6']],
- RISE=[[0,2],[0,2],[0,3],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3],0, [0,2],[0,2],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3],[1,3],0, [0,2],[0,2],[0,2],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3],0];
+const AIRS=[['fly1','fly2','fly3','fly4'],['gold1','gold2','gold3','gold4'],['night1','night2','night3','night4'],['gale1','gale2','gale3','gale4']],WARS=[['race1','race2'],['race3','race4'],['race5','race6'],['race7','race8']],
+ RISE=[[0,2],[0,2],[0,3],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3],0, [0,2],[0,2],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3],[1,3],0, [0,2],[0,2],[0,2],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3],0, [0,2],[0,2],[0,2],[0,2],[0,3],[0,3],[1,3],[1,3],[1,3],0];
 let AIR=AIRS[0],WAR=WARS[0];
 const songSet=n=>Math.min(AIRS.length-1,Math.max(0,Math.floor((n-1)/10)));   // each ten levels have music of their own
 const MUS={cur:null,name:'',sp:1,pos:0,hurt:0,bytes:{},buf:{},busy:{},duck:0};
@@ -1337,7 +1488,7 @@ function songFrame(){
   let n=m==='scene'?SC.on.music:m==='end'?'':up?songStep():m==='replay'?'fly2':air&&S.won&&MUS.won!==S.runId||ring?'win':'far';
   if(!SND.music)n='';
   if(air&&S.lost){if(MUS.cur&&MUS.name!=='far')musicStop(1.5,true);n='';}
-  const run=up?'f'+S.runId:n==='win'?'w'+S.runId:n==='open'||n==='party'||n==='dusk'||n==='storm'?n+SC.run:n;
+  const run=up?'f'+S.runId:n==='win'?'w'+S.runId:n==='open'||n==='party'||n==='dusk'||n==='storm'||n==='dawn'?n+SC.run:n;
   if(!n){if(MUS.cur)musicStop(1);MUS.key='';}
   else if(MUS.key!==run){
     const late=m==='scene'?SC.t:0;
@@ -1543,7 +1694,7 @@ function startFree(){
 /* every gate, ring, arrow, spark and pick-up of a leg out of sight */
 function clearLeg(){
   ringM.forEach(m=>{m.visible=false;});ghost.visible=beam.visible=beamX.visible=perfRing.visible=rival.visible=pacer.visible=false;sparks.visible=false;spN=0;
-  orbs.forEach(o=>{o.visible=false;});caches.forEach(c=>{c.visible=false;});goldR.visible=false;helis.forEach(h=>{h.visible=false;});nightOff();chev.visible=false;chev.userData.on=false;S.duel=null;S.p2=null;pilot2.visible=false;boardsOff();PT.n=0;fleetsOff();
+  orbs.forEach(o=>{o.visible=false;});caches.forEach(c=>{c.visible=false;});goldR.visible=false;helis.forEach(h=>{h.visible=false;});nightOff();stormOff();chev.visible=false;chev.userData.on=false;S.duel=null;S.p2=null;pilot2.visible=false;boardsOff();PT.n=0;fleetsOff();
 }
 /* after three quick crashes in a row, or with no tape to rewind: the same place, in clear air above the roofs */
 function freeSpawn(){
@@ -1753,7 +1904,7 @@ function coach(key,txt){if(META.tips.includes(key)||coachQ.some(q=>q.k===key))re
 function coachFrame(rdt){
   if(coachT>0){coachT-=rdt;if(coachT<.6)coachEl.style.opacity=0;return;}
   if(!coachQ.length||S.mode!=='fly'||S.draft||S.paused)return;
-  if(COARSE&&coachQ[0].k.startsWith('new')&&$('banner').style.opacity==='1')return;   /* on a phone both need the same place */
+  if(coachQ[0].k.startsWith('new')){if($('banner').style.opacity==='1'){coachQ[0].w=.8;return;}if((coachQ[0].w=(coachQ[0].w||0)-rdt)>0)return;}   /* on a phone both need the same place */
   /* a line on the radio, and the greeting at take-off, come before the tips that can wait */
   const hold=S.story&&(RADIO.cur||RADIO.q.some(q=>!q.k)),i=hold?coachQ.findIndex(q=>['perfect','steer','crash','corner','clock'].includes(q.k)||q.k.startsWith('new')):0;if(i<0)return;
   dbgTag('tip');const q=coachQ.splice(i,1)[0];META.tips.push(q.k);store('cog-meta',META);coachEl.textContent=q.txt;coachEl.style.opacity=1;coachT=5.2;
@@ -1817,7 +1968,7 @@ const CHAPTERS=[
 const STEPS=[];CHAPTERS.forEach((c,i)=>c.runs.forEach(r=>STEPS.push({no:i+1,name:c.n,look:c.look||0,who:r.who||'Ines',r})));
 const STORY=load('cog-story',{n:0,on:true,t:0,done:0});   // n: finished steps, t: how often the last race was lost, done: how often the ending was seen
 function storyStart(opts){
-  radioOff();S.p2=null;pilot2.visible=false;S.knife=0;S.lastWon=false;wallSet(false);
+  radioOff();stormOff();S.p2=null;pilot2.visible=false;S.knife=0;S.lastWon=false;wallSet(false);
   const L=S.lv;S.story=L&&STORY.on?{no:Math.floor((S.lvN-1)/10)+1,who:L.who||'Ines',r:L}:null;
   boardsOff();setSigns(S.story?S.story.no:0);if(!L)return;
   pilot2Tag.userData.say('Pilot 2');
@@ -1827,7 +1978,7 @@ function storyStart(opts){
     if(!o.length||LV.t>0&&S.lvN===LV.n+1)RADIO.q.push({t:pick('again'),ttl:14});else o.forEach(t=>RADIO.q.push({t}));
     if(L.after&&!LV.seen.includes(L.after))musicFetch(SCENES[L.after].music);if(L.race)WAR.forEach(musicFetch);
     /* what will be said in this level is fetched now, so the voice comes with the words */
-    const w=S.story.who;[...(L.off||[]),...(L.talk||[]).filter(t=>!HEARD.has(t)),...['crash','up','end','lost'].map(k=>L[k]).filter(Boolean)].forEach(t=>vLoad(w,t));for(const k in talks(w))vLoad(w,bag(k,w));
+    const w=S.story.who;[...(L.off||[]),...(L.talk||[]).filter(t=>!HEARD.has(sayT(t))),...['crash','up','end','lost'].map(k=>L[k]).filter(Boolean)].forEach(t=>vLoad(Array.isArray(t)?t[0]:w,sayT(t)));for(const k in talks(w))vLoad(w,bag(k,w));
   }
   if(L.last){seedRun(LAST.seed);wallSet(true);envGo(LASTSKY,true);}
   if(L.race)S.p2={c:RACES[L.race-1],v:0,tm:0,tape:[],told:false,fin:false,L:[],i:-1,d:0,end:1e9,gap:0,h:0,b:0,p:0,off:0,up:0,side:8,first:false,over:false,won:false,cut:false,in:false,slow:false,log:[],pa:0,pv:112,fresh:true,back:0};
@@ -1838,7 +1989,7 @@ function storyStart(opts){
 const RADIO={q:[],cur:null,t:0,busy:0,quiet:0,err:0,gap:0,said:{}},radioEl=$('radio');
 /* short lines for what just happened: each kind is a bag that is emptied before it is filled again */
 const BAG={},HEARD=new Set();
-const talks=who=>who==='Ines 2'?TALKS2:TALKS;
+const talks=who=>who==='Ines 2'?TALKS2:who==='Rosa'?TALKS3:TALKS,sayT=t=>Array.isArray(t)?t[1]:t;   // a line can be [who, what] when somebody else breaks in
 function bag(k,who){const b=(who||'')+k;if(!BAG[b]||!BAG[b].length)BAG[b]=shuffled(talks(who)[k],Math.random);return BAG[b][0];}
 function pick(k,who){who=who||S.story&&S.story.who||'Ines';const t=bag(k,who);BAG[who+k].shift();vLoad(who,bag(k,who));return t;}
 /* now: nothing else goes first. Lines come 5 seconds apart, so the pilot can also think */
@@ -1846,7 +1997,7 @@ function react(k,now){
   if(!S.story||!S.lv||!talks(S.story.who)[k]||RADIO.cur&&!now||RADIO.q.some(q=>q.now)||!now&&(RADIO.gap>0||RADIO.q.length&&RADIO.q[0].k))return;
   RADIO.q.unshift({t:pick(k),ttl:now?5:2.5,now:true});}
 /* the story of the day, spread over the level's gates */
-function talkAt(){const L=S.lv,T=L.talk||[];T.forEach((t,j)=>{if(S.gates===Math.round((j+1)*(L.g-1)/(T.length+1))&&!HEARD.has(t))RADIO.q.push({t,talk:true,ttl:22});});}
+function talkAt(){const L=S.lv,T=L.talk||[];T.forEach((t,j)=>{if(S.gates===Math.round((j+1)*(L.g-1)/(T.length+1))&&!HEARD.has(sayT(t)))RADIO.q.push({t:sayT(t),w:Array.isArray(t)?t[0]:'',talk:true,ttl:22});});}
 function say(k,ttl){const t=S.story&&S.story.r[k];if(!t||RADIO.said[k]||RADIO.q.some(q=>q.k===k))return;RADIO.q.push({k,t,ttl:ttl||1e9});}
 /* the voice above a line; a machine's voice and the old radio have a colour of their own */
 const voice=k=>S.story.r.by&&S.story.r.by[k]||S.story.who;
@@ -1870,7 +2021,7 @@ function radioFrame(rdt){
   const now=R.q[0]&&R.q[0].k==='gap',quick=R.q[0]&&R.q[0].now,calm=S.mode==='fly'&&(now||!S.introFly&&R.busy<=0&&coachT<=0&&S.ot<=0&&(quick||R.gap<=0&&S.time>8));
   R.quiet=calm?R.quiet+rdt:0;if(R.quiet<(quick?.1:.5)||!R.q.length)return;
   const q=R.cur=R.q.shift();if(q.k)R.said[q.k]=true;
-  const w=voice(q.k);saysWho(radioEl,w);saysText(radioEl.lastElementChild,q.t);radioEl.style.opacity=1;R.t=1.7+q.t.length*.058;R.gap=5;HEARD.add(q.t);speak(w,q.t,d=>{if(R.cur===q)R.t=Math.max(1.2,d+.25);});
+  const w=q.w||voice(q.k);saysWho(radioEl,w);saysText(radioEl.lastElementChild,q.t);radioEl.style.opacity=1;R.t=1.7+q.t.length*.058;R.gap=5;HEARD.add(q.t);speak(w,q.t,d=>{if(R.cur===q)R.t=Math.max(1.2,d+.25);});
   if(w==='Ines 2'){tone(990,.09,.08,'square');tone(990,.09,.08,'square',0,.16);}else if(w==='Rosa'){burst(3200,700,.35,.16);tone(620,.07,.08,'square',0,.2);}else{tone(1250,.05,.09,'square');tone(1650,.06,.07,'square',0,.07);}
 }
 /* the switch of the radio */
@@ -1924,7 +2075,8 @@ function boardLeg(a,b){
    end, dash: a boost of its own for this many metres before the last gate, this much faster, unless it is well in front. */
 const RACES=[{v:1.03,far:130,near:60,copy:.7,end:260,dash:40},{v:.975,far:130,near:60,copy:.7},{v:.96,far:110,near:70,copy:.7,end:300,dash:55},{v:1.01,lead:-130,far:60,near:45,copy:.4,end:260,dash:35},{v:1,far:140,near:60,copy:.3,gates:5,last:true},
  {v:1.08,far:120,near:25,copy:.5,end:300,dash:52},   // the sixth: level 20
- {v:1.09,far:115,near:20,copy:.6,end:330,dash:56}];   // the seventh: level 30
+ {v:1.09,far:115,near:20,copy:.6,end:330,dash:56},   // the seventh: level 30
+ {v:1.075,lead:-150,far:95,near:22,copy:.6,end:330,dash:57}];   // the eighth: level 40. It starts behind you
 const STORYWIND=.6;   // a storm in the first sector of a story run blows less hard
 const P2GATES=4,P2LEAD=70,p2A=new V3(),p2B=new V3();
 /* ---------- the last race ----------
@@ -2007,13 +2159,13 @@ function p2Leg(a,b){
   const R=S.p2,q=R.L[R.L.length-1],p=R.c.last&&R.L.length===R.gates-1?lastRound(a,b):legPts(a,b),len=legLen(p),w=clearWay(d=>routeAt(d,p,len),len);
   R.L.push({p,len,o:w,s0:q?q.s0+q.len:0});if(R.L.length===R.gates)R.end=R.L[R.gates-1].s0+len;
 }
-function p2At(d,out){
-  const L=S.p2.L;let i=0;while(i<L.length-1&&d>L[i].s0+L[i].len)i++;
+function p2At(d,out,L=S.p2.L){
+  let i=0;while(i<L.length-1&&d>L[i].s0+L[i].len)i++;
   const g=L[i],s=Math.max(0,Math.min(g.len,d-g.s0)),k=Math.min(g.o.length-1,s/20),j=Math.floor(k),f=k-j;
   routeAt(s,g.p,g.len);out.copy(rp);out.y+=g.o[j]+(g.o[Math.min(g.o.length-1,j+1)]-g.o[j])*f;return out;
 }
 /* a soft line through the corners: the middle of seven points along the way */
-function p2Soft(d,out){out.set(0,0,0);for(let e=-72;e<=72;e+=24)out.add(p2At(Math.max(0,d+e),p2B));return out.multiplyScalar(1/7);}
+function p2Soft(d,out,L){out.set(0,0,0);for(let e=-72;e<=72;e+=24)out.add(p2At(Math.max(0,d+e),p2B,L));return out.multiplyScalar(1/7);}
 function p2Frame(rdt,dt){
   const R=S.p2,L=R.L;if(!L.length)return;
   const me=L[Math.min(R.i,L.length-1)].s0+GD.s,last=L[L.length-1];R.gap=R.d-me;if(R.c.last)lastFrame(rdt,dt);
@@ -2034,8 +2186,9 @@ function p2Frame(rdt,dt){
   let side=8+near*8;
   if(wide>1){p2Soft(R.d+55,p2A);const bx=p2A.x,by=p2A.y,bz=p2A.z;p2Soft(R.d+65,p2A);const ex=p2A.x-bx,ez=p2A.z-bz,m=Math.hypot(ex,ez)||1;
     const room=w=>boxDist(cx-dz/l*w,cy,cz+dx/l*w)>12&&boxDist(bx-ez/m*w,by,bz+ex/m*w)>14;side+=room(side+wide)&&room(side+wide/2)?wide:room(side+wide/2)?wide/2:0;}
+  for(let i=0;i<STM.nb;i++){const b=STM.bolts[i],k=(b.x-cx)*dx/l+(b.z-cz)*dz/l;if(k>-20&&k<150){const o=(b.x-cx)*-dz/l+(b.z-cz)*dx/l;if(Math.abs(o)<30)side=o>0?o-16:o+16;}}
   if(boxDist(cx-dz/l*R.side,cy,cz+dx/l*R.side)<11)side=4;
-  R.side+=(side-R.side)*Math.min(1,dt*(side>R.side?2.5:side<8?9:4));
+  R.side+=(side-R.side)*Math.min(1,dt*(STM.nb?3:side>R.side?2.5:side<8?9:4));
   R.h=Math.atan2(-dx,-dz);const climb=R.up*R.up*7;
   p0.set(cx-dz/l*R.side,cy+climb,cz+dx/l*R.side);
   const turn=R.fresh||dt<=0?0:wrapA(R.h-h0)/dt;R.fresh=false;R.b+=(Math.max(-1.2,Math.min(1.2,Math.max(-1.1,Math.min(1.1,turn*1.5))-roll*near))-R.b)*Math.min(1,dt*5);
@@ -2271,6 +2424,7 @@ function nearDist(){
   let best=Math.min(pos.y,boxDist(pos.x,pos.y,pos.z));nearHeli=nearBot=false;
   for(const h of helis){if(!h.visible)continue;const d=h.position.distanceTo(pos)-8;if(d<best){best=d;nearHeli=true;}}
   for(let i=0;i<PT.n;i++)if(PT.g[i].near<90)for(const q of PT.g[i].p){const d=q.distanceTo(pos)-5.5;if(d<best){best=d;nearBot=true;nearHeli=false;}}
+  for(let i=0;i<STM.nf;i++){const f=STM.falls[i];if(!f.on||f.boom)continue;const d=f.p.distanceTo(pos)-5.5;if(d<best){best=d;nearBot=true;nearHeli=false;}}
   return best;
 }
 function feverStart(){if(S.feverOn)return;S.feverOn=true;S.feverDur=10+4*lv('fever');S.feverT=S.feverDur;S.fever=1;pop(S.lv?'Fever · top speed':'Fever ×2','gold big');tone(440,.5,.3,'sawtooth',1760);}
@@ -2278,7 +2432,9 @@ function feverStart(){if(S.feverOn)return;S.feverOn=true;S.feverDur=10+4*lv('fev
 const pq=new V3();
 /* walls, the ground, helicopters and robots all count; the robots where they will be by then (hT) */
 function hField(x,y,z){let d=dField(x,y,z);for(const h of helis){if(!h.visible)continue;const q=h.position,e=Math.hypot(q.x-x,q.y-y,q.z-z)-8;if(e<d)d=e;}
-  for(let i=0;i<PT.n;i++){const g=PT.g[i],a=-Math.sin(g.h)*PTV*hT,b=-Math.cos(g.h)*PTV*hT;if(g.near<260)for(const q of g.p){const e=Math.hypot(q.x+a-x,q.y-y,q.z+b-z)-6;if(e<d)d=e;}}return d;}
+  for(let i=0;i<PT.n;i++){const g=PT.g[i],a=-Math.sin(g.h)*PTV*hT,b=-Math.cos(g.h)*PTV*hT;if(g.near<260)for(const q of g.p){const e=Math.hypot(q.x+a-x,q.y-y,q.z+b-z)-6;if(e<d)d=e;}}
+  for(let i=0;i<STM.nf;i++){const f=STM.falls[i];if(!f.on||f.boom||f.t<0)continue;const e=Math.hypot(f.p.x-x,f.p.y+f.vy*hT-y,f.p.z-z)-6;if(e<d)d=e;}
+  for(let i=0;i<STM.nb;i++){const b=STM.bolts[i],e=Math.hypot(b.x-x,b.z-z)-BOLTR;if(e<d)d=e;}return d;}
 function predict(){
   for(const tq of [.16,.33,.5]){hT=tq;
     pq.copy(pos).addScaledVector(fwd,S.speed*tq);if(hField(pq.x,pq.y,pq.z)>=6)continue;
@@ -3164,7 +3320,58 @@ const LEVELS=[
   off:['This is Pilot 2. It does not need light. You do. We think.'],
   talk:['The roofs are empty tonight. Nobody will see who wins.','A storm is coming from the sea. Machines do not fly in storms. Be finished before it comes.','Do you hear shouting? No. There is no shouting. It is better.'],
   crash:'Stand up. We would like to see that again.',
-  up:'You won. We will study how.',end:'You won. Pilot 2 feels nothing about that. Do you?',lost:'Pilot 2 won. It feels nothing about that. Do you?'}];
+  up:'You won. We will study how.',end:'You won. Pilot 2 feels nothing about that. Do you?',lost:'Pilot 2 won. It feels nothing about that. Do you?'},
+ /* the storm: wind, lightning, fog and falling robots. Rosa is on the old radio, and somebody listens */
+ {g:12,k:.6,v:140,y:[45,165],far:7,r:.92,who:'Rosa',wind:[6,31],job:[['gust',6]],what:'12 gates in the storm. The wind pushes you.',tip:'The arrows show where the wind will push you. Steer against it.',
+  off:['There you are. It’s Rosa, on the old radio. Halden can’t hear us on this one.','Machines don’t fly in storms. We do. The wind will push you, six times. Don’t let it hang you on a wall.'],
+  talk:['Thirty years I’ve flown in this city. The wind and I never became friends. We shake hands.','Don’t fight it. Lean on it, like on a door that doesn’t close.','Ines gave me an envelope. “In case I forget,” she said. I’ll open it when my hands stop shaking.'],
+  crash:'That would have killed me. How are you still flying?',
+  up:'This is from Marco’s old jet. He won’t need it in his lift. He said: make it sing.',end:'We flew, and nobody had allowed it. I’d forgotten how good that is.'},
+ {g:12,k:.58,v:142,y:[45,170],far:7,r:.9,who:'Rosa',bolt:2,job:[['bolt',8],['orb',8]],what:'12 gates between the lightning.',tip:'Lightning strikes in the same place again and again. Fly past it, never through it. Close past it, your boost fills up.',
+  off:['Now the loud part. Here the lightning always strikes in the same places.','Never through it. But close past it, eight times. It fills your engine. Don’t ask me how. Old trick.'],
+  talk:['My hair stands up every time it strikes. Does yours?','The whole city is dark. But look at the windows. They’re all standing there, looking up.','They think we’re part of the storm. Let’s not tell them.'],
+  crash:'Lightning on the left, a wall on the right, and you took the wall.',
+  up:'Jun’s old coil. It still smells of coffee and piano polish.',end:'I opened the envelope. One page, and a drawing of a cup. Tomorrow I’ll read it to you.'},
+ {g:12,k:.62,v:140,y:[45,160],far:7,r:.92,who:'Rosa',rosa:1,fog:.0052,job:[['rosa',60]],what:'12 gates in the fog. Follow Rosa.',tip:'Rosa flies in front of you. Follow her lamp and her red smoke, and stay within 90 m of her.',
+  off:['You can’t see a thing out here. So look for my lamp. I’m right in front of you.','Stay close to me, for sixty seconds. It’s a year since I flew next to somebody.'],
+  talk:['This is what she wrote: Who is Pilot 1? No bed. No chair. Ten cups, all full.','I thought about it all night. And then I thought: who else came out into this storm?',['Ines 2','You are tired, pilot. Please land.'],'That’s not her. Ines would have asked if you’re cold.'],
+  crash:'I looked back, and you weren’t there. Don’t do that to an old woman.',
+  up:'From Leo’s jet. He kept it under his bed, like a child.',end:'I waved when we landed. You didn’t. But you waited until I was inside. I saw that.'},
+ {g:12,k:.62,v:140,y:[45,160],far:7,r:.9,who:'Rosa',mast:2,fog:.0042,job:[['mast',9],['perfect',2]],what:'12 gates in the fog. Switch on the old radio masts.',tip:'Fly close past a radio mast, and its lamp goes on. Then the people there can hear Rosa.',
+  off:['Fog, up from the river. Good. Now nobody can see what we do.','The old radio masts. Halden turned them off ten years ago. Fly close past them and they wake up. Nine, please.'],
+  talk:['Is anybody there? This is Rosa. Is anybody there? You see? Somebody has to start.','Wait. There’s somebody on channel six. An old man. He’s crying. No, he’s laughing.','He asked who’s flying with me. I said: a friend. It was the shortest answer.'],
+  crash:'Everybody heard that on the radio. They say: get up!',
+  up:'Ada sent this. It was in her kitchen, between the spoons.',end:'For ten years I talked to nobody on this radio. Tonight I had to ask them to speak one at a time.'},
+ {g:12,k:.57,v:145,y:[50,165],far:7,r:.88,who:'Rosa',fall:2,job:[['fall',7]],what:'12 gates, and robots fall out of the clouds.',tip:'A red line over the street? A robot is about to fall there. Fly past the line, never through it.',
+  off:['Halden is afraid now. They’ve sent the machines up, right into the storm.','And machines can’t do this. Look up! They fall like fruit. Close past seven of them, and never under one.'],
+  talk:['That’s eleven down. It makes me sad. Isn’t that stupid?','One of them fell past me, and its light looked at me. Only for a second.','Nobody ever taught them to be afraid. That’s not brave. That’s only empty.'],
+  crash:'Was that you, or one of them? Don’t make me guess.',
+  up:'I pulled this out of one that fell. It fits your jet as if it had always been there.',end:'They all fell out of that wind. All of them. And you, not once.'},
+ {g:13,k:.5,v:138,y:[30,100],far:7,r:.88,who:'Rosa',ev:'low',wind:[9,25],job:[['bridge',5],['low',20]],what:'13 gates, deep down, under the storm.',
+  off:['Down here, between the houses, the storm is only a noise. We hide until they stop looking.','Low, for twenty seconds. And under five bridges. My teacher did it with one hand. In the other he had a sandwich.'],
+  talk:['Candles, in every window. They stay awake because of us. Fly nicely.',['Ines 2','Rosa is old, pilot. Her hands are cold. Let her go home.'],'It’s right about my hands. The rest is none of its business.','When I’m old, I said, I’ll stop flying. Then I was old, and I was busy.'],
+  crash:'That bridge is forty years old. So is my knee. Be kind to both.',
+  up:'My mother gave me this before my first flight. I don’t need it twice.',end:'A child waved at you from a window. I waved back, for both of us.'},
+ {g:13,k:.6,v:132,y:[50,175],far:8,r:.9,who:'Rosa',ev:'over',bolt:1,seed:3333,job:[['dash',6],['bolt',4]],what:'13 gates, much faster, through the lightning.',
+  off:['They’ve locked my hangar, with my coffee in it. So now we’re in a hurry.','You’re faster than I ever was. Show me. Six gates with boost, and four times close past the lightning.'],
+  talk:['Look at it go. I’d have given ten years for an engine like that. I gave thirty for this one.','They say you’re tired. Funny. I’ve never heard you yawn.','Jun is at his window. He says you fly like a song that he can’t play.'],
+  crash:'Slow down? No. I didn’t say that. I’d never say that.',
+  up:'From Halden’s own store. The door was open. After I’d opened it.',end:'I’ve no hangar, no bed and no chair now. We’re the same, you and I.'},
+ {g:13,k:.58,v:142,y:[45,165],far:7,r:.86,who:'Rosa',rosa:1,fall:1,bolt:1,fog:.0030,job:[['rosa',70],['fall',3]],what:'13 gates. Rosa has one engine left. Stay close to her.',
+  off:['My left engine makes a noise like my sister. Don’t leave me alone tonight.','Stay close, for seventy seconds. And if it rains machines, pass them, don’t count them. Well. Count three.'],
+  talk:[['Ines 2','Rosa will fall, pilot. It is only a question of time. Step away from her.'],'I heard that. I’ve been falling for thirty years. I do it very slowly.','Still there? Good. I don’t need to see you. I only need to hear your engine.','I’ve thought about her question, you know. Who is Pilot 1? You’re the one who stays.'],
+  crash:'I’ve only got one engine, and I’m still the one who has to wait.',
+  up:'My spare part. Yes, I know, I need it. You need it more.',end:'You could have flown home twice as fast. You didn’t. Machines don’t do that.'},
+ {g:14,k:.56,v:146,y:[40,160],far:8,r:.86,who:'Rosa',wind:[8,30],mast:1,bolt:1,job:[['mast',6],['gust',4],['streak',2]],what:'14 gates and three jobs. The last flight before the race.',
+  off:['Tomorrow they send Pilot 2, storm or no storm. So tonight we wake up everybody who’s left.','Six masts. Four gusts. And two in a row, right through the middle. That last one is for Ines.'],
+  talk:['This is Rosa, to all windows. Put the kettle on, and look up.','Marco answered! He sang it. The whole song. It’s a terrible song.','Leo and Ada are on the line, too. Everybody talks at the same time. Listen to that!','Look east, very low. That thin line. Do you know what that is? I’d almost forgotten.'],
+  crash:'Not now! Forty thousand people are listening. Do that one again, and nicer.',
+  up:'Everybody gave something for this one. There’s a button on it. And a tooth. Don’t ask.',end:'I can’t sleep. I’ll sit here and watch that line get wider.'},
+ {g:12,v:150,y:[42,165],far:8,r:.84,who:'Rosa',race:8,wind:[9,24],bolt:1,after:'s40',what:'Race Pilot 2 in the storm. This time it starts behind you.',
+  off:['Pilot 2 is out here, too. It learned to fly in storms, from you. It’s behind you. Don’t look back. Fly!'],
+  talk:['It makes no mistakes. So don’t wait for one. Be better!','All the masts are on. Can you hear them? That noise is for you!','The light’s coming up! One more night, that’s all it was. One more night!'],
+  crash:'Up! Up! It doesn’t wait, and neither do I!',
+  up:'Nobody sent this one. You’ve earned it.',end:'You won! Listen to them! Open your window, wherever you are, and listen!',lost:'It flies exactly like you now. I can’t tell you apart. Come back, and show me who’s who.'}];
 /* short lines for what happens in any level. Each is said once, then not again until all of its kind are used */
 const TALKS={
  perfect:['Right through the middle. Beautiful!','Do that again. My neighbours are listening.','Right in the heart. How do you do that?','If gates could smile, that one would.','You make it look easy. It isn’t. I tried.','Perfect. That one goes in the book.'],
@@ -3203,6 +3410,27 @@ const TALKS2={
  wire:['You touched the fence. The fence has told us.','That is the alarm. It is very loud. I have turned it up.'],
  dark:['I have turned off the light. I do not need it.','The city sleeps now. I tell it when.','No light. You fly well without it. Interesting.'],
  lost:['The clock has won. Clocks are machines, too.','Try again. Ines would have said something kind here.','You lost. I have a line for this. It’s only a clock.','You will come back. You have nowhere else to go.']};
+/* the same, from Rosa: thirty years in the air, cold hands and an old radio */
+const TALKS3={
+ perfect:['Oh, that was lovely. Do it again, so I can look properly.','In the middle! My teacher would have cried. He cried easily.','Clean as a plate. Good.','I took ten years to learn that. Show-off.','Right through the heart. That’s how we did it.'],
+ close:['I felt that one in my teeth.','Leave some paint on the jet, will you?','That close? In my day we asked the wall first.','Don’t. Do that. Well. Do it again.'],
+ miss:['You missed one. So did I, in 2009. Turn round.','The gate is behind you. It isn’t going anywhere.'],
+ clock:['The clock! Come on, old friend, burn it!','No time left! Boost! Go!'],
+ half:['Half of it. My back says: all of it. Don’t listen to my back.','Half way. The other half is downhill. There are no hills. It’s a saying.'],
+ last:['One more! Then tea!','Last gate! Fly it like the first one!'],
+ crash:['Get up. We always get up.','I’ve crashed eleven times. I remember every one. You don’t even blink.','You don’t shout when you hit things. I shout for you, then.','Thirty years, and it still hurts me to hear that.'],
+ ahead:['You’re in front! It hates that! If it can!','In front! Stay there, or I’ll come and push!'],
+ behind:['It’s past you! Do something silly! It doesn’t know silly!','It’s in front! Don’t fly well now. Fly mad!'],
+ again:['Again? Good. I’ve only just warmed my hands.','I lost this one four times, in my day. Ask anybody. Well. Ask me.','Back in the wind. Where else would we be?','You came back. You always come back. I like that in a pilot.'],
+ job:['That’s the job! Now bring it home.','Job done. I’d buy you a drink. I know, I know.'],
+ more:['Out of gates, but not out of work. Stay up!','The job isn’t done. I’m not tired. Are you?'],
+ zap:['It hit you! Are you smoking? Say something!','Through the lightning! Nobody goes through the lightning!','Your jet is blue! Is that normal? Never mind. Fly!'],
+ bolt:['There! Did you feel that? That’s free.','Close enough to read by. Now use it!','That’s how I heated my tea in the old days.'],
+ wind:['Here it comes. Lean!','Hold on to something!','Wind! Give it your shoulder!'],
+ fall:['Above you! Look up!','There’s one coming down!','Red line! Get out from under it!'],
+ mast:['It’s on! Somebody just said hello!','Another lamp. Another street that can hear us.','Good evening, everybody! Yes, it’s me. I’m not dead.'],
+ apart:['Where are you? I can’t see you. Come closer.','Don’t leave me alone out here.','I’m in front. Look for the lamp.'],
+ lost:['It’s only time. I’ve lost whole years. Come on.','Sit down a minute. No? Then again.','That was close. Close is where it starts.','The storm will still be there. So will I.']};
 /* what halden's airship says over the streets */
 const AD='Good evening. The sky is safe now. Nobody is in it.';
 /* the voice that tells the story, in the scenes */
@@ -3247,9 +3475,23 @@ const TELL={
  r9:'Machines do not fly in storms. It costs too much.',
  ra:'So they went down, and closed their eyes.',
  rb:'And for the first time in ten years, the sky was empty.',
- rc:'Almost.'};
+ rc:'Almost.',
+ s1:'Above every storm, there is a quiet place.',
+ s2:'Rosa waved.',
+ s3:'You did not wave back.',
+ s4:'But you stayed.',
+ s5:'Below them, the machines were still asleep.',
+ s6:'And after ten years, the birds came back.',
+ s7:'One window. One street. And then, the whole city.',
+ s8:'That morning, four helmets were missing from the wall.',
+ s9:'Nobody had allowed it.',
+ sa:'They flew.',
+ sb:'And for one morning, the sky belonged to people again.',
+ sc:'But one of the machines was not asleep.'};
 const KNOCK='Hello? It’s me. Ines.';
 const CALL='Pilot? This is Rosa. Don’t answer the other one.';
+/* the old radio, in the scene after level 40: who calls, and who answers */
+const LINE=[['Rosa','This is Rosa. Is anybody there?'],['Marco','Marco. Lift number four. I can see you from up here!'],['Jun','Jun here. I’ve closed the piano.'],['Ada','Ada. Don’t you dare start without me.'],['Leo','Leo. Is it cold up there? Never mind. I’m coming.']];
 const FIRED='Marco and Jun lost their jobs tonight.';
 /* </spoken> */
 const LVMAX=50;   // how many there will be
@@ -3274,6 +3516,11 @@ const JOBS={
  wire:{t:n=>'Pass '+n+' red fences'},
  spark:{t:n=>'Catch '+n+' sparks'},
  dash:{t:n=>'Fly through '+n+' gates with boost'},
+ gust:{t:n=>'Get through '+n+' gusts of wind'},
+ bolt:{t:n=>'Fly close past '+n+' lightning strikes'},
+ fall:{t:n=>'Fly close past '+n+' falling robots'},
+ mast:{t:n=>'Switch on '+n+' radio masts'},
+ rosa:{t:n=>'Stay close to Rosa for '+n+' s',now:()=>ROS.dist<ROSNEAR?'':Math.round(ROS.dist)+' m'},
  low:{t:n=>'Fly below 45 m for '+n+' s',now:()=>pos.y<45?'':Math.round(pos.y)+' m'},
  fast:{t:n=>'Fly above 800 km/h for '+n+' s',now:()=>S.speed*3.6>=800?'':Math.round(S.speed*3.6)+' km/h'}};
 const jobText=L=>(L.job||[]).map(j=>JOBS[j[0]].t(j[1])),jobsDone=()=>S.jobs.every(j=>j.done);
@@ -3283,8 +3530,8 @@ function jobAdd(k,v,set){
     if(j.n>=j.goal){j.done=true;S.time+=5;tone(keyRoot()*2,.15,.25,'triangle');tone(keyRoot()*3,.15,.25,'triangle',0,.1);tone(keyRoot()*4,.35,.25,'triangle',0,.2);buzz([20,30,40]);
       const all=jobsDone();pop('Job done · +5 s','gold big');
       if(S.gates>=S.lv.g&&all){lvJobs();lvOver(true);return;}
-      if(all){if(S.gates===S.lv.g-1)ringM[1].visible=false;react('job',true);}}
-    else if(Math.floor(j.n)>was&&!['low','fast','spark'].includes(k))pop(j.n+' of '+j.goal,'gold');
+      if(k==='rosa')ROS.wave=1.7;if(all){if(S.gates===S.lv.g-1)ringM[1].visible=false;react('job',true);}}
+    else if(Math.floor(j.n)>was&&!['low','fast','spark','rosa'].includes(k))pop(j.n+' of '+j.goal,'gold');
     lvJobs();}
 }
 function lvJobs(){
@@ -3304,7 +3551,7 @@ function lvRoute(){
   const L=S.lv;let p=S.last,len=0;S.nodes=[];
   S.jobs=(L.job||[]).map(j=>({k:j[0],goal:j[1],n:0,done:false,t:JOBS[j[0]].t(j[1])}));
   for(let i=0;i<L.g+2+(L.job?16:0);i++){const q=!i&&S.lvN===1?{k:START.k,l:START.l-5,y:105,xFirst:false,ax:1,sg:-1}:genNode(p,i);gateClear(p,q);S.nodes.push(q);if(i<L.g)len+=legLen(legPts(p,q));p=q;}
-  S.clean=0;S.parK=L.par||1.08;if(L.eye||L.wire)nightMake();if(L.bots&&!FLEET.bots){fleet('bots').all.forEach(m=>{m.count=1;});renderer.compile(scene,camera);fleetsOff();}
+  S.clean=0;S.parK=L.par||1.08;if(L.eye||L.wire)nightMake();if(L.bolt||L.fall||L.mast)stormMake();if(L.rosa)rosaMake();if((L.bots||L.fall)&&!FLEET.bots){fleet('bots').all.forEach(m=>{m.count=1;});renderer.compile(scene,camera);fleetsOff();}
   S.len=len;S.time=L.race?1e3:Math.round(len/(L.v*(L.ev==='over'?1.3:1))*L.k/5)*5+lvBonus(S.lvN);
 }
 /* in flight: the level, a mark for every gate and the time */
@@ -4029,6 +4276,148 @@ void main(){vec2 q=p;const float e=.022;float n=puf(q),nx=puf(q+vec2(e,0.)),ny=p
     gl_FragColor=vec4(finish(c,V,d),1.);}`,{transparent:false,depthWrite:true})));f.rotation.x=-Math.PI/2;f.scale.set(700,700,1);f.position.set(0,HL,-250);NO.fieldU=f.material.uniforms;}
   round.n=8;[LASTNIGHT,RADIOROOM,FRONT,FIELD].forEach(mirrorOf);
 }
+/* the things that only the scene after level 40 needs: a cockpit in the last hour of the night, birds, the face of a machine that
+   sleeps with a robin on it, and the doors of a hangar */
+function noirDawn(){
+  noirStorm();if(NO.dawn)return;NO.dawn=true;rosaMake();
+  const {group,add,shader,geo,quad,turned,round,limb,reach,head,coat,collar,shoulders,lit,front,tex,VS}=NO.kit,Y=HL+'.',FN='px "Barlow Condensed","Arial Narrow",Arial,sans-serif';round.n=16;
+  const curve=(P,z)=>{let i=0;while(i<P.length-2&&z>P[i+1][0])i++;const a=P[i],b=P[i+1],u=Math.max(0,Math.min(1,(z-a[0])/(b[0]-a[0]))),s=u*u*(3-2*u)*.5+u*.5;return a.map((v,k)=>v+(b[k]-v)*s);};
+  const skin3=(nu,nv,f)=>{const g=new THREE.PlaneGeometry(1,1,nu,nv),P=g.attributes.position;for(let i=0;i<P.count;i++)P.setXYZ(i,...f(P.getX(i)+.5,.5-P.getY(i)));g.computeVertexNormals();return g;};
+  /* ---- the cockpit: of Rosa, and with other paint and black glass it is yours. z -4.1 is where the pilot sits */
+  {const G=group('cabin'),U1=NO.cabU={me:{value:0},pl:{value:1},rs:{value:new V3(1,0,0)},wv:{value:0}};
+   const L=`uniform float me,pl,wv;uniform vec3 rs;vec3 light(vec3 w,vec3 N,vec3 V,vec3 col,float sp,float gl){vec3 D=normalize(vec3(-.10,.05,-1.));float e=1.-abs(dot(N,V)),dn=dot(N,D);
+ vec3 c=col*(mix(skyHor*.16+ambCol,skyMid*1.6+skyZen*3.,clamp(N.y*.5+.5,0.,1.))+vec3(1.,.44,.17)*1.25*max(dn,0.));c+=vec3(1.,.47,.20)*(e*e*e*.55*smoothstep(-.45,.5,dn)+sp*.9*pow(max(dot(N,normalize(D-V)),0.),gl));
+ vec3 A=vec3(-200.,505.62,-4.95)-w;float d=length(A);A/=d;c+=vec3(1.,.36,.09)*pl*(1.-me)*(col*max(dot(N,A)*.8+.2,0.)+sp*.25*pow(max(dot(N,normalize(A-V)),0.),gl))*.30/(.10+d*d*2.2);return c;}`;
+   const on=(k,g,body,o)=>{const m=new THREE.Mesh(g,lit(L,body,U1,o));m.frustumCulled=false;(k||G).add(m);return m;};
+   /* the hull: open under the glass */
+   const H=[[-10.2,.04,.04,.04],[-8.6,.40,.26,.30],[-7,.70,.42,.44],[-5.6,.90,.53,.54],[-4,1.02,.57,.60],[-2.4,1.14,.66,.62],[-1.2,1.28,.92,.62],[1.5,1.55,.98,.60]];
+   const nm=tex(1024,512,x=>{x.fillStyle='#000';x.fillRect(0,0,1024,512);x.fillStyle='#fff';x.textAlign='center';x.font='700 190'+FN;x.fillText('ROSA',512,190);x.font='700 210'+FN;x.fillText('PILOT 1',512,456);});
+   const hull=on(null,skin3(90,64,(u,v)=>{const z=-10.2+11.7*u,a=(v*1.5-.25)*Math.PI,[,w,up,d]=curve(H,z),c=Math.cos(a),s=Math.sin(a);let y=(s>0?up:d)*Math.sign(s)*Math.pow(Math.abs(s),.8);const k=eS(-6.3,-5.9,z)*(1-eS(-2.1,-1.5,z));return [w*Math.sign(c)*Math.pow(Math.abs(c),.75),y>.56?y+(.56-y)*k:y,z];}),
+    `float n=texture2D(nT,q.zy*vec2(.35,1.3)).r,n2=texture2D(nT,q.zy*vec2(1.7,4.)).b;vec3 a=vec3(.36,.030,.020),b=vec3(.58,.50,.38),m=vec3(.50,.52,.55);float cream=smoothstep(.012,.0,abs(q.y+.02)-.045)+smoothstep(.006,.0,abs(q.y+.115)-.012);
+     col=mix(mix(a,b,cream),mix(m,vec3(.10,.11,.13),cream),me)*(.62+.45*n+.22*n2);float sg=sign(q.x);vec2 u=vec2(.5-sg*(q.z+4.32)/1.25,(q.y-.215)/.26*.5+.25);if(u.x>0.&&u.x<1.&&u.y>0.&&u.y<.5){float k=texture2D(nm,vec2(u.x,u.y+(1.-me)*.5)).r*step(.18,texture2D(nT,q.zy*3.).b);col=mix(col,mix(b*1.15,vec3(.03),me),k*.92);}
+     float ln=min(min(abs(fract(q.z/1.18+.2)-.5)*1.18,abs(q.y-.40)),abs(q.y+.30));col*=.35+.65*smoothstep(.002,.007,ln);float rv=length(vec2(abs(fract(q.z/.085)-.5)*.085,ln-.030));col*=.72+.28*smoothstep(.004,.008,rv);col*=1.-.35*smoothstep(.55,.72,n2)*smoothstep(.1,-.3,q.y);
+     sp=.32;gl=34.;if(q.y>.553&&q.z>-6.15&&q.z<-1.75&&abs(q.x)<.62){col=vec3(.006);sp=0.;N=-V;em=vec3(1.,.36,.09)*.030*pl*(1.-me)*exp(-length(q.xz-vec2(0.,-4.8))*2.6);}`);hull.material.uniforms.nm={value:nm};hull.material.fragmentShader=hull.material.fragmentShader.replace('varying vec3 n,w,q;','uniform sampler2D nm;varying vec3 n,w,q;');
+   /* the glass, and what holds it */
+   const C=[[-6.2,.10,.0],[-5.85,.28,.20],[-5.3,.43,.50],[-4.6,.53,.68],[-3.8,.55,.73],[-3,.52,.62],[-2.3,.43,.40],[-1.7,.20,.10]],arc=(z,r,k)=>{const [,w,h]=curve(C,z),c=new THREE.CatmullRomCurve3(Array.from({length:25},(_,i)=>{const a=Math.PI*i/24;return new V3((w+.004)*Math.cos(a),.555+(h+.004)*Math.sin(a),z+k*Math.sin(a));}));return new THREE.TubeGeometry(c,60,r,10);};
+   const cg=skin3(70,44,(u,v)=>{const z=-6.2+4.5*u,a=v*Math.PI,[,w,h]=curve(C,z);return [w*Math.cos(a),.555+h*Math.pow(Math.sin(a),.92),z];});
+   const rail=[-1,1].map(s=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({length:18},(_,i)=>{const z=-6.2+4.5*i/17;return new V3(s*(curve(C,z)[1]+.012),.560,z);})),70,.024,8));
+   on(null,geo([[arc(-5.30,.026,.10),0,0,0],[arc(-2.95,.030,0),0,0,0],...rail.map(g=>[g,0,0,0])]),'col=mix(vec3(.20,.022,.016),vec3(.24,.25,.27),me)*(.6+.6*texture2D(nT,q.zy*2.).r);float b=length(vec2(abs(fract(q.z/.16)-.5)*.16,(q.y-.565)));if(q.y<.60)col*=.5+.5*smoothstep(.006,.010,b);sp=.8;gl=40.;');
+   const gl=on(null,cg,'');gl.material=shader(U1,VS,`uniform float me,pl,wv;uniform vec3 rs;varying vec3 n,w,q;
+vec3 drp(vec2 u,float s,float dn){vec2 g=u*s;g.x*=.62;float row=floor(g.y);g.x-=t*(.05+.45*hash(vec2(row,3.)))*step(.62,hash(vec2(row,9.)));vec2 id=floor(g),f=fract(g)-.5-(vec2(hash(id+3.),hash(id+7.))-.5)*.5;f.x*=1.25;float h=hash(id+1.),z=.06+.20*h*h;return vec3(f/z,step(dn,hash(id))*smoothstep(z,z*.74,length(f)));}
+void main(){vec3 N=normalize(n),V=normalize(w-camPos);if(dot(N,V)>0.)N=-N;vec2 du=vec2(q.z,atan(q.y-.555,abs(q.x))*.56);float r1=texture2D(nT,vec2(q.z*.30-t*.05,q.y*1.9+q.x*.6)).g,r2=texture2D(nT,vec2(q.z*.9-t*.16,q.y*4.6+q.x)).b,r3=texture2D(nT,vec2(q.z*.10,q.y*.3+q.x*.2)).r;
+     vec3 d1=drp(du,17.,.42),d2=drp(du+3.7,36.,.36);if(d2.z>d1.z)d1=d2;float dr=d1.z,run=smoothstep(.60,.80,texture2D(nT,vec2(q.z*.16-t*.03,du.y*7.)).g);vec3 dc=mix(vec3(.004),skyHor*1.15,smoothstep(.35,-.85,d1.y))+vec3(1.,.8,.6)*.8*smoothstep(.34,.12,length(d1.xy-vec2(-.30,.38)));
+     vec3 M=normalize(N+vec3(0.,(r2-.5)*.05,(r1-.5)*.05)*(1.-.72*me)),R=reflect(V,M);float e=1.-abs(dot(M,V)),f=.045+.955*e*e*e*e;vec3 sk=skyBase(vec3(R.x,abs(R.y)+.004,R.z))*1.25;float hz=R.y;
+     vec3 cl=mix(skyHor*.10+ambCol*1.6,skyHor*.42+ambCol*2.6,smoothstep(.35,.7,texture2D(nT,R.xz/max(-R.y,.05)*.10+t*.004).r));vec3 c=mix(cl,sk,smoothstep(-.02,.015,hz));
+     if(me>.5){vec3 a=normalize(rs),ux=normalize(cross(vec3(0.,1.,0.),a)),uy=cross(a,ux);float da=dot(R,a);
+      if(da>.05){vec2 u=vec2(dot(R,ux)*4.4,dot(R,uy)*1.25)/da;/* her jet, small, in your glass: and a hand */
+       float b=length((u-vec2(0.,0.))*vec2(1.,5.6+4.*max(0.,u.x)))-.95,fn=max(max(-(u.x-.52),(u.x-.90)),max(-(u.y-.02),u.y-.46+.9*abs(u.x-.80))),cb=length((u-vec2(-.42,.09))*vec2(1.,1.35))-.20,wg=max(abs(u.y+.03)-.034,abs(u.x-.25)-.62);float s=min(min(b*.12,fn),min(cb,wg)),aa=.018;
+       vec3 jc=vec3(.30,.030,.020)*(.35+.9*smoothstep(-.05,.10,u.y))+vec3(1.,.42,.16)*.55*smoothstep(-.4,-1.,u.x);jc=mix(jc,vec3(.25,.13,.06)*.6,smoothstep(aa,-aa,cb));
+       vec2 h=u-vec2(-.40+.05*sin(wv),.17);h=mat2(cos(.45*sin(wv)),-sin(.45*sin(wv)),sin(.45*sin(wv)),cos(.45*sin(wv)))*h;jc=mix(jc,vec3(1.,.62,.32)*.9,smoothstep(.014,.004,max(abs(h.x)-.014,abs(h.y)-.062))*step(.5,abs(wv)));
+       c=mix(c,jc,smoothstep(aa,-aa,s));c+=vec3(1.,.50,.20)*(exp(-dot(u-vec2(.05,-.10),u-vec2(.05,-.10))*160.)*.9+exp(-dot(u-vec2(.05,-.10),u-vec2(.05,-.10))*14.)*.14);}
+      c=mix(vec3(dot(c,vec3(.33))),c,.72)*(.34+.66*e*e)+vec3(.002,.0025,.004);c*=.9+.25*r3;c+=run*skyHor*.035;c=mix(c,dc*.75,dr*.85);gl_FragColor=vec4(grade(pow(aces(c),vec3(1./2.2))),1.);}
+     else{float al=clamp(f*.8+run*.05,0.,1.);c=mix(c,dc,dr);al=mix(al,.62,dr);gl_FragColor=vec4(grade(pow(aces(c),vec3(1./2.2))),al);}}`);gl.renderOrder=6;NO.cabGlass=gl;
+   /* what is under the glass: a seat, a hood over the instruments, and Rosa */
+   const I=NO.cabIn=new THREE.Group();G.add(I);const pad=(w,h,d,x,y,z)=>{const g=new THREE.SphereGeometry(1,28,18),P=g.attributes.position;for(let i=0;i<P.count;i++){const f=v=>Math.sign(v)*Math.pow(Math.abs(v),.40);P.setXYZ(i,f(P.getX(i))*w,f(P.getY(i))*h,f(P.getZ(i))*d);}g.computeVertexNormals();return [g,x,y,z];};
+   on(I,geo([pad(.135,.190,.050,0,.87,-3.905),pad(.23,.18,.05,0,.60,-3.86),pad(.30,.085,.22,0,.585,-5.10),[new THREE.TorusGeometry(.036,.010,8,20),-.075,1.075,-3.905],[new THREE.TorusGeometry(.036,.010,8,20),.075,1.075,-3.905]]),'float s=step(.5,fract((q.x+q.y)*22.));col=q.y>1.045?mix(vec3(.02),vec3(.55,.36,.03),s):vec3(.030,.027,.025)*(.6+.8*texture2D(nT,q.xy*3.).g);sp=.10;gl=14.;');
+   const P=new THREE.Group(),k=.90,by=.935-1.700*k;P.position.set(0,by,-4.12);P.scale.setScalar(k);I.add(P);
+   on(P,geo([coat(.20),collar,...shoulders,...reach([.185,1.375,0],[.26,1.13,-.10],[.16,1.12,-.36])]),'float n1=texture2D(nT,q.xy*vec2(5.,2.)).g,n2=texture2D(nT,q.xy*vec2(2.1,7.)).r;col=vec3(.115,.075,.040)*(.5+.6*n1+.4*n2);N=normalize(N+vec3((n1-.5)*.7,(n2-.5)*.6,0.));float b=abs(abs(q.x)-.105);if(b<.022&&q.y>1.1&&q.y<1.47)col=vec3(.030,.034,.028)*(.6+abs(fract(q.y*90.)-.5));sp=.05;gl=10.;');
+   const Hd=NO.rosaHead=new THREE.Group();Hd.position.set(0,1.700,-.005);P.add(Hd);const vis=NO.helm[1].geometry,sh=NO.helm[0].geometry;
+   const flip=o=>{o.rotation.y=Math.PI;return o;};flip(on(Hd,sh,'float s=abs(q.x),k=texture2D(nT,q.xy*1.9+.3).b,k2=texture2D(nT,q.zy*3.7).g;col=mix(vec3(.58,.50,.38),vec3(.42,.035,.022),smoothstep(.034,.030,s)*step(-.02,q.y)+smoothstep(-.046,-.052,q.y));col*=.66+.5*k;col=mix(col,vec3(.05,.045,.04),smoothstep(.72,.80,k2)*.6);sp=.45;gl=54.;'));
+   flip(on(Hd,vis,'vec3 R=reflect(V,N);float e=1.-abs(dot(N,V));col=vec3(.010,.008,.008);sp=.9;gl=120.;em=skyBase(vec3(R.x,abs(R.y)+.01,R.z))*(.09+.9*e*e*e)*step(-.075,q.y);'));
+   flip(on(Hd,geo([[new THREE.SphereGeometry(.060,18,14),0,-.098,.098,.92,.85,.95],[new THREE.CylinderGeometry(.026,.030,.05,14),0,-.120,.150],[new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0,-.13,.165],[.02,-.20,.17],[.05,-.28,.12],[.06,-.36,.06]].map(a=>new V3(...a))),30,.015,9),0,0,0]]),'col=vec3(.050,.055,.050)*(.6+.8*step(.5,fract(q.y*70.))*step(q.y,-.14));sp=.25;gl=20.;'));
+   /* the left arm, and a glove with five fingers */
+   on(P,geo([limb([-.185,1.375,0],[-.335,1.235,-.045],.070,.058),[new THREE.SphereGeometry(.060,12,9),-.335,1.235,-.045]]),'col=vec3(.115,.075,.040)*(.6+.8*texture2D(nT,q.xy*5.).g);sp=.05;gl=10.;');
+   const A=NO.rosaArm=new THREE.Group();A.position.set(-.335,1.235,-.045);P.add(A);on(A,geo([limb([0,0,0],[-.015,.205,-.03],.057,.044),[new THREE.CylinderGeometry(.052,.049,.05,16),-.016,.215,-.031]]),'col=q.y>.188?vec3(.060,.028,.012):vec3(.115,.075,.040);col*=.6+.8*texture2D(nT,q.zy*6.).g;sp=.08;gl=12.;');
+   const Hn=NO.rosaHand=new THREE.Group();Hn.position.set(-.017,.235,-.032);A.add(Hn);const F=[];[[-.034,.085,.115,-.20],[-.012,.093,.132,-.06],[.011,.091,.126,.06],[.032,.080,.100,.20]].forEach(([z,y,l,a])=>{const b=[.0,y+Math.cos(a)*l*.55,z+Math.sin(a)*l*.55],e=[-.010,y+Math.cos(a)*l*.98,z+Math.sin(a)*l*.98];F.push(limb([0,y-.02,z*.92],b,.0128,.0118),[new THREE.SphereGeometry(.0118,9,7),...b],limb(b,e,.0118,.0100),[new THREE.SphereGeometry(.0102,9,7),...e]);});
+   F.push(limb([.0,.030,-.030],[-.012,.070,-.072],.0165,.0135),[new THREE.SphereGeometry(.0135,9,7),-.012,.070,-.072],limb([-.012,.070,-.072],[-.020,.108,-.082],.0135,.0105),[new THREE.SphereGeometry(.0105,9,7),-.020,.108,-.082]);
+   on(Hn,geo([pad(.0185,.050,.043,0,.045,0),limb([0,-.03,0],[0,.02,0],.036,.036),...F]),'float n=texture2D(nT,q.zy*9.).g;col=vec3(.235,.120,.050)*(.55+.8*n);col*=.7+.3*smoothstep(.0,.004,abs(abs(q.z)-.022));sp=.16;gl=16.;');
+   front(G);}
+  /* ---- birds, far away: a body and two wings that bend */
+  {group('birds');const n=NO.birdN=COARSE?46:84,v=[0,0,-.36,.045,.0,-.05,0,.03,-.05,0,0,-.36,0,.03,-.05,-.045,0,-.05,.045,0,-.05,0,0,.34,0,.03,-.05,-.045,0,-.05,0,.03,-.05,0,0,.34,.05,0,.26,0,0,.20,-.05,0,.26];
+   for(const s of [-1,1])for(const [a,b,c] of [[[.02,-.14],[.27,-.20],[.02,.10]],[[.27,-.20],[.27,.03],[.02,.10]],[[.27,-.20],[.66,.10],[.27,.03]]])v.push(...[a,b,c].flatMap(p=>[s*p[0],.01,p[1]]));
+   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('ph',new THREE.InstancedBufferAttribute(Float32Array.from({length:n},(_,i)=>hash1(i*2.7+.4)),1));
+   const m=add('birds',new THREE.InstancedMesh(g,shader({lt:{value:new V3(.02,.02,.025)}},`attribute float ph;uniform float t;varying float d;void main(){vec3 p=position;float s=abs(p.x),f=t*(9.+4.*ph)+ph*40.,g=.35+.65*smoothstep(-.35,.25,sin(t*1.1+ph*23.)),a=sin(f)*.95*g+.18,b=sin(f-.85)*1.15*g-.05;p.y+=s<.27?s*a:.27*a+(s-.27)*b;p.x*=1.-.18*abs(a);vec4 w=modelMatrix*instanceMatrix*vec4(p,1.);d=length(w.xyz-cameraPosition);gl_Position=projectionMatrix*viewMatrix*w;}`,
+    'uniform vec3 lt;varying float d;void main(){vec3 c=mix(lt+ambCol*.3,skyHor*.8,1.-exp(-d*fogK));gl_FragColor=vec4(grade(pow(aces(c),vec3(1./2.2))),1.);}',{transparent:false,depthWrite:true}),n));NO.birds=m;}
+  /* ---- the face of a machine: a lens as large as a plate, and on it a robin */
+  {const G=group('perch'),U1=NO.perchU={on:{value:0},fw:{value:0},wt:{value:1}};G.position.set(8.5,HL+1.62,11);
+   const L=`uniform float on,fw,wt;vec3 light(vec3 w,vec3 N,vec3 V,vec3 col,float sp,float gl){vec3 D=normalize(vec3(.62,.20,-.76)),K=normalize(vec3(-.5,.75,.45));float e=1.-abs(dot(N,V));vec3 R=reflect(V,N);
+ vec3 c=col*(mix(ambCol*.6,skyMid*.9+skyHor*.45,clamp(N.y*.5+.5,0.,1.))+vec3(1.,.62,.36)*1.7*max(dot(N,D),0.)+vec3(.45,.55,.75)*.22*max(dot(N,K),0.));c+=vec3(1.,.60,.34)*(sp*1.6*pow(max(dot(N,normalize(D-V)),0.),gl)+e*e*e*.30*smoothstep(-.3,.6,dot(N,D)));c+=skyBase(vec3(R.x,abs(R.y)+.02,R.z))*sp*(.05+.95*e*e*e*e)*.75;
+ vec3 A=vec3(8.5,${Y}+1.60,12.05)-w;float d=length(A);c+=vec3(1.,.05,.015)*on*(col*1.15+sp*.05)*max(dot(N,A/d)*.6+.4,0.)*.10/(.02+d*d);return c;}`;
+   const on=(k,g,body)=>{const m=new THREE.Mesh(g,lit(L,body,U1));m.frustumCulled=false;(k||G).add(m);return m;},drops='vec2 dg=(q.xz+q.yy*vec2(.3,.7))*46.;vec2 di=floor(dg);vec2 df=fract(dg)-.5-(vec2(hash(di+3.),hash(di+7.))-.5)*.5;float dl=length(df),dz=.10+.24*hash(di+1.);float dm=step(.62,hash(di))*smoothstep(dz,dz-.06,dl)*wt*smoothstep(.0,.5,n.y);N=normalize(N+dm*vec3(df.x,0.,df.y)*3.2);';
+   const H=[[-2.6,.62,.50],[-1.2,.56,.46],[-.2,.47,.39],[.45,.37,.31],[.80,.27,.235],[.98,.185,.165],[1.02,.150,.135]];
+   on(null,skin3(60,72,(u,v)=>{const z=-2.6+3.62*u,a=v*Math.PI*2,[,w1,h1]=curve(H,z),c=Math.cos(a),s=Math.sin(a);return [w1*Math.sign(c)*Math.pow(Math.abs(c),.86),h1*Math.sign(s)*Math.pow(Math.abs(s),.86),z];}),
+    drops+'float n1=texture2D(nT,q.xz*1.3).r,n2=texture2D(nT,q.xz*6.).b;col=vec3(.020,.021,.024)*(.6+.7*n1);float ln=min(min(abs(q.z-.62),abs(q.z+.10)),min(abs(abs(q.x)-.16)+step(.62,q.z),abs(abs(atan(q.y,q.x)-1.57)-1.35)*.3));col*=.25+.75*smoothstep(.0015,.005,ln);float rv=length(vec2(abs(fract(q.x/.052)-.5)*.052,abs(q.z-.585)));rv=min(rv,length(vec2(abs(fract(q.x/.052)-.5)*.052,abs(q.z+.065))));col+=vec3(.03)*smoothstep(.0065,.0045,rv);sp=.42+.3*n2+dm*.9;gl=44.;');
+   const tor=(r,a,z)=>[new THREE.TorusGeometry(r,a,14,64),0,0,z];on(null,geo([tor(.132,.017,1.030),tor(.112,.008,1.052),...Array.from({length:10},(_,i)=>{const a=i*.6283,g=new THREE.CylinderGeometry(.0052,.0052,.006,6);g.rotateX(Math.PI/2);return [g,Math.cos(a)*.132,Math.sin(a)*.132,1.048];})]),'col=vec3(.055,.056,.060)*(.7+.5*texture2D(nT,q.xy*7.).r);sp=1.1;gl=60.;');
+   const ln=on(null,quad,'');ln.scale.set(.224,.224,1);ln.position.set(0,0,1.044);ln.material=shader(U1,VS,`uniform float on,fw,wt;varying vec3 w;varying vec2 p;void main(){vec2 u=(p-.5)*2.;float r=length(u);if(r>1.)discard;float a=atan(u.y,u.x);vec3 N=normalize(vec3(u*.62,.8)),V=normalize(w-camPos),R=reflect(V,N);float e=1.-abs(dot(N,V));
+     vec3 c=vec3(.0015,.002,.003);for(int i=0;i<4;i++){float k=.86-.19*float(i);c+=vec3(.010,.012,.016)*smoothstep(.022,.0,abs(r-k))*(.5+.5*sin(a*2.+float(i)*1.7));}
+     vec3 sk=skyBase(vec3(R.x,abs(R.y)+.01,R.z));float hz=R.y-.02;sk*=smoothstep(-.05,.03,hz)*.85+.15;c+=sk*(.05+.75*e*e)*1.0;c+=vec3(.75,.85,1.)*.18*smoothstep(.20,.08,length((u-vec2(-.38,.46))*vec2(.6,1.6)));
+     /* the smoke of five jets, far above it */
+     if(fw>0.){vec2 s=u-vec2(.10,.24);float l=length(s),b=atan(s.y,s.x);for(int i=0;i<5;i++){float an=.35+1.2566*float(i)+.10*sin(float(i)*3.),dd=abs(sin((b-an)*.5))*2.*l;float g=smoothstep(.030+.03*l,.0,dd)*smoothstep(fw*.52,fw*.40,l)*step(cos(b-an),1.)*smoothstep(.0,.05,l);vec3 k=i==0?vec3(1.,.20,.12):i==1?vec3(1.,.50,.14):i==2?vec3(.95):i==3?vec3(.16,.75,.70):vec3(1.,.78,.20);c+=k*g*.34*(1.-.8*on);}}
+     float ir=.10+.20*on;c+=vec3(1.,.045,.012)*on*(exp(-r*r*34.)*2.6+exp(-r*r*5.)*.30+.55*smoothstep(.035,.0,abs(r-ir-.10))*(.6+.4*sin(a*24.))+.10*smoothstep(.05,.0,abs(r-.67)));c+=vec3(1.,.75,.6)*on*exp(-r*r*420.)*2.;
+     c*=smoothstep(1.,.97,r)*.9+.1;gl_FragColor=vec4(grade(pow(aces(c),vec3(1./2.2))),1.);}`,{transparent:false,depthWrite:true});
+   const gw=new THREE.Sprite(new THREE.SpriteMaterial({map:NO.torch[0].material.map,color:0xff1a08,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:0}));gw.position.set(0,0,1.10);gw.scale.setScalar(.9);G.add(gw);NO.perchGlow=gw;
+   /* the robin. it looks towards -z, and stands on y 0 */
+   const B=NO.robin=new THREE.Group();G.add(B);const el=(x,y,z,sx,sy,sz,rx,ry)=>{const g=new THREE.SphereGeometry(1,26,18);g.scale(sx,sy,sz);g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx||0,ry||0,0)));return [g,x,y,z];};
+   const fe='float f1=texture2D(nT,vec2(q.x*11.+q.y*5.,q.z*5.+q.y*9.)).b,f2=texture2D(nT,q.zy*vec2(16.,30.)+q.x*9.).g;N=normalize(N+vec3((f1-.5)*.7,(f2-.5)*.7,(f1-f2)*.5));';
+   on(B,geo([el(0,.0545,.004,.0295,.0285,.043,.55),el(0,.0635,-.016,.0265,.0270,.0270)]),fe+'float o=length((q-vec3(0.,.072,-.040))*vec3(1.,.85,.8));vec3 bk=vec3(.115,.085,.050),be=vec3(.62,.58,.50),br=vec3(.78,.165,.022);col=mix(be,bk,smoothstep(.036,.056,q.y+q.z*.55));col=mix(br,col,smoothstep(.034,.043,o+(f1-.5)*.012));col*=.45+.9*f2;sp=.05;gl=9.;');
+   const bh=NO.robinHead=new THREE.Group();bh.position.set(0,.083,-.022);B.add(bh);
+   on(bh,geo([el(0,.0075,-.004,.0212,.0205,.0225)]),fe+'float o=length((q-vec3(0.,.002,-.020))*vec3(1.,1.,.9));col=mix(vec3(.78,.165,.022),vec3(.120,.090,.052),smoothstep(.0190,.0235,o+(f1-.5)*.006));col*=.5+.85*f2;sp=.05;gl=9.;');
+   {const c=new THREE.ConeGeometry(.0040,.0150,10);c.rotateX(-Math.PI/2);on(bh,geo([[c,0,.0050,-.0320,1,.75,1]]),'col=vec3(.030,.024,.020);sp=.5;gl=30.;');on(bh,geo([-1,1].map(s=>el(s*.0172,.0098,-.0135,.0038,.0040,.0040))),'col=vec3(.004);sp=2.2;gl=160.;em=vec3(.9,.8,.7)*smoothstep(.0020,.0010,length(q-vec3(sign(q.x)*.0200,.0125,-.0125)));');}
+   {const T=new THREE.BoxGeometry(.017,.0035,.060);T.applyMatrix4(new THREE.Matrix4().makeRotationX(-.22));on(B,geo([[T,0,.0480,.066]]),fe+'col=vec3(.100,.072,.042)*(.5+.9*f2);sp=.05;');}
+   NO.robinWing=[-1,1].map(s=>{const W=new THREE.Group();W.position.set(s*.021,.068,-.010);B.add(W);on(W,geo([el(s*.0065,-.012,.022,.0065,.0185,.0400,.42)]),fe+'float b=abs(fract((q.z*.8-q.y*1.6)*95.)-.5);col=vec3(.105,.076,.044)*(.45+.6*f2+.5*smoothstep(.05,.22,b));sp=.06;gl=9.;');return W;});
+   on(B,geo([-1,1].flatMap(s=>[limb([s*.0095,.034,.004],[s*.0110,.0015,-.002],.0014,.0012),...[-.5,0,.5].map(a=>limb([s*.0110,.0015,-.002],[s*.0110+.012*Math.sin(a),.0010,-.002-.013*Math.cos(a)],.0012,.0008)),limb([s*.0110,.0015,-.002],[s*.0110,.0010,.008],.0012,.0008)])),'col=vec3(.085,.040,.022);sp=.3;gl=20.;');
+   front(G);}
+  /* ---- the doors of the hangar, and four people on their way to the light. the doors stand on z 0 */
+  {const G=group('gate'),U1=NO.gateU={op:{value:.2},pp:{value:[0,1,2,3].map(()=>new THREE.Vector4(0,-99,1.8,.19))},sn:{value:new V3(.03,.112,-1)}};
+   const DH=15,sky2='vec3 out1(vec3 R){vec3 s=normalize(sn);float d=dot(normalize(R),s);return skyBase(vec3(R.x,abs(R.y)+.004,R.z))+vec3(1.,.52,.20)*(smoothstep(.9935,.9950,d)*2.6+pow(max(d,0.),60.)*.8);}';
+   const f=add('gate',new THREE.Mesh(quad,shader(U1,'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',`uniform float op;uniform vec4 pp[4];uniform vec3 sn;varying vec3 w;${sky2}
+void main(){vec3 V=normalize(w-camPos);float d=length(w-camPos),n=texture2D(nT,w.xz*.045).r,n2=texture2D(nT,w.xz*.31).g,n3=texture2D(nT,w.xz*1.9).b;vec3 N=normalize(vec3((n2-.5)*.020+(n3-.5)*.018,1.,(n2-.5)*.020+(n3-.5)*.022)),R=reflect(V,N);float fr=.045+.955*pow(1.-max(-V.y,0.),4.),wt=smoothstep(.38,.60,n);
+ vec3 al=vec3(.050,.046,.044)*(.55+.5*n3+.3*n2);vec2 tl=abs(fract(w.xz/6.)-.5)*6.;al*=.55+.45*smoothstep(2.985,2.96,max(tl.x,tl.y));if(abs(abs(w.x)-1.6)<.05&&w.z>.3)al=mix(al,vec3(.30,.20,.05),.6*step(.2,n3));
+ vec3 S=normalize(sn);float in1=step(0.,w.z);float x0=w.x+S.x/-S.z*w.z,h0=w.z*S.y/-S.z;float lt=mix(1.,smoothstep(.05+w.z*.006,-.05-w.z*.006,abs(x0)-op)*step(h0,${DH}.),in1),sh=1.;
+ for(int i=0;i<4;i++){float dz=w.z-pp[i].y;if(dz<0.)continue;float xx=abs(w.x+S.x/-S.z*dz-pp[i].x),hh=dz*S.y/-S.z,pe=.012+dz*.010,wd=hh<pp[i].z*.47?pp[i].w*.62:hh<pp[i].z*.86?pp[i].w:pp[i].w*.52;sh*=1.-smoothstep(wd+pe,wd-pe,xx)*smoothstep(pp[i].z+pe*.5,pp[i].z-pe*.5,hh);}
+ lt*=sh;vec3 c=al*(vec3(1.,.46,.17)*lt*1.5+skyHor*.05*exp(-max(w.z,0.)*.05)*min(1.,op*.2)*in1+(skyHor*.35+ambCol)*(1.-in1));
+ /* what the wet floor shows */
+ vec3 o=out1(R);float ok=1.;if(w.z>0.){float k=(0.-w.z)/min(R.z,-.02);vec3 h=w+R*k;ok=smoothstep(.06,-.06,abs(h.x)-op)*step(h.y-${Y},${DH}.);for(int i=0;i<4;i++){float kz=(pp[i].y-w.z)/min(R.z,-.02);if(kz<0.)continue;vec3 q=w+R*kz;float y=q.y-${Y},wd=y<pp[i].z*.47?pp[i].w*.60:y<pp[i].z*.86?pp[i].w:pp[i].w*.5;ok*=1.-smoothstep(.03,-.03,max(abs(q.x-pp[i].x)-wd,y-pp[i].z))*.96;}}
+ c+=o*ok*fr*(.10+.62*wt);gl_FragColor=vec4(finish(c,V,d*step(w.z,0.)),1.);}`,{transparent:false,depthWrite:true})));f.rotation.x=-Math.PI/2;f.scale.set(260,360,1);f.position.set(0,HL,-140);
+   /* two doors on rails, and the wall over them */
+   const wl=`uniform float op;vec3 light(vec3 w,vec3 N,vec3 V,vec3 col,float sp,float gl){float e=max(abs(w.x)-op,0.);vec3 c=col*(ambCol*1.2+vec3(1.,.45,.17)*min(1.,op*.25)*(.055*exp(-(w.y-${Y})*.16)+.05*exp(-e*.4)));if(abs(N.x)>.5)c+=vec3(1.,.50,.20)*.55*smoothstep(1.2,.0,w.z+.4);return c;}`,body='float rb=abs(fract(q.x*7.)-.5),n1=texture2D(nT,w.xy*vec2(.35,.07)).r;col=vec3(.10,.10,.105)*(.5+.7*n1)*(.45+.55*smoothstep(.02,.07,abs(rb-.5)));if(abs(fract(w.y/3.6)-.5)<.03)col*=.45;vec2 wq=vec2(fract(q.x*7.),w.y-'+Y+'-11.2);if(abs(wq.y)<.75&&abs(wq.x-.5)<.36&&abs(N.z)>.5){em=vec3(1.,.47,.19)*(.30+.25*texture2D(nT,w.xy*.8).r)*smoothstep(.36,.33,abs(wq.x-.5))*smoothstep(.75,.70,abs(wq.y))*(.4+.6*step(.03,abs(wq.y)));}sp=.05;';
+   NO.gates=[-1,1].map(s=>{const m=add('gate',new THREE.Mesh(new THREE.BoxGeometry(1,1,1),lit(wl,body,U1)));m.scale.set(26,DH,.5);m.position.y=HL+DH/2;m.userData.s=s;return m;});
+   const up=add('gate',new THREE.Mesh(new THREE.BoxGeometry(1,1,1),lit(wl,'col=vec3(.05)*(.6+.6*texture2D(nT,w.xy*.1).r);sp=.03;',U1)));up.scale.set(120,18,1);up.position.set(0,HL+DH+9,-.5);
+   const tr=add('gate',new THREE.Mesh(geo([-1,1].flatMap(s=>Array.from({length:6},(_,i)=>[new THREE.BoxGeometry(.35,.35,30),s*(4+i*4.2),0,0])).concat(Array.from({length:7},(_,i)=>[new THREE.BoxGeometry(56,.55,.4),0,.5,-12+i*4]))),lit(wl,'col=vec3(.045);sp=.03;',U1)));tr.position.set(0,HL+DH+.4,14);
+   /* Marco, Jun, Ada and Leo: each with a helmet in the hand, and knees */
+   const sh2=NO.helm[0].geometry,wm=lit(`vec3 light(vec3 w,vec3 N,vec3 V,vec3 col,float sp,float gl){vec3 S=normalize(vec3(.03,.112,-1.));float e=1.-abs(dot(N,V)),k=max(dot(N,S),0.);return col*(ambCol*1.2+skyHor*.10+vec3(1.,.46,.17)*k*1.3)+vec3(1.,.50,.20)*(e*e*e*e*1.1*smoothstep(-.5,.3,dot(N,S))+e*e*.05);}`,'col=vec3(.055,.045,.038)*(.6+.7*texture2D(nT,q.xy*5.).g);');
+   const suit=w=>turned([[.001,.80],[.150*w,.81],[.158*w,.90],[.146*w,1.03],[.166*w,1.18],[.190*w,1.31],[.178*w,1.40],[.118,1.462],[.066,1.50],[.055,1.60]],.64);
+   NO.crew=[{x:-2.45,w:1.16,h:1.05,hair:0,z:0},{x:-.80,w:.88,h:1.0,hair:0,z:.55},{x:.85,w:.84,h:.92,hair:1,z:-.25},{x:2.50,w:1.24,h:.97,hair:2,z:.35}].map((p,i)=>{const P=new THREE.Group();G.add(P);P.scale.setScalar(p.h);const s=i%2?1:-1,hd=(r,g)=>[g,...r];
+    const top=new THREE.Mesh(geo([suit(p.w),head(1.672),[new THREE.SphereGeometry(.045,8,6),0,1.60,.03],...[-1,1].map(q=>[new THREE.SphereGeometry(.088,10,8),q*.150*p.w,1.362,0,1.05,.86,.92]),...(p.hair===1?[[new THREE.SphereGeometry(.052,9,7),0,1.745,.095],[new THREE.SphereGeometry(.108,12,9),0,1.690,.012,.90,1.08,1.0]]:p.hair===2?[[new THREE.CylinderGeometry(.112,.112,.045,16),0,1.755,0],[new THREE.SphereGeometry(.104,12,8),0,1.758,0,1,.62,1]]:[])]),wm);P.add(top);
+    const arm=q=>{const A=new THREE.Group();A.position.set(q*.178*p.w,1.365,0);A.add(new THREE.Mesh(geo([limb([0,0,0],[q*.060,-.265,.015],.058,.050),[new THREE.SphereGeometry(.050,10,8),q*.060,-.265,.015],limb([q*.060,-.265,.015],[q*.050,-.505,-.050],.049,.038),[new THREE.SphereGeometry(.040,8,7),q*.050,-.545,-.056,.8,1.4,.8]]),wm));P.add(A);return A;},arms=[arm(-1),arm(1)];
+    const h=new THREE.Mesh(sh2,wm);h.scale.setScalar(.98);h.position.set(s*.062,-.700,-.05);h.rotation.set(.35,Math.PI*.5*s,.1);arms[s>0?1:0].add(h);
+    const legs=[-1,1].map(q=>{const T=new THREE.Group();T.position.set(q*.085*Math.sqrt(p.w),.83,0);T.add(new THREE.Mesh(geo([limb([0,.02,0],[0,-.41,0],.086*Math.sqrt(p.w),.062)]),wm));const K=new THREE.Group();K.position.y=-.41;K.add(new THREE.Mesh(geo([[new THREE.SphereGeometry(.063,10,8),0,0,0],limb([0,0,0],[0,-.37,.01],.062,.048),[new THREE.SphereGeometry(.058,10,7),0,-.385,-.045,.85,.62,1.9]]),wm));T.add(K);P.add(T);return [T,K];});
+    P.traverse(o=>{o.frustumCulled=false;});return Object.assign(p,{P,arms,legs,s,ph:[0,.35,.12,.55][i]});});
+   front(G);}
+  /* ---- one window, high in a wall: somebody stands in it, and turns the light on */
+  {const G=group('glim'),U1=NO.glimU={on:{value:0}},m=add('glim',new THREE.Mesh(quad,shader(U1,'varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',`uniform float on;varying vec2 p;void main(){vec2 u=(p-.5)*vec2(3.2,2.3);float fr=max(abs(u.x)-1.45,abs(u.y)-1.);if(fr>.12)discard;
+     vec3 c=mix(vec3(1.5,.66,.22),vec3(.80,.30,.09),smoothstep(-.2,1.9,length(u-vec2(.62,.35))))*(.75+.35*texture2D(nT,u*.22+.3).r);c+=vec3(2.2,1.3,.55)*smoothstep(.26,.18,length((u-vec2(.86,.28))*vec2(1.,1.25)));
+     float cu=smoothstep(.02,.0,1.02-abs(u.x)+.10*u.y*u.y);c=mix(c,vec3(.60,.20,.07)*(.55+.45*sin(u.x*42.)),cu*.8);c*=1.-.75*smoothstep(.022,.012,min(abs(u.x+.18),abs(u.y-.55)));
+     float a=.03*sin(t*1.7),hd=length((u-vec2(-.42+a,.10))*vec2(1.12,.92))-.155,sh=max(length((u-vec2(-.42+a*.6,-.62))*vec2(.95,.75))-.40,-u.y-1.2),ar=max(abs(dot(u-vec2(-.10+a,-.20),vec2(.80,-.60)))-.055,abs(dot(u-vec2(-.10+a,-.20),vec2(.60,.80)))-.26);c=mix(c,vec3(.030,.014,.008),smoothstep(.02,-.01,min(min(hd,sh),ar)));
+     c=c*on+vec3(.006,.008,.012);if(fr>0.)c=vec3(.035,.036,.042);gl_FragColor=vec4(grade(pow(aces(c),vec3(1./2.2))),1.);}`,{transparent:false,depthWrite:true})));m.scale.set(3.2,2.3,1);m.position.set(-251.6,93.1,279.15);
+   const e=NO.glim=new THREE.Sprite(new THREE.SpriteMaterial({map:NO.torch[0].material.map,color:0xff8a30,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,opacity:0}));e.scale.setScalar(13);e.position.set(-251.6,93.1,280);G.add(e);}
+  /* ---- the smoke of five jets: they climb together, and open like a flower */
+  {const G=group('bloom'),U1=NO.bloomU={v:{value:0}},A=[],B=[],W=[],K=[],a=new V3(),b=new V3(),n=170,C=[[1,.045,.035],[1,.36,.05],[.95,.93,.90],[.06,.66,.60],[1,.72,.10]];
+   for(let i=0;i<5;i++)for(let k=0;k<n;k++){const q=x=>-5.6+9.8*x/n;for(const [d,s] of [[0,-1],[0,1],[1,-1],[1,-1],[0,1],[1,1]]){const v=q(k+d);bloomAt(i,v,a);bloomAt(i,v+.02,b);A.push(a.x,a.y,a.z);B.push(b.x-a.x,b.y-a.y,b.z-a.z);W.push(v,s,i);K.push(...C[i]);}}
+   const g=new THREE.BufferGeometry();[['position',A],['tg',B],['a',W],['col',K]].forEach(([k,v])=>g.setAttribute(k,new THREE.Float32BufferAttribute(v,3)));
+   const m=add('bloom',new THREE.Mesh(g,shader(U1,'attribute vec3 tg,a,col;uniform float v;varying vec3 k,q;varying float ag;void main(){ag=v-a.x;vec4 p=modelViewMatrix*vec4(position,1.);vec3 s=normalize(cross(normalize(mat3(modelViewMatrix)*tg),normalize(p.xyz)));float w=1.6+25.*(1.-exp(-max(ag,0.)*.45));p.xyz+=s*a.y*w;k=col;q=a;gl_Position=ag<0.?vec4(2.,2.,2.,1.):projectionMatrix*p;}',
+    `varying vec3 k,q;varying float ag;void main(){float n=texture2D(nT,vec2(q.x*.42+q.z*.37,q.y*.13+q.z*.2-t*.006)).r,n2=texture2D(nT,vec2(q.x*1.7+q.z*.7,q.y*.42)).g,w=abs(q.y),e=1.-smoothstep(.42+.40*n,.72+.40*n,w+.25*(n2-.5)*min(1.,ag));float a=e*(.92-.10*ag)*smoothstep(0.,.05,ag);if(a<.004)discard;
+     vec3 c=k*(.34+.55*n+.28*n2)+k*vec3(1.,.60,.30)*(.55*(1.-w*w)*(.4+.6*n)+.6*smoothstep(.45,.9,w));gl_FragColor=vec4(grade(pow(aces(c),vec3(1./2.2))),clamp(a,0.,1.));}`)));m.frustumCulled=false;m.renderOrder=3;}
+  round.n=8;[HIGHDAWN,COLDFIELD,DAWNCITY,GATE,NEWSUN,OURSKY,BLOOMSKY].forEach(mirrorOf);
+}
+/* the way of jet i of the five, v seconds after they part: up together, then out like water from a fountain */
+function bloomAt(i,v,o){const a=.35+1.2566*i+.10*Math.sin(i*3),q=Math.max(0,v),w=a+Math.min(0,v)*1.5,d=9+q*q*150/(1+q*.42),y=v<0?v*185:185*q*Math.exp(-.30*q)-9*q*q;return o.set(-200+Math.cos(w)*d,880+y+Math.sin(w)*d*(v<0?.2:.30+.36*Math.min(1,q)),1000+Math.sin(w)*d*(v<0?1:.6));}
+/* a flock: at(i, place, turn) gives the size of each bird */
+function birdsAt(n,at){const m=NO.birds;n=Math.min(n,NO.birdN);m.count=n;for(let i=0;i<n;i++){fQ.set(0,0,0,1);fS.setScalar(at(i,fP,fQ)||1e-4);fM.compose(fP,fQ,fS);m.setMatrixAt(i,fM);}m.instanceMatrix.needsUpdate=true;}
+/* the colours of the five: Rosa red, Marco orange, Jun white, Ada green, Leo yellow. And back to the four of before */
+function fiveCol(on){const F=FLEET.people;if(!F)return;(on?[[1,.16,.10],[1,.46,.12],[1,1,1],[.14,.74,.68],[1,.76,.16]]:[[1,1,1],[1,.5,.16],[1,1,1],[.2,.78,.72],[1,1,1]]).forEach((c,i)=>{const k=new THREE.Color(...c);F.tr.setColorAt(i,k);F.skin.setColorAt(i,k.clone().lerp(new THREE.Color(1,1,1),on?i?.35:.06:.55));});F.tr.instanceColor.needsUpdate=F.skin.instanceColor.needsUpdate=true;}
+/* four helmets are gone from the wall, or they are all there */
+function helmsGone(on){if(!NO.helm)return;NO.helm.forEach(m=>{if(!m.userData.all)m.userData.all=m.instanceMatrix.array.slice();m.instanceMatrix.array.set(m.userData.all);if(on)for(const i of [18,19,37,38])m.instanceMatrix.array.fill(0,i*16,i*16+15);m.instanceMatrix.needsUpdate=true;});}
 /* the wall of cloud: how wide and how high, and what burns inside it at this moment */
 function stormAt(x,y,z,w,h,t,hz){const e=NO.wallC,u=e.material.uniforms;u.hz.value=hz===undefined?((camera.position.y-y)/h):hz;e.position.set(x,y+h/2,z);e.scale.set(w,h,1);u.as.value=w/h;
   u.fl.value.forEach(f=>{f.z=0;});u.bt.value.z=0;let k=0,sum=0;for(const f of STROKES){const a=t-f[0];if(a<0||a>1.1)continue;const i=(a<.07?1:a<.12?.18:a<.20?.85:.85*Math.exp(-(a-.20)*4.6))*f[3];sum+=i;if(k<3)u.fl.value[k++].set(f[1],f[2],i,f[4]);if(f[5]&&a<.42)u.bt.value.set(f[1],f[2]-.12,i*(a<.20?1:.6),f[0]*.37);}return sum;}
@@ -4085,7 +4474,7 @@ function filmReset(){
   Object.assign(POST,{split:false,bok:0,rk:0,crt:0,blk:1,warm:0,glow:1});camera.clearViewOffset();camera.near=1.5;camera.layers.mask=1;near(plane,false);near(pilot2,false);if(NO.ready)NO.puff.forEach(e=>near(e,false));if(FLEET.bots)FLEET.bots.all.forEach(m=>near(m,false));pilot2.visible=false;pilot2.children.forEach(o=>{if(o.isSprite)o.visible=true;});pilot2Tag.visible=true;fMat.size=30;NO.off=[];
   if(NO.ready){NO.neon.forEach((e,i)=>neonAt(i,1));NO.wetU.pap.value=0;NO.men.forEach(m=>{m.count=NO.NP;});NO.rays.visible=true;NO.near.visible=false;stillGlass(false);}
   if(NO.more){NO.fans.forEach((m,k)=>{m.count=NO.fanN[k];});NO.flags.forEach(f=>{f.visible=true;});NO.bang.forEach(b=>{b.t=-9;b.e.visible=false;});NO.pane.visible=false;NO.wetU.far.value.set(0,0);NO.sol.material.uniforms.moon.value=0;}
-  if(NO.dusk){NO.halden.material.opacity=1;NO.slit.material.color.setHex(0xff2412);NO.steam[1].visible=false;const F=FLEET.people;if(F){F.tr.setColorAt(0,new THREE.Color(1,1,1));F.tr.setColorAt(1,new THREE.Color(1,.5,.16));F.tr.instanceColor.needsUpdate=true;F.tr.material.uniforms.o.value=.7;}}if(FLEET.bots)FLEET.bots.fire.forEach(m=>{m.visible=true;});}
+  if(NO.dusk){NO.halden.material.opacity=1;NO.slit.material.color.setHex(0xff2412);NO.steam[1].visible=false;const F=FLEET.people;if(F){F.tr.setColorAt(0,new THREE.Color(1,1,1));F.tr.setColorAt(1,new THREE.Color(1,.5,.16));F.tr.instanceColor.needsUpdate=true;F.tr.material.uniforms.o.value=.7;}}if(FLEET.bots)FLEET.bots.fire.forEach(m=>{m.visible=true;});if(NO.dawn){helmsGone(false);fiveCol(false);birdsAt(0);ROS.g.visible=false;ROS.tag.visible=true;ROS.glow.material.opacity=.28;NO.bulbs.material.opacity=.95;NO.hands.material.opacity=1;if(FLEET.people)FLEET.people.fire.forEach(m=>{m.visible=true;});}}
 /* the scene after level 30: when the switches fall and how far the dark goes each time, when the voice speaks, where the rows of
    machines stand, when they close their eyes, and every flash: when, where in the wall of cloud, how strong, how wide, and does it strike */
 const SWITCH=[3.5,4.8,5.9,6.9,7.8,8.6,9.3,9.9,10.45,10.95],SWZ=[2350,600,600,620,640,660,700,740,900,1600],TAKES=[31.7,34.6,37.6],FX=17,FZ=24,FN2=7,FROWS=14,EYES=61.6,EYESTEP=.27,
@@ -4118,6 +4507,16 @@ const LASTNIGHT=nEnv({sun:[-.05,.05,-1],sunCol:[.20,.12,.09],amb:[.022,.024,.038
  FRONT=nEnv({sun:[0,.12,-1],sunCol:[.06,.07,.10],amb:[.0085,.0115,.0185],hor:[.030,.037,.050],mid:[.016,.021,.032],zen:[.006,.008,.014],fogK:.00020,cloud:.1,wet:1,rain:.7,lamp:0,hemi:.32,sunLI:.22}),
  FIELD=nEnv({sun:[.25,.35,-1],sunCol:[.05,.06,.09],amb:[.006,.008,.013],hor:[.018,.023,.033],mid:[.010,.013,.021],zen:[.004,.006,.010],fogK:.0024,cloud:.1,rain:.9,lamp:0,hemi:.10,sunLI:.10}),
  FIELDLIT=Object.assign({},FIELD,{sunCol:[.55,.62,.80],amb:[.05,.06,.085],hor:[.16,.19,.27],mid:[.11,.13,.20],zen:[.05,.06,.10],hemi:1.6,sunLI:4.5});
+/* the last hour before the sun, above the storm; the field when it is over; the city when its lights come back; the open doors; and the first morning */
+const HIGHDAWN=nEnv({sun:[-.10,.035,-1],sunCol:[.55,.24,.11],amb:[.018,.024,.044],hor:[.52,.215,.105],mid:[.060,.066,.135],zen:[.008,.014,.045],stars:.9,fogK:.00010,cloud:.22,hemi:.35,sunLI:1.1,lamp:0}),
+ COLDFIELD=nEnv({sun:[.62,.10,-.78],sunCol:[.55,.30,.17],amb:[.028,.034,.048],hor:[.40,.30,.25],mid:[.125,.135,.180],zen:[.040,.058,.105],fogK:.0052,cloud:.35,lamp:0,hemi:.5,sunLI:1.4}),
+ DAWNCITY=nEnv({sun:[-.05,.05,-1],sunCol:[.42,.21,.11],amb:[.026,.029,.048],hor:[.46,.22,.125],mid:[.100,.082,.128],zen:[.016,.026,.066],stars:.25,night:.9,fogK:.00019,cloud:.4,hemi:.5,sunLI:1}),
+ GATE=nEnv({sun:[.03,.112,-1],sunCol:[1.3,.56,.21],amb:[.010,.0095,.012],hor:[.70,.30,.12],mid:[.28,.15,.14],zen:[.06,.06,.11],fogK:.0012,cloud:.4,lamp:0,hemi:.08,sunLI:1.6}),
+ NEWSUN=nEnv({sun:[0,.105,-1],sunCol:[1.7,.78,.32],amb:[.060,.055,.085],hor:[.62,.27,.11],mid:[.25,.15,.17],zen:[.045,.075,.17],night:.45,lamp:.15,fogK:.00017,cloud:.5,hemi:.6,sunLI:1.7}),
+ OURSKY=Object.assign({},ENVS[4],{sun:[-.30,.16,-.94],sunCol:[3.0,1.62,.90],amb:[.14,.15,.23],hor:[1.0,.57,.35],mid:[.46,.42,.58],zen:[.10,.19,.44],night:.15,lamp:.15,wet:.2,stars:0,fogK:.00018,shadowK:1});
+const BLOOMSKY=Object.assign({},OURSKY,{sun:[0,.085,-1],sunCol:[.80,.36,.15],amb:[.07,.07,.12],hor:[.46,.21,.095],mid:[.155,.125,.20],zen:[.022,.050,.16],cloud:.30,fogK:.00016});
+/* the scene after level 40: when each voice answers on the radio */
+const ANSWER=[41.9,46.2,49.9,52.3,54.7],BURSTT=100.5;
 /* two pictures that are almost the same: when each of them comes, and how much alike they are by then */
 const SAME=[38.2,39.4,40.35,41.1,41.7,42.2,42.6,42.95,43.25,43.5,43.72,43.94,44.16].map((t,i)=>[t,i,[0,61,68,75,81,86,89,92,94,95,96,97,98][i]]),KNOCKS=[63.4,63.76,64.12];
 /* a sky between two others */
@@ -4386,7 +4785,106 @@ const SCENES={
    else{/* an empty room, and a radio that switches itself on */
     const u=t-81.4,f=t<82.3?0:t<82.55?(Math.sin(t*90)>0?1:.2):.95+.05*Math.sin(t*23);flare(0,0,0,1,0);NO.lastSteam.visible=false;RU.dr.value=0;RU.cw.value=1.05;RU.ca.value=.62;NO.chair.rotation.y=.62;RU.dl.value=f*1.1;RU.nd.value=.34+.44*eS(82.5,84.1,t)+.012*Math.sin(t*7)*(1-eS(84,84.4,t))-.02*eS(84.1,84.4,t);NO.knob.rotation.z=-2.2*eS(82.5,84.1,t);
     let s=0;for(const [a,b] of [[82.9,.5],[86.9,.75]]){const d=t-a;if(d>0&&d<1)s+=b*(d<.07?1:d<.12?.2:d<.2?.8:.8*Math.exp(-(d-.2)*5));}RU.fl.value=s;
-    c.set((tall?-.10:.10)-.030*u,HL+1.10-.008*u,-.10-.045*u);L.set((tall?-.33:-.33)+.006*u,HL+.955,-1.05);camera.fov=fovFor(tall?54:33);POST.bok=.002;}}}};
+    c.set((tall?-.10:.10)-.030*u,HL+1.10-.008*u,-.10-.045*u);L.set((tall?-.33:-.33)+.006*u,HL+.955,-1.05);camera.fov=fovFor(tall?54:33);POST.bok=.002;}}},
+ /* after level 40: above the storm, an old radio, four helmets, and one morning. And at the end, somebody opens an eye */
+ s40:{len:111,music:'dawn',film:true,vol:[[0,27.4,1.3],[27.4,40.4,1.25],[40.4,57.6,1.1],[57.6,80.4,1.35],[80.4,104.2,1.5],[104.2,112,1.2]],cuts:[[0,1.0,1.2],[111,1.1,.35]],
+  start(){noirDawn();stillGlass(true);envGo(HIGHDAWN,true);noirShow('sea');setSigns(3);bigSign(false);plane.visible=false;S.heading=0;boltNext=1e9;boltLife=0;SC.pow=0;POST.warm=.6;POST.glow=1;beamsOn(10,0);beamsOn(0,0);fleet('bots');fleet('people');fleetsOff();helmsGone(true);fiveCol(true);ROS.tag.visible=false;
+   for(const k in TELL)if(k[0]==='s')vLoad('Story',TELL[k]);LINE.forEach(([w,x])=>vLoad(w,x));},
+  at:[[1.7,()=>{envGo(HIGHDAWN,true);noirShow('sea');POST.split=false;fleetsOff();plane.visible=ROS.g.visible=false;U.cut.value.set(0,0,0,0);}],
+   [3.0,()=>tell('s1','Above every storm,|there is a quiet place.',3)],[7.9,()=>cap('')],[7.5,()=>burst(900,120,2.4,.35)],[8.8,()=>burst(700,90,2.6,.35)],
+   [13.4,()=>{melt(1.2);camera.near=.05;plane.visible=ROS.g.visible=false;fleetsOff();NO.bang.forEach(b=>{b.e.visible=false;});noirShow('cabin','sea');NO.cabU.me.value=0;NO.cabIn.visible=true;NO.cabGlass.material.depthWrite=false;POST.split=true;}],[14.8,()=>tell('s2','Rosa waved.',3)],[17.8,()=>cap('')],
+   [20.6,()=>{melt(.7);NO.cabU.me.value=1;NO.cabIn.visible=false;NO.cabGlass.material.depthWrite=true;}],[21.3,()=>tell('s3','You did not wave back.',3)],[23.9,()=>cap('')],
+   [24.2,()=>{melt(.9);camera.near=1.5;POST.split=false;noirShow('sea');plane.visible=ROS.g.visible=true;}],[24.9,()=>tell('s4','But you stayed.',3)],[27.1,()=>cap('')],
+   [27.4,()=>{melt(1.3);plane.visible=ROS.g.visible=false;fleetsOff();envGo(COLDFIELD,true);noirShow('field','birds');POST.warm=.2;POST.glow=.8;FLEET.bots.fire.forEach(m=>{m.visible=false;});}],[28.2,()=>tell('s5','Below them,|the machines were still asleep.',3)],[32.6,()=>cap('')],...[29.4,30.1,30.5,31.6,32.2,33.0].map((t,i)=>[t,()=>{tone(1500+130*(i%3),.10,.035,'sawtooth',1150);tone(1420+90*(i%2),.12,.03,'sawtooth',1050,.16);}]),
+   [34,()=>{melt(.9);camera.near=.05;noirShow('field','perch');POST.split=true;POST.warm=.5;NO.perchU.on.value=0;NO.perchU.fw.value=0;NO.perchGlow.material.opacity=0;NO.robin.visible=true;}],[34.7,()=>tell('s6','And after ten years,|the birds came back.',3)],[39.3,()=>cap('')],[35.0,()=>burst(1800,900,.30,.10)],[35.2,()=>burst(1500,700,.22,.10)],
+   ...[[37.9,4100,5200],[38.02,5300,4300],[38.16,4200,5600],[38.34,5200,3900],[38.5,3900,4700],[39.35,4300,5400],[39.48,5300,4200],[39.62,4600,5700]].map(([t,a,b])=>[t,()=>{tone(a,.085,.07,'sine',b);tone(a*1.003,.085,.02,'triangle',b);}]),
+   [40.4,()=>{melt(1.1);fleetsOff();envGo(RADIOROOM,true);noirShow('room');POST.warm=.8;POST.glow=.9;NO.lastSteam.visible=false;}],[41.3,()=>{burst(2600,1200,.55,.14);tone(2100,.5,.016,'sine',900);}],
+   ...LINE.map(([w,x],i)=>[ANSWER[i],()=>{speak(w,x);cap(['“This is Rosa.|Is anybody there?”','“Marco. Lift number four.|I can see you from up here!”','“Jun here.|I’ve closed the piano.”','“Ada. Don’t you dare|start without me.”','“Leo. Is it cold up there?|Never mind. I’m coming.”'][i],3);}]),
+   ...ANSWER.slice(1).map(a=>[a-.42,()=>{burst(2400,1100,.32,.13);tone(1500,.05,.05,'square',2100);}]),[44.6,()=>cap('')],[57.5,()=>cap('')],
+   [57.6,()=>{melt(1.2);camera.near=1.5;POST.split=false;envGo(OFFNIGHT,true);noirShow('tower','glim');SC.pow=1;POST.warm=.6;POST.glow=1;U.cut.value.set(-252,279,4,2);}],[58.5,()=>tell('s7','One window.',3)],[60.4,()=>cap('One street.',3)],[62.3,()=>cap('And then,|the whole city.',3)],[66.4,()=>cap('')],
+   ...[[58.6,.5],[60.4,.8],[62.4,1]].map(([t,v])=>[t,()=>{burst(300,1500,.30,.30*v);tone(190,.5,.30*v,'triangle',380);tone(570,.7,.10*v,'triangle',760,.05);}]),[62.4,()=>burst(200,2600,2.6,.30)],
+   [68,()=>{melt(1.2);U.cut.value.w=0;camera.near=.05;envGo(WARD,true);noirShow('lockers','paper');POST.split=true;POST.warm=1;POST.glow=.85;}],[68.8,()=>tell('s8','That morning, four helmets|were missing from the wall.',3)],[73.8,()=>cap('')],
+   [75,()=>{melt(1.0);envGo(GATE,true);noirShow('gate','sol');POST.split=false;POST.warm=1;POST.glow=1;POST.bok=0;camera.near=.3;}],[75.2,()=>{burst(120,60,4.4,.55);tone(52,4.2,.22,'sawtooth',61);}],[79.3,()=>{burst(300,60,.5,.6);tone(74,.5,.35,'sine',46);}],[75.9,()=>tell('s9','Nobody had allowed it.',3)],[79.3,()=>cap('')],
+   [80.4,()=>{melt(.8);fleetsOff();camera.near=1.5;envGo(NEWSUN,true);noirShow('sol');SC.pow=1;POST.warm=1;POST.glow=.9;}],[81.2,()=>tell('sa','They flew.',3)],[84.3,()=>cap('')],...[80.7,81.2,81.7,82.2].map((t,i)=>[t,()=>burst(800+120*i,60,3.2,.42)]),
+   [86.6,()=>{melt(.8);noirShow('roof','paper');POST.split=true;crowd(true);hush(.5);}],[87.6,()=>burst(1500,70,3.2,.75)],[88.0,()=>burst(1100,60,3.4,.6)],
+   [91.6,()=>{melt(.9);hush(.10);fleetsOff();envGo(OURSKY,true);noirShow();POST.split=false;POST.warm=.7;POST.glow=.7;}],[92.4,()=>tell('sb','And for one morning,|the sky belonged to people again.',3)],[97.8,()=>cap('')],
+   [99,()=>{melt(.8);plane.visible=false;crowd(false);envGo(BLOOMSKY,true);noirShow('sol','bloom');POST.glow=.6;}],[99.1,()=>burst(300,1900,1.4,.5)],[BURSTT,()=>{burst(2200,90,2.8,.8);boom();}],
+   [104.2,()=>{melt(1.6);fleetsOff();envGo(COLDFIELD,true);noirShow('field','perch');camera.near=.05;POST.split=true;POST.warm=.3;POST.glow=.8;NO.perchU.fw.value=1;NO.robin.visible=true;SC.pow=0;}],[105.1,()=>tell('sc','But one of the machines|was not asleep.',3)],[109.9,()=>cap('')],
+   [107.7,()=>{tone(1240,1.1,.07,'sine',1230);tone(62,2.6,.55,'sine',38);}],[108.3,()=>{burst(1700,800,.35,.22);burst(1500,700,.25,.14,.12);}]],
+  cam(t,dt){
+   const c=camera.position,L=look,tall=UPRIGHT.matches,W=NO.paper;POST.rk=0;POST.bok=0;NO.t.value=t;NO.lane.uniforms.px.value=canvas.height/900;for(let i=0;i<10;i++)if(beams[i])beams[i].visible=false;const RU=NO.roomU,R=Math.PI/180;
+   const disc=(E,r,D)=>{NO.sol.position.set(c.x,c.y+Math.tan(E)*D,c.z-D);NO.sol.scale.setScalar(D*Math.tan(r)*4);NO.sol.material.uniforms.dim.value=1;NO.sol.material.uniforms.moon.value=0;};
+   const red=(x,y,z,p,h,r)=>{ROS.g.position.set(x,y,z);ROS.g.rotation.set(p,h,-r,'YXZ');ROS.burn.scale.set(.85,.85,1.5+.2*Math.sin(t*41));ROS.lamp.material.opacity=.30;ROS.glow.material.opacity=.09;};
+   if(t<1.7){noirDawn();const K=['cabin','gate','perch','field','roof','lockers','room','sol','tower','birds','bloom','glim'];noirShow('sea',K[(t*12|0)%12]);NO.bloomU.v.value=2;Object.assign(POST,{split:true,bok:.01,rk:.01});camera.near=1.5;plane.visible=ROS.g.visible=true;jetAt(-200,HL+20,200,0,0,0,1);red(-180,HL+20,200,0,0,0);c.set(-200,HL+40,300);L.set(-200,HL,0);camera.fov=60;U.cut.value.set(-200,300,100,(t*12|0)%2*2);
+     birdsAt(3,(i,p)=>{p.set(-200+i*4,HL+20,240);return 1;});fleetAt('people',6,(i,p)=>{p.set(-240+i*16,HL+20,160);return 20;});fleetAt('bots',3,(i,p)=>{p.set(-200+i*20,HL+30,150);});return;}   /* behind the black: everything is drawn once */
+   if(t<13.4){/* above the clouds: nothing, and a thin line of light. then two come up out of the storm */
+    const u=t-1.7,cz=2600-34*u;c.set(-200+2*Math.sin(u*.2),503-1.0*u*.6,cz);L.set(-200,c.y+34+1.4*u,cz-1000);camera.fov=fovFor((tall?40:46)-1.0*u);
+    const one=(t0,x,z,y1)=>{const v=t-t0,k=eS(0,2.6,v);return {v,x:c.x+x*(1-.15*k),y:c.y-78+(78+y1)*(1-Math.pow(1-Math.min(1,Math.max(0,v)/2.7),2.4)),z:cz-z-9*Math.max(0,v),p:Math.max(0,.62*(1-eS(.5,2.6,v)))};},sq=tall?.62:1;
+    const a=one(7.3,11*sq,64,3.4),b=one(8.6,-10*sq,56,.4);ROS.g.visible=a.v>0;plane.visible=b.v>0;red(a.x,a.y,a.z,a.p,0,-.10*Math.sin(t*.9)+.35*Math.exp(-Math.pow((a.v-1.5)/.6,2)));jetAt(b.x,b.y,b.z,b.p,0,.07*Math.sin(t*.8+1)-.30*Math.exp(-Math.pow((b.v-1.5)/.6,2)),2.6);
+    fleetAt('people',2,(i,p,q)=>{const e=i?b:a;if(e.v<=0)return -1;p.set(e.x,e.y,e.z);q.setFromEuler(fE.set(e.p,0,0));return 62*eS(.4,2.4,e.v);});FLEET.people.all.forEach(m=>{m.count=0;});FLEET.people.tr.material.uniforms.o.value=.26;
+    [a,b].forEach((e,i)=>{for(let j=0;j<3;j++){const w=e.v-.75-j*.16;puff(i*3+j,e.x+(j-1)*5,468+5*w+j*2,cz-(i?56:64)-14+j*4,16+15*Math.max(0,w),11+7*Math.max(0,w),w>0?.55*eS(0,.25,w)*Math.exp(-w*.75):0,.30,.22,.22);}});
+    /* far below, the storm goes on */
+    [[2.2,-700,2300],[3.9,500,2900],[5.6,-150,1900],[6.5,900,2500],[9.4,-900,2700],[11.6,300,2400]].forEach(([s,x,z],i)=>{const q=t-s,B=NO.bang[i%4].e;if(q<0||q>1.1)return;const k=q<.07?1:q<.13?.2:q<.2?.8:.8*Math.exp(-(q-.2)*5);B.visible=k>.02;B.position.set(-200+x,430,cz-z);B.scale.set(1500,360,1);B.material.color.setRGB(.34,.42,.95);B.material.opacity=.42*k;});
+    POST.rp.copy(U.sunDir.value).multiplyScalar(9000).add(c);POST.rk=.10;}
+   else if(t<24.2){/* two cockpits, side by side */
+    const G=NO.g.cabin,X=-200,Y=505,sh=.0035;G.position.set(X,Y,0);G.rotation.set(.012*Math.sin(t*.7),0,.020*Math.sin(t*.53+1));G.position.y+=.012*Math.sin(t*1.1)+sh*Math.sin(t*23)*Math.sin(t*3.1);NO.t.value=t*2.2;
+    if(t<20.6){const u=t-13.4,k=eS(14.0,15.1,t)*(1-eS(18.8,19.7,t)),h=eS(14.6,15.5,t)*(1-eS(18.5,19.3,t)),w=h*Math.sin((t-15.2)*9.2)*eS(15.2,15.6,t);NO.rosaHead.rotation.set(-.03+.10*k*Math.sin(t*1.3)-.12*eS(16.4,17,t)*(1-eS(17.3,17.9,t)),1.42*k+.05*Math.sin(t*.8),.10*k);
+     NO.rosaArm.rotation.set(-1.9*(1-h)-.10*w,0,.10*h);NO.rosaHand.rotation.set(-.42*w,0,0);NO.cabU.pl.value=1+.06*Math.sin(t*7);
+     c.set(X-3.30+.05*u,Y+.985-.006*u,-4.10+1.72-.10*u);L.set(X+.02,Y+(tall?.87:.865)+.004*u,-4.17);camera.fov=fovFor((tall?19:22.5)-.45*u);POST.bok=.010;}
+    else{const u=t-20.6;NO.cabU.wv.value=t<22.4?(t-10)*9.2:0;NO.cabU.rs.value.set(1,.16,-.62);c.set(X+2.75-.06*u,Y+1.06,-4.1+1.75-.10*u);L.set(X+.02,Y+.87,-4.20);camera.fov=fovFor((tall?22:25)-.5*u);POST.bok=.010;}
+    POST.rp.copy(U.sunDir.value).multiplyScalar(9000).add(c);POST.rk=.16;}
+   else if(t<27.4){/* you stay */
+    const u=t-24.2,cz=1500-60*u,k=eS(.2,2.6,u),x=-200;c.set(x-6+2.2*u,511.5+.4*u,cz);L.set(x,506+.3*u,cz-60);camera.fov=fovFor(tall?60:33);red(x+7.8,505.6+.3*Math.sin(t*.9),cz-46,.02,0,-.03);jetAt(x-15.5+8.6*k,505.0+.3*Math.sin(t*.8+2),cz-41-1.5*k,.02,0,.24*Math.sin(Math.PI*Math.min(1,k)),2.2);
+    fleetAt('people',2,(i,p,q)=>{p.copy(i?plane.position:ROS.g.position);q.copy(i?plane.quaternion:ROS.g.quaternion);return 26;});FLEET.people.all.forEach(m=>{m.count=0;});POST.rp.copy(U.sunDir.value).multiplyScalar(9000).add(c);POST.rk=.22;}
+   else if(t<34){/* the field. nobody has told the birds that this is not allowed */
+    const u=t-27.4;FLEET.people.tr.material.uniforms.o.value=.62;NO.fieldU.eo.value=0;FLEET.bots.eye.material.size=.01;c.set(8.5+.35*u,HL+(tall?3.4:3.0)+.16*u,27-1.3*u);L.set(6.5+.3*u,HL+(tall?7:6.0),-60);camera.fov=fovFor(tall?50:42);
+    fleetAt('bots',FROWS*(2*FN2+1),(i,p,q)=>{const j=Math.floor(i/(2*FN2+1)),k=i%(2*FN2+1)-FN2;p.set(k*FX,HL+2.2,-j*FZ);q.setFromEuler(fE.set(0,Math.PI,0));return 0;},()=>false);
+    birdsAt(84,(i,p,q)=>{const h=n=>hash1(i*3.1+n*1.7),z=-6-96*h(1),v=u-1.0-.9*h(2)-.6*(i%7===0?1:0),x=(tall?-34:-62)+(tall?15:24+4*h(3))*v-z*-.12;p.set(x,HL+7+9*h(4)-z*.05+1.3*Math.sin(t*1.1+i)+1.1*v,z+3*Math.sin(t*.6+i*2));q.setFromEuler(fE.set(.05*Math.cos(t*1.1+i),-Math.PI/2-.12+.14*Math.sin(t*.5+i),.12*Math.sin(t*.9+i*1.3)));return v<-1?0:1.15+.5*h(5);});
+    POST.rp.copy(U.sunDir.value).multiplyScalar(9000).add(c);POST.rk=.20;}
+   else if(t<40.4||t>=104.2){/* the face of one of them, and a robin on it */
+    const end=t>=104.2,u=end?t-104.2:t-34,p0=NO.g.perch.position,B=NO.robin,fl=NO.fieldU;fl.eo.value=0;FLEET.bots.eye.material.size=.01;FLEET.bots.fire.forEach(m=>{m.visible=false;});
+    fleetAt('bots',FROWS*(2*FN2+1),(i,p,q)=>{const j=Math.floor(i/(2*FN2+1)),k=i%(2*FN2+1)-FN2;p.set(k*FX,HL+2.2,-j*FZ);q.setFromEuler(fE.set(0,Math.PI,0));return 0;},()=>false);
+    const seat=[-.015,.276,.640],hop=x=>{const k=Math.floor(x),f=Math.min(1,(x-k)*5),g=n=>hash1(n*4.7+1.3);return [(g(k-1)+(g(k)-g(k-1))*f*f*(3-2*f))*2-1,(g(k+40)+(g(k+41)-g(k+40))*f)*2-1];};
+    const [a1,a2]=hop(t*1.7),go=end?t-108.3:-1,inn=end?1:eS(34.75,35.25,t),sing=end?0:eS(37.75,37.95,t)*(1-eS(38.65,38.85,t))+eS(39.2,39.35,t)*(1-eS(39.75,39.95,t));let fly=0;
+    if(!end&&inn<1){B.position.set(seat[0]+.55*(1-inn),seat[1]+.42*(1-inn)*(1-inn)+.05*(1-inn),seat[2]-.35*(1-inn));fly=1;}else if(go>0){B.position.set(seat[0]-.25*go-2.0*go*go,seat[1]+.22*go-.10*go*go,seat[2]-.25*go);fly=1;}else B.position.set(...seat);
+    B.visible=go<.6&&(end||t>34.75);B.scale.setScalar(1.12);B.rotation.set(.04+.05*Math.sin(t*.9)-.10*sing-(go>-.25&&go<=0?.35*(go+.25)*4:0),-2.15+(end?.25:0)+(go>0?-2.7*Math.min(1,go*7):0),0);
+    const look1=end?eS(107.75,107.88,t):0;NO.robinHead.rotation.set(-.12*a2-.45*sing+.10*sing*Math.sin(t*60)+.55*look1,.75*a1*(1-look1)-.55*look1,.28*a2*(1-look1));
+    NO.robinWing.forEach((w,i)=>{const s=i?1:-1;w.rotation.set(0,fly?s*.9:0,fly?s*(1.15+1.0*Math.sin(t*95)):s*.03*sing*Math.sin(t*50));w.scale.set(1,1,fly?1.5:1);});
+    if(!end){c.set(p0.x+.72-.028*u,p0.y+.40-.006*u,p0.z+2.02-.03*u);L.set(p0.x+(tall?.0:-.06),p0.y+(tall?.21:.225),p0.z+.72);camera.fov=fovFor(tall?21:25);POST.bok=.016;}
+    else{const k=eS(4.0,7.0,u),on=t<107.7?0:t<108.0?(Math.sin(t*80)>0?.9:.1):1,U1=NO.perchU;U1.on.value=on;U1.fw.value=(.35+.65*eS(0,1.2,u))*(1-.0*u);NO.perchGlow.material.opacity=.34*on;c.set(p0.x+.50-.28*k,p0.y+.24-.12*k,p0.z+2.10-.38*k);L.set(p0.x+(tall?0:-.04)*(1-k)+.01*k,p0.y+(tall?.12:.125)*(1-k)+.0*k,p0.z+.85);camera.fov=fovFor((tall?26:31)-10*k);POST.bok=.016;}
+    POST.rp.copy(U.sunDir.value).multiplyScalar(9000).add(c);POST.rk=.14;}
+   else if(t<57.6){/* the old radio calls, and four people answer. every answer is a light in the window */
+    const u=t-40.4,talk=[2.3,3.4,2.0,2.2,2.7],n=ANSWER.reduce((s,a,i)=>i?s+eS(a-.2,a+1.6,t):s,0),on=ANSWER.reduce((s,a,i)=>Math.max(s,t>a&&t<a+talk[i]?1:0),0),tune=ANSWER.reduce((s,a,i)=>i?s+Math.exp(-Math.pow((t-a+.55)/.22,2))*(i%2?1:-1):s,0);
+    RU.dr.value=0;RU.ca.value=.62;NO.chair.rotation.y=.62;NO.lastSteam.visible=false;RU.cw.value=1.05-.26*n;RU.fl.value=.018+.016*n;RU.dl.value=(t<41.2?0:t<41.45?(Math.sin(t*90)>0?1:.2):1)*(.92+.14*on*Math.abs(Math.sin(t*17)*Math.sin(t*7.3)));RU.nd.value=.42+.10*tune+.05*Math.sin(t*.7)+.010*on*Math.sin(t*31);NO.knob.rotation.z=-1.2-1.6*tune;
+    const k=eS(2.5,15,u);c.set((tall?.02:.42)-.12*k,HL+1.23+.02*k,.55-.36*k);L.set((tall?-.60:-.50)-.04*k,HL+(tall?1.29:1.215)+.03*k,-1.3);camera.fov=fovFor(tall?46:39);POST.bok=.002;}
+   else if(t<68){/* one window, one street, the city */
+    const u=t-57.6,b=eS(60.35,62.3,t),d=eS(62.35,66.8,t),k=eS(4.6,9.6,u),k1=eS(59.9,63.0,t),k2=eS(61.7,68.3,t),mx=(a,b,e)=>(a+(b-a)*k1)*(1-k2)+e*k2,on=t<58.45?0:t<58.62?(Math.sin(t*120)>0?.8:.1):1;U.cut.value.set(-252+38*b,279,4+560*b+9500*d*d,2+eS(62.2,63.6,t));envMix(OFFNIGHT,DAWNCITY,k);
+    const G=NO.glimU;G.on.value=on;NO.glim.material.opacity=.42*on*(1-.8*k1);c.set(mx(-245.5+.5*u,-192,-150),mx(95.2-.1*u,205,tall?540:460),mx(338-1.0*u,760,1130));L.set(mx(-251.6,-232,-195),mx(93.1,48,205),mx(279,215,-600));camera.fov=fovFor(mx(tall?17:14,38,46));NO.halden.material.opacity=1-k;POST.rp.set(HX,640,HZ+60);POST.rk=.10+.16*k;}
+   else if(t<75){/* the wall with the helmets, in the morning */
+    const u=t-68,x=6.15+2.25*eS(-.6,4.6,u);NO.wall.sl.value=1.15+.05*u;NO.wall.wk.value=1.15;c.set(x-.55+.02*u,HL+1.46+.004*u,1.80-.035*u);L.set(x+.28,HL+1.415,0);camera.fov=fovFor(tall?46:39);POST.bok=.004+.012*(1-eS(.2,1.6,u));
+    W.o.value.set(x+.1,HL+1.5,.75);W.b.value.set(2.6,1.5,1.2);W.sz.value=.0042;W.wd.value.set(.18,.14,.1);W.lt.value.set(1.5,.80,.32);}
+   else if(t<80.4){/* the doors, and four people who asked nobody */
+    const u=t-75,op=.10+10.4*Math.pow(eS(-.6,5.2,u),1.35),g=NO.gateU;g.op.value=op;NO.gates.forEach(m=>{m.position.x=m.userData.s*(op+13);});c.set(.55-.05*u,HL+.62+.05*u,14.6-.55*u);L.set(-.02,HL+(tall?3.0:2.25),0);camera.fov=fovFor(tall?43:36);disc(6.4*R,4.6*R,8000);
+    NO.crew.forEach((p,i)=>{const w=2*Math.PI*.93*(t+p.ph),s=Math.sin(w),z=4.9+p.z-1.18*u,x=p.x*(tall?.50:.62);p.P.position.set(x,HL-.030*Math.abs(s)+.005,z);p.P.rotation.set(-.03,.03*Math.sin(w),.018*Math.cos(w));p.legs.forEach(([T,K],j)=>{const a=j?-1:1,f=w+(j?Math.PI:0);T.rotation.x=.46*Math.sin(f)+.03;K.rotation.x=-(.10+.80*Math.pow(Math.max(0,Math.cos(f+.25)),1.5));});p.arms.forEach((A,j)=>{const hl=(p.s>0?1:0)===j;A.rotation.set((hl?.14:.42)*Math.sin(w+(j?0:Math.PI)),0,(j?1:-1)*(hl?.05:.02));});g.pp.value[i].set(x,z,1.80*p.h,.20*p.w);});
+    fleetAt('people',5,(i,p,q)=>{if(!i)return -1;p.set([0,-14.5,-5,5,14.5][i]*(tall?.7:1),HL+1.75,-44);q.setFromEuler(fE.set(0,0,0));return 0;});FLEET.people.fire.forEach(m=>{m.visible=false;});
+    for(let i=0;i<5;i++)puff(i,-9+i*4.5+Math.sin(t*.3+i),HL+1.2+.5*(i%2),i%2?9:5,16,6,.20*Math.min(1,op*.2),.30,.16,.085);POST.rp.copy(NO.sol.position);POST.rk=.62;}
+   else if(t<86.6){/* the same place where the machines were in the sky, after your tenth level. now it is people */
+    const u=t-80.4,E=6.6*R;FLEET.people.fire.forEach(m=>{m.visible=true;});FLEET.people.tr.material.uniforms.o.value=.62;c.set(-200,300+2.0*u,2700-9*u);L.set(-200,c.y+Math.tan(E+.012)*3000,c.z-3000);camera.fov=fovFor(40-13*eS(.4,6.4,u));disc(E,6.4*R,8000);
+    fleetAt('people',5,(i,p,q)=>{if(!i)return -1;const s=[0,-1.5,-.5,.5,1.5][i],v=t-80.75-[0,.55,0,.25,.85][i],d=v*(74+7*v),w=(tall?.55:1)*(15+.030*Math.max(0,d));p.set(c.x+s*w,c.y-9+Math.max(0,d)*Math.tan(E*(.90+.10*eS(1,5,v)))+[0,3,0,1,4][i],c.z-d);q.setFromEuler(fE.set(E+.02,-.030*s,-.10*s*Math.exp(-v*.7)+.05*Math.sin(t*1.3+i)));return v<0?-1:Math.min(d*.9,460);});
+    POST.rp.copy(NO.sol.position);POST.rk=.42;}
+   else if(t<91.6){/* the roofs are full again */
+    const u=t-86.6,q=t;roofAt(-200,96,1150);fansAt(q,(f,i)=>f.s*.24*Math.pow(Math.abs(Math.sin(q*3.6+f.p*.35)),1.4),.10);NO.flagU.lt.value.set(1.6,.95,.5);NO.deck.material.uniforms.glow.value=.55;NO.deck.material.uniforms.gx.value=0;NO.deck.material.uniforms.pap.value=0;NO.deck.material.uniforms.lamp1.value.set(0,0,0,0);NO.bulbs.material.opacity=0;NO.hands.material.opacity=0;torch(0,0,-9,0,t,0);torch(1,0,-9,0,t,0);NO.flags.forEach(f=>{f.visible=true;});
+    W.o.value.set(-200,104,1140);W.b.value.set(32,20,30);W.sz.value=.15;W.wd.value.set(.6,1.2,.9);W.lt.value.set(1.7,.95,.5);
+    c.set(-200+.9-.25*u,97.55+.05*u,1150-.45*u);L.set(-200,104.5+1.2*u,1115);camera.fov=fovFor(tall?54:50);const v=u-1.0,d=-60+v*135,z0=1150-d,X=(tall?.55:1);
+    const S6=[[0,0,0],[13,-2,12],[-26,-4,25],[26,-4,25],[4,-5,34]];fleetAt('people',5,(i,p,Q)=>{p.set(-200+S6[i][0]*X+.6*Math.sin(t+i),142+S6[i][1]+Math.max(0,d)*.14,z0+S6[i][2]);Q.setFromEuler(fE.set(.10,0,.07*Math.sin(t*1.2+i*2)));return Math.min(260,Math.max(0,d+90));});plane.visible=true;jetAt(-200-13*X+.6*Math.sin(t+5),140+Math.max(0,d)*.14,z0+12,.10,0,.07*Math.sin(t*1.1+4),2.8);
+    POST.bok=.010*(1-eS(1.0,2.2,u));POST.rp.copy(U.sunDir.value).multiplyScalar(9000).add(c);POST.rk=.34;for(let i=0;i<9;i++)puff(i,0,-99,0,1,1,0,0,0,0);}
+   else if(t<99){/* six of them, over a city that looks up */
+    const u=t-91.6,X=-200,Y0=452+3*u,Z=1500-92*u,a=2.55-2.45*eS(-.6,7.2,u),r=(tall?46:37)-5*Math.sin(Math.PI*eS(0,7,u)),bk=.30*Math.sin(u*.55);
+    const S6=[[0,0,0],[12,-1,11],[-24,-2.2,22],[24,-2.2,22],[0,-3.4,24]],put=(x,y,z)=>[X+x*Math.cos(bk)+y*Math.sin(bk),Y0+y*Math.cos(bk)-x*Math.sin(bk),Z+z];fleetAt('people',5,(i,p,q)=>{const [x,y,z]=S6[i];p.set(...put(x+.7*Math.sin(t*.9+i*2),y+.6*Math.sin(t*1.1+i),z));q.setFromEuler(fE.set(.02,0,-bk+.05*Math.sin(t*1.3+i*2)));return 120;});
+    const m=put(-12+.6*Math.sin(t*.8+5),-1+.5*Math.sin(t+4),11);plane.visible=true;jetAt(m[0],m[1],m[2],.02,0,bk+.05*Math.sin(t*1.2+3),2.6);c.set(X+Math.sin(a)*r,Y0+7+5*eS(3,7,u),Z+10+Math.cos(a)*r);L.set(X,Y0+1+3*eS(3,7.2,u),Z+8-20*eS(3,7.2,u));camera.fov=fovFor(tall?52:46);sunFlare(.30*eS(3.5,6.5,u));POST.rp.copy(U.sunDir.value).multiplyScalar(9000).add(c);POST.rk=.16*eS(3,6,u);}
+   else{/* and the smoke of five jets, like a flower */
+    const u=t-99,v=t-BURSTT;flare(0,0,0,1,0);c.set(-200-3*u,300+4*u,2750-14*u);L.set(-200,c.y+(tall?470:300)+34*u,c.z-1700);camera.fov=fovFor((tall?50:37)+4*eS(0,3.7,v));plane.visible=false;disc(4.6*R,3.6*R,8000);NO.bloomU.v.value=v;
+    fleetAt('people',6,(i,p,q)=>{if(i===5)return -1;bloomAt(i,v,p);bloomAt(i,v+.03,tmp);tmp.sub(p).normalize();q.setFromUnitVectors(FNOSE,tmp);return 0;});POST.rp.copy(NO.sol.position);POST.rk=.20;}}}};
 function sceneStart(id,then){
   const C=SCENES[id];C.at.sort((a,b)=>a[0]-b[0]);SC.on=C;SC.id=id;SC.t=SC.i=0;SC.run=(SC.run|0)+1;SC.then=then;leaveAir();S.lv=null;lvBar();S.mode='scene';intro.hidden=home.hidden=true;$('pops').textContent='';coachClear();radioOff();
   document.body.classList.add('end');document.body.classList.toggle('wide',!!C.film);POST.on=!!C.film;POST.hold=0;POST.amt=1;eBlack.style.opacity=1;eSkip.hidden=false;cap('');filmReset();C.start();bMat.uniforms.power.value=SC.pow;
@@ -4479,7 +4977,7 @@ function frame(now){
   let close=0,boosting=false,trailAmt=0;
   if(S.p2&&!frozen&&S.mode!=='end'&&S.mode!=='scene')p2Frame(rdt,dt);
   if(PT.n&&!frozen&&['fly','crash','rewind'].includes(S.mode))patrolFrame(S.mode==='fly'?dt:rdt);
-  if(S.lv&&!frozen&&['fly','crash','rewind'].includes(S.mode))nightFrame(dt,rdt);
+  if(S.lv&&!frozen&&['fly','crash','rewind'].includes(S.mode)){nightFrame(dt,rdt);stormFrame(dt,rdt);}
   if(S.mode==='replay'){
     clipFrame(rdt);
   }else if(S.mode==='intro'||S.mode==='over'){
@@ -4553,8 +5051,8 @@ function frame(now){
     const bT=Math.min(78,base*.62),target=boosting?base+115:base+(bT-base)*bk;
     S.speed+=(target-S.speed)*(1-Math.exp(-dt*(boosting?2.4:bk>.05?2.2:1.4)));
     let gust=0;S.wx=S.wz=0;
-    if(RAIN>.5){const w=S.story&&S.sector===0?STORYWIND:1,gx=w*(Math.sin(GT*.37)*8+Math.sin(GT*1.3+1)*5),gz=w*(Math.cos(GT*.29+2)*7+Math.sin(GT*1.7)*4);
-      pos.x+=S.wx=gx*dt;pos.z+=S.wz=gz*dt;S.roll+=w*Math.sin(GT*2.3)*.3*dt;S.pitch+=w*Math.sin(GT*1.9+.7)*.12*dt;gust=.14;}
+    if(RAIN>.5){const w=S.story&&S.sector===0?STORYWIND:1,gx=w*(Math.sin(GT*.37)*8+Math.sin(GT*1.3+1)*5),gz=w*(Math.cos(GT*.29+2)*7+Math.sin(GT*1.7)*4),gk=STM.wk*(S.lv&&S.lv.wind?S.lv.wind[1]:0);
+      pos.x+=S.wx=(gx+STM.x*gk)*dt;pos.z+=S.wz=(gz+STM.z*gk)*dt;S.roll+=STM.wd*STM.wk*.55*dt;S.roll+=w*Math.sin(GT*2.3)*.3*dt;S.pitch+=w*Math.sin(GT*1.9+.7)*.12*dt;gust=.14+.34*STM.wk;}
     if(S.introFly){/* the opening dive flies itself: off the skyline, level 140 m out, dead centre through the first gate */
       const IF=S.introFly,G=ringM[0].position;IF.t+=dt;
       const ax=G.x-gN.x*140,az=G.z-gN.z*140,past=(pos.x-ax)*gN.x+(pos.z-az)*gN.z>0;
@@ -4705,13 +5203,13 @@ function frame(now){
   }
   /* streaks: air rushing past, or rain when the weather turns */
   {const fl=S.mode==='fly',sp=fl&&!frozen?S.speed:0,cn=RAIN>0?SN:170;
-   rel.set(-fwd.x*sp,-fwd.y*sp,-fwd.z*sp);if(RAIN>0){rel.y-=62;rel.x+=9;}
-   const rl=rel.length()||1,len=rl*(RAIN>0?.018:.05),c0=fl?pos:camera.position,r=[rel.x,rel.y,rel.z],pp=[c0.x,c0.y,c0.z];
+   rel.set(-fwd.x*sp,-fwd.y*sp,-fwd.z*sp);if(RAIN>0){rel.y-=62;rel.x+=9+STM.x*STM.wk*95;rel.z+=STM.z*STM.wk*95;}
+   const rl=rel.length()||1,len=rl*(RAIN>0?S.lvN>30&&fl?.032:.018:.05),c0=fl?pos:camera.position,r=[rel.x,rel.y,rel.z],pp=[c0.x,c0.y,c0.z];
    if(fl||RAIN>0){
      for(let i=0;i<cn;i++)for(let a=0;a<3;a++){let o=sOff[i*3+a]+r[a]*dt;const h=SB[a];if(o>h)o-=2*h;else if(o<-h)o+=2*h;sOff[i*3+a]=o;
        const w=pp[a]+o;sBuf[i*6+a]=w;sBuf[i*6+3+a]=w-r[a]/rl*len;}
      sGeo.attributes.position.needsUpdate=true;sGeo.setDrawRange(0,cn*2);
-     sMat.opacity=RAIN>0?(POST.on?.62:.3)*RAIN:(fl?Math.max(.04,Math.min(.55,(S.speed-125)/170))+close*.15+(S.ev==='over'?.15:0):0);
+     sMat.opacity=RAIN>0?(POST.on?.62:S.lvN>30&&fl?.44:.3)*RAIN:(fl?Math.max(.04,Math.min(.55,(S.speed-125)/170))+close*.15+(S.ev==='over'?.15:0):0);
    }else sMat.opacity=0;}
   /* lightning */
   if(RAIN>.5&&S.mode!=='intro'){boltNext-=rdt;if(boltNext<=0){strike();boltNext=4+Math.random()*7;}}
@@ -5344,6 +5842,6 @@ function dbgFrame(now,raw){
 }
 
 requestAnimationFrame(frame);
-window.__game={gt:()=>GT,PT,BR,DARK,gateK,lvSky,MUSIC,jobAdd,boxDist,FLEET,SC,SCENES,plane,camera,MUS,A,orbs,VOX,RADIO,TALKS,GD,REEL,keys,TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
+window.__game={gt:()=>GT,PT,BR,DARK,STM,ROS,gateK,lvSky,MUSIC,jobAdd,boxDist,FLEET,SC,SCENES,plane,camera,MUS,A,orbs,VOX,RADIO,TALKS,GD,REEL,keys,TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
   META,LV,LEVELS,homeShow,sceneStart,sceneStop,lvEnd,get P(){return P;},setP:o=>{P=o;},openDraft,pickPerk,passGate,rollCache,crash,endRun,H,REELQ,goldR,caches,layoutLeg,rankOf,gN,boxDist,helis,RNG,seedRun,course:()=>course,rec:{REC,encode:recEncode,decode:recDecode},CLIP,clipStart,bestMoment,STAT,track};
 })();

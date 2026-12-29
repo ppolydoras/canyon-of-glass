@@ -13,7 +13,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, '../
 sys.path += glob.glob(M + 'venv/lib/python3*/site-packages')   # where kokoro-onnx was installed
 from kokoro_onnx import Kokoro
 from kokoro_onnx.tokenizer import Tokenizer
-VOICE = {'Ines': ('af_heart', 'en-us', 1.0), 'Rosa': ('bf_isabella', 'en-gb', .95), 'Ines 2': ('af_heart', 'en-us', .92), 'Story': ('bm_george', 'en-gb', .84), 'Halden': ('af_sarah', 'en-us', .84)}
+VOICE = {'Ines': ('af_heart', 'en-us', 1.0), 'Rosa': ('bf_isabella', 'en-gb', .95), 'Ines 2': ('af_heart', 'en-us', .92), 'Story': ('bm_george', 'en-gb', .84), 'Halden': ('af_sarah', 'en-us', .84),
+         'Marco': ('am_michael', 'en-us', 1.04), 'Jun': ('am_puck', 'en-us', .94), 'Ada': ('bf_emma', 'en-gb', 1.0), 'Leo': ('am_fenrir', 'en-us', 1.06)}
 SHOUT = {'ahead', 'behind', 'clock', 'last'}   # said faster
 rng = np.random.default_rng(5)
 def f(x, sr, kind, hz, o=2): return sosfilt(butter(o, hz, kind, fs=sr, output='sos'), x)

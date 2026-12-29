@@ -22,11 +22,18 @@ FluidR3 sound set, and ffmpeg). It writes music/<name>.mp3:
   night4
   race5   against a pilot at night; race6 for the last gates, one tone higher
   race6
+  gale1   the same steps for the storm, levels 31 to 40: thunder that rolls, strings that shake, and a guitar full of echo that
+  gale2   comes nearer: somebody is on the old radio
+  gale3
+  gale4
+  race7   against a pilot in the storm; race8 for the last gates, one tone higher
+  race8
   win     a level is done
   open    the scene before level 1, on the scene's own clock: synthesizers, slow, in a very large room
   party   the scene after level 10, on the scene's own clock: a feast, and then the machines
   dusk    the scene after level 20, on the scene's own clock: a goodbye, a lesson, a piano in the rain, and the night
   storm   the scene after level 30, on the scene's own clock: the lights go out, an empty room, a machine that learns a voice, and the storm
+  dawn    the scene after level 40, on the scene's own clock: a piano, a radio, and the whole orchestra with the sun
 """
 import sys
 from syn import *
@@ -147,7 +154,7 @@ def flight(name,bpm,plan,key=0,lufs=-14,rate='112k'):
     """One loop. plan: a word for every four bars, each letter an instrument:
     q bass and damped guitars, g guitars, o guitars wide open, h soft horns, t the tune on trumpets, u the same a fourth higher, x trombones low,
     s guitars sing the tune, r running strings, c choir holds, C choir sings, m timpani, w sirens, n the tune on a guitar full of echo, a a synthesizer that
-    walks through the chord, p a copy of the tune, one beat later, d a deep synthesizer and the dark chords, b a great bell; then the drums, and * for a crash"""
+    walks through the chord, p a copy of the tune, one beat later, d a deep synthesizer and the dark chords, b a great bell, v strings that shake, l thunder; then the drums, and * for a crash"""
     tempo(bpm); n=4*len(plan); L=n*BAR; b=Band(L+6); M=b.M
     for k in range(n):
         w,dr=plan[k//4].split(':'); t0=k*BAR; r=k%4; up=5 if 'u' in w else 0; ch=[m(x)+key+up for x in (DARK if 'd' in w else CHORDS)[r]]; tune=row_notes(RIDE[r],t0,E,key+up,116,5.6)
@@ -178,6 +185,9 @@ def flight(name,bpm,plan,key=0,lufs=-14,rate='112k'):
         if 'p' in w:
             for t,d,q,v in tune:
                 N=int((d+.08)*SR); x=np.arange(N)/SR; f=hz(q+12)*(1+.004*np.sin(2*np.pi*6*x)); y=lp(np.sign(np.sin(2*np.pi*np.cumsum(f)/SR)+.35)+np.sign(np.sin(2*np.pi*np.cumsum(f*1.006)/SR)),2900)*env(N,.004,1,.7,.06); M.add('arp',t+DQ,y*.085,1,.55)
+        if 'v' in w: b.str+=[(t0+z*E/4,E*.24,q+o,int(58+22*(z%24)/24+(16 if r==3 else 0))) for z in range(48) for q in(ch[z//24]+24,ch[z//24]+31) for o in(0,12)]
+        if 'l' in w and r%4==1:
+            nn=int(2.6*BAR*SR); x=np.arange(nn)/SR; z=np.stack([lp(rng.normal(size=nn),150,2)+.35*lp(rng.normal(size=nn),420) for _ in 'ab'],1); sh=np.interp(x,[0,.05,.5,.9,1.3,2.1,2.6*BAR],[0,1,.45,.8,.35,.3,0])*(1+.4*np.sin(2*np.pi*3.1*x+k)); M.add('fx',t0+(k%3)*DQ,z*sh[:,None]*.5)
         if 'w' in w and r==0:
             x=np.arange(int(4*BAR*SR))/SR; f=520+170*np.sin(2*np.pi*x/(4*DQ)); M.add('fx',t0,lp(np.tanh(np.sin(2*np.pi*np.cumsum(f)/SR)*3),1600)*env(len(x),1.2,9,1,1.2)*.035,1,-.4)
         if r==3 and dr.strip('*') not in('-','soft'): b.fill(t0,3 if k%8==3 else 2)
@@ -199,7 +209,13 @@ FLY={'fly1':(100,['q:soft*','qh:soft','qgh:soft','qghr:toms'],0,-17.5),
  'night3':(120,['dscb:war*','dgxcm:half*','dgtmb:toms*','dgxrcm:war*'],-4,-13.5),
  'night4':(132,['dgxCmb:war*','dogtm:double*','dgxCmwb:war*','dgtrCm:double*'],-4,-12),
  'race5':(138,['doxmb:war*','dgxcp:toms*','doxcmb:war','dgtrmp:double*'],-4,-13.5),
- 'race6':(152,['dgtrCm:double*','doxCmwb:war*','dgtrCmp:double*','duorCmb:double*'],-2,-12)}
+ 'race6':(152,['dgtrCm:double*','doxCmwb:war*','dgtrCmp:double*','duorCmb:double*'],-2,-12),
+ 'gale1':(92,['dqvl:half*','dqnl:half','dqnvl:toms','dqnhr:half*'],-5,-17.5),
+ 'gale2':(104,['dgnl:toms*','dgxvl:half*','dgnhv:toms','dgxrl:war*'],-5,-15),
+ 'gale3':(116,['dgxml:war*','dgtnv:toms*','dsxcml:war*','dgtrmv:double*'],-5,-13.5),
+ 'gale4':(128,['dgtrCml:double*','dgxsCmb:war*','dotrCmv:double*','dgtrCmbl:war*'],-5,-12),
+ 'race7':(140,['doxmvl:war*','dgtcp:double*','doxcml:war*','dgtrmpv:double*'],-5,-13.5),
+ 'race8':(156,['dgtrCmv:double*','doxCmwl:war*','dgtrCmp:double*','duorCmbv:double*'],-3,-12)}
 def win():   # the last bar of the opera, and the hall stands up
     tempo(138); b=Band(9); M=b.M; k0=2
     for k,r in enumerate(MAJOR[:2]):
@@ -486,7 +502,77 @@ def storm():   # the times are those of SCENES.s30 in game.js: the lights go out
     x=np.arange(len(y))/SR; y+=rain(len(y),x,[12.6,13.4,29.0,29.6,42.8,43.6,66.8,67.6,81.0,81.6,90,91],[0,.45,.45,.12,.12,1.1,1.1,.8,1.1,.45,.45,0],44,80)+wind(X,.035)*np.interp(x,[0,1.6,10.9,11.2,13,14,42.6,43.4,58,66,68,77,81.3,81.8,91],[0,.4,.8,1.6,1.3,.25,.2,2.0,2.0,1.3,1.8,1.8,1.6,.3,.3])[:,None]
     g=np.interp(x,[0,11.15,11.3,13,13.3,29.3,29.5,42.9,43.1,58.2,59,66.3,66.4,67.3,67.9,77.3,77.4,81.25,82.0,83.2,85,89.6,90.8],[.9,.95,.8,.9,1,1,.8,.95,.9,.9,.95,1,1,.9,1,1,.92,.92,.42,.42,1,1,0]); y=np.tanh(y*g[:,None]*.9)*1.05
     r=once(y[:int((T+.12)*SR)],OUT+'storm.mp3',-15,.3,'112k'); print('storm:',T); return r
+def dawn():   # the times are those of SCENES.s40 in game.js: above the storm, a field with birds, an old radio, the lights, and one morning
+    T=111.0; X=T+3; M=Mix(X); low=[];cho=[];org=[];keys=[];horn=[];trem=[];pno=[]
+    def line(L,g=.1,**k):
+        for a in L: M.add('cs',a[0],cs(a[1],a[2],**{**k,**(a[3] if len(a)>3 else {})}),g)
+    def drum(a,v=1): M.add('hit',a,boomhit(v)); M.add('hit',a,lp(kick(v),160)*.8)
+    # above the clouds: Jun's song again, but now somebody plays it slowly and is not sad
+    M.add('pad',.6,pad(['B0','F#1','B1','D2'],7.2,360,2.4,2.0),.8); M.add('pad',7.2,pad(['G0','D1','B1','F#2'],6.6,480,1.4,1.2),.85)
+    for a,q,v in((2.3,'F#4',50),(3.75,'D4',42),(4.5,'E4',46),(5.25,'C#4',42),(6.7,'D4',48),(8.15,'B3',44)): pno.append((a,3.2,q,v))
+    for a,q in((2.32,'B1'),(4.52,'A1'),(6.72,'G1'),(8.95,'G1'),(11.2,'A1')): pno+=[(a,3.6,q,40),(a+.72,2.8,m(q)+19,34)]
+    line([(7.4,['G2','D3','F#3'],3.6),(10.9,['A2','E3','G3','C#4'],2.6)],.10,peak=2300,a=1.3,d=2.4,r=1.4); M.add('bell',7.7,bell('F#5',5),.08,.5); M.add('bell',9.0,bell('A5',5),.08,-.5)
+    horn+=[(8.95,.92,'D4',78),(9.9,.34,'B3',70),(10.22,.62,'D4',80),(10.84,2.2,'F#4',90)]; drum(8.95,.5)
+    # she waves
+    line([(13.4,['D2','A2','F#3','A3','D4'],3.6),(17.0,['G2','D3','B3','D4'],3.5)],.115,peak=2500,a=.7,d=2.6,r=1.6); M.add('pad',13.4,pad(['D1','A1','D2'],7.4,420,.8,1.4),.8)
+    pno+=[(13.5,3,'D2',46),(14.2,3,'A3',40),(15.2,1.4,'F#4',62),(15.55,1.2,'A4',58),(15.9,1.2,'F#4',54),(16.25,2.2,'D5',64),(17.05,3,'G2',46),(17.75,3,'D4',40),(18.4,1.2,'B4',56),(19.1,2.4,'A4',52)]
+    for i,q in enumerate(('A5','D6','F#6','D6','A5','D6')): M.add('bell',15.2+i*.34,bell(q,2.6),.055,.6-1.2*(i%2))
+    # you do not
+    M.add('pad',20.5,pad(['A#0','F1','A1'],4.2,300,.4,1.0),.95); line([(20.6,['A#1','F2','E3'],3.0)],.095,peak=1000,a=.3,d=1.6,r=1.2); drum(20.6,.7); pno.append((21.0,3.4,'E4',36)); M.add('hb',21.4,lp(kick(.7),110)); M.add('hb',22.3,lp(kick(.7),110)); M.add('hb',23.2,lp(kick(.7),110))
+    # but you stay: the tune, in major, two horns side by side
+    line([(24.2,['D2','A2','D3','F#3','A3'],3.4)],.14,peak=3000,a=.4,d=2.4,r=1.4); M.add('pad',24.2,pad(['D1','A1','D2'],3.6,600,.4,1.2),.9); drum(24.2,.7); cho+=[(24.4,3.0,q,66) for q in('D4','F#4','A4')]
+    horn+=[(a,d,q+o,v) for a,d,q,v in((24.4,.60,m('F#4'),92),(25.0,.24,m('D4'),82),(25.24,.44,m('F#4'),94),(25.68,1.9,m('A4'),102)) for o in(0,-5)]
+    # the field, cold and still. then birds
+    M.add('pad',27.3,pad(['E1','B1','F#2'],7.2,300,1.2,1.4),.75); M.add('pad',34.0,pad(['C1','G1','D2','B2'],6.8,380,1.0,1.4),.7); trem+=[(27.8+i*.1,.1,q,int(16+.2*i)) for i in range(60) for q in('F#5','B5')]
+    for i in range(26): a=29.2+i*.17+rng.uniform(-.03,.03); M.add('seq',a,pluck(['B4','D5','F#5','A5','B5','D6','F#6','E6'][(i*5)%8],.14,3200,.03,6),.34*np.sin(np.pi*min(1,(i+1)/26))+.05,-.9+1.8*i/26)
+    pno+=[(30.4,4,'G4',38),(31.6,3,'F#4',36),(32.8,3,'B3',36),(34.9,3.2,'C2',38),(35.4,3,'G3',34),(36.0,3,'E4',46),(36.8,3,'D4',42),(37.5,2.4,'B4',44)]; M.add('bell',35.25,bell('B5',3),.05,.4)
+    # the radio: one heart. nobody answers. and then, one after the other, four more
+    M.add('pad',40.2,pad(['B0','B1'],6.2,190,1.0,.4),.6); AN=[41.9,46.2,49.9,52.3,54.7]
+    for i in range(3): M.add('hb',41.9+i*.93,lp(kick(.75-.12*i),110)*1.2)
+    V=[['B1','F#2'],['B1','F#2','D3','A3'],['G1','D2','B2','F#3','A3'],['A1','E2','C#3','E3','B3','C#4']]
+    for i,a in enumerate(AN[1:]):
+        d=(AN[i+2] if i<3 else 57.7)-a; line([(a,V[i],d+.2)],.085+.016*i,peak=1300+650*i,a=.25,d=2.4,r=.8); M.add('pad',a,pad(V[i][:2],d+.3,300+110*i,.2,.6),.8); drum(a,.45+.13*i)
+        M.add('bell',a,bell(['B4','D5','F#5','A5'][i],4),.07,(-.5,.5,-.3,.3)[i]); pno.append((a+.02,3,['B2','D3','G2','A2'][i],44+4*i))
+        if i: cho+=[(a,d+.1,q,48+9*i) for q in V[i][-(1+i):]]
+        n=int(d/.31)
+        for z in range(n): M.add('seq',a+z*.31,pluck(m(['B2','F#3','B3','F#3','D4','B3','F#3','D3'][z%8]),.22,900+350*i,.05,8),.22+.16*i,.5 if z%2 else -.5)
+        for z in range(max(1,int(d/.62))): M.add('hb',a+z*.62,lp(kick(.55+.12*i),110)*1.15)
+    # one window, one street, and the whole city
+    M.add('pad',57.5,pad(['B0','F#1'],5.0,260,.3,.6),.8); M.add('bell',58.6,bell('F#5',5),.15); pno+=[(58.6,3,'F#4',60),(58.62,3,'B2',46)]; line([(58.6,['B2','F#3'],2.0)],.08,peak=1700,a=.05,d=1.6,r=.8)
+    M.add('bell',60.4,bell('A#5',5),.14,-.4); M.add('bell',60.5,bell('B5',5),.12,.4); drum(60.4,.8); line([(60.4,['E2','B2','F#3','G#3'],2.1)],.13,peak=2600,a=.15,d=1.8,r=.6); cho+=[(60.4,2.0,q,70) for q in('G#3','B3','E4')]; M.add('fx',60.9,riser(1.5,.24))
+    for a,d,q in((62.4,2.9,['B1','F#2','B2','D#3','F#3','B3']),(65.3,2.8,['G#1','D#2','B2','D#3','F#3','C#4'])):
+        drum(a,1.25); M.add('cy',a,crash(.8)); line([(a,q,d)],.165,peak=4400,a=.2,d=2.4,r=.9); org+=[(a,d,x,84) for x in q]; cho+=[(a,d,m(x)+12,86) for x in q[2:]]; M.add('pad',a,pad(q[:3],d,900,.2,.7),.8); low+=[(a,d*.95,x,84) for x in q[:2]]
+    for z in range(36): M.add('seq',62.4+z*.155,pluck(m('B2' if z<19 else 'G#2')+[0,7,12,16,19,24,19,16][z%8],.3,3000+40*z,.08,8),.46,.5 if z%2 else -.5)
+    horn+=[(62.5,.60,'D#4',94),(63.1,.22,'B3',84),(63.32,.44,'D#4',96),(63.76,1.4,'F#4',104),(65.3,.60,'F#4',98),(65.9,.22,'D#4',88),(66.12,.44,'F#4',100),(66.56,1.4,'B4',108)]
+    # the empty hooks, and steps: twenty of them, louder and louder, until the doors are open
+    w=.62; M.add('pad',68,pad(['F#0','F#1','C#2'],7.2,330,.4,.6),.85)
+    for i in range(20):
+        a=68+i*w; v=.32+.042*i; drum(a,v*.75); M.add('hit',a,tom('E2' if i%2 else 'B1',v*.75),.7); M.add('seq',a,snare(.30*v+.012*i)*.8); M.add('seq',a+w*2/3,snare(.16*v+.012*i)*.8)
+        for z in range(3): M.add('seq',a+z*w/3,pluck(['F#2','F#2','C#3','F#2'][i%4],.17,700+75*i,.05,8),.5+.02*i,.4 if z%2 else -.4)
+    pno+=[(68.8,3,'C#5',46),(69.7,3,'A#4',42),(70.9,3,'B4',44),(72.1,3,'F#4',42)]; trem+=[(71+i*.1,.1,q,int(16+.72*i)) for i in range(94) for q in(('F#4','A#4','C#5') if i<42 else ('F#4','C#5','E5'))]
+    drum(75.0,1.1); line([(75.1,['F#1','C#2','F#2','A#2','C#3'],2.7),(77.8,['F#1','C#2','F#2','B2','E3'],2.5)],.15,peak=2900,a=.5,d=2.2,r=.4); low+=[(t,d,q+o,82+3*i) for i,(t,d,q,v) in enumerate(row_notes(MAJOR[0],75.25,.56,7)) for o in(-12,-24)]; M.add('fx',78.9,riser(1.45,.34))
+    org+=[(77.8,2.5,q,74) for q in('F#1','F#2','C#3')]
+    # they fly: the whole orchestra, wide and slow
+    tempo(60/(3.1/4)); b=Band(X); F=b.M
+    for k in(0,1): tutti(b,80.4+k*BAR,k); F.add('cy',80.4+k*BAR,crash(1.3-.3*k)); F.add('hit',80.4+k*BAR,boomhit(1.2))
+    F.add('fx',85.1,riser(1.5,.4)); b.timp+=[(85.2+i*.07,.08,'F#2',int(60+58*i/20)) for i in range(20)]
+    # the roofs, the six, and the city: now with drums and guitars. eight bars, up to the moment when they part
+    tempo(60/(13.9/32))
+    for k,(r,sh) in enumerate(((0,0),(1,0),(0,5),(1,5),(0,0),(1,0),(1,5),(2,0))): tutti(b,86.6+k*BAR,r,sh,band=True,k=k); F.add('cy',86.6+k*BAR,crash(1.2 if k%2==0 else .6)); F.add('hit',86.6+k*BAR,boomhit(.8 if k%4 else 1.3))
+    b.fill(86.6+3*BAR); b.fill(86.6+7*BAR,1); F.add('fx',99.0,riser(1.5,.45))
+    b.tpt+=[(100.5,3.0,q,116) for q in('B3','D#4','F#4','B4')]; b.brs+=[(100.5,3.2,q,114) for q in('B2','F#3','D#4','F#4','B4')]; b.tbn+=[(100.5,3.4,q,110) for q in('B1','F#2','B2')]; b.cho+=[(100.5,3.5,q,108) for q in('B3','D#4','F#4','B4','D#5')]; b.timp+=[(100.5,.6,'B1',120)]+[(101+i*.06,.07,'B1',int(100-1.5*i)) for i in range(44)]
+    for i in range(24): b.str.append((100.5+i*.13,.12,m(['B4','D#5','F#5','B5','F#5','D#5'][i%6]),int(104-2*i)))
+    gtr(F,100.5,'B1',3.2); F.add('bass',100.5,bass('B0',3.2,700,.6),.8); F.add('cy',100.5,crash(1.7)); F.add('hit',100.5,boomhit(1.6)); b.bel+=[(100.5+i*.45,2.6,q,100-8*i) for i,q in enumerate(('B4','F#5','D#5','B5','F#5','D#5'))]
+    y0=b.mix(); t0=np.arange(len(y0))/SR; y0*=np.interp(t0,[0,80.3,80.4,86.5,86.6,100.4,100.5,102.6,104.6,106.4,X],[0,0,1.16,1.08,.94,1.0,1.05,.75,.20,0,0])[:,None]
+    # the same machine, the same bird. and an eye
+    M.add('pad',104.0,pad(['B0','F#1','B1'],3.8,240,1.0,.12),.7); pno+=[(105.0,3,'F#4',42),(105.8,2.4,'D#4',38),(106.6,2.2,'B3',36)]; M.add('bell',105.05,bell('B5',4),.06,.4)
+    drum(107.7,1.5); M.add('pad',107.7,pad(['B0','C1','F#1'],3.6,330,.02,.8),1.1); line([(107.7,['B0','C2','F2','B2'],3.0)],.15,peak=1500,a=.02,d=2.4,r=.6); trem+=[(107.7+i*.1,.1,q,int(46-1.0*i)) for i in range(30) for q in('B5','C6')]
+    for i in range(4): M.add('hb',108.6+i*.6,lp(kick(.95),110)*1.4)
+    y=night(M,X,low,cho,org,keys,horn,trem,.155); K=lp(gm(0,pno,X),3300,1); K=K+np.roll(K,int(.021*SR),0)*.22; K*=np.interp(np.arange(len(K))/SR,[0,40,41,X],[1.7,1.7,1,1])[:,None]; y+=K*5.2+verb(K,5.5,2600)*3.6
+    x=np.arange(len(y))/SR; y+=rain(len(y),x,[40.2,41.0,56.8,58.2,60],[0,.42,.34,.10,0],41,56)+wind(X,.035)*np.interp(x,[0,1.6,7.2,8.8,12.9,13.6,23.8,24.4,26.9,27.6,33.5,40,41,68,75,76.5,80.4,104,105,111],[0,1.0,1.1,1.6,1.3,.5,.5,1.2,1.2,.8,.6,.5,0,0,0,.7,0,0,.5,.3])[:,None]
+    g=np.interp(x,[0,13.2,40.2,40.8,57.4,58,68,75,80.2,80.45,104,104.6,107.55,107.7,110.2,111],[.9,.95,.95,.85,.95,.95,.95,1,1.05,.6,.6,.9,.9,1,.95,0]); y=np.tanh(y*g[:,None]*.9)*1.05
+    r=once((y+y0)[:int((T+.12)*SR)],OUT+'dawn.mp3',-14.5,.3,'112k'); print('dawn:',T); return r
 if __name__=='__main__':
-    for n in sys.argv[1:] or ['far',*FLY,'win','open','party','dusk','storm']:
+    for n in sys.argv[1:] or ['far',*FLY,'win','open','party','dusk','storm','dawn']:
         if n in FLY: a=FLY[n]; flight(n,a[0],a[1],a[2],a[3])
-        else: {'far':far,'open':opening,'win':win,'party':party,'dusk':dusk,'storm':storm}[n]()
+        else: {'far':far,'open':opening,'win':win,'party':party,'dusk':dusk,'storm':storm,'dawn':dawn}[n]()
