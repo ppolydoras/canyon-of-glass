@@ -482,7 +482,13 @@ body.end #radio{top:auto;bottom:calc(2.5vh + env(safe-area-inset-bottom,0px));ma
 .lvl .chips{margin-top:0}
 @media (max-width:1100px){.lvbar{gap:12px;padding:7px 14px 8px}.lvbar b,.lvbar em{font-size:24px}.lvbar .g i{width:15px;height:11px}.lvbar .g{gap:4px}}
 /* scenes */
-#cap{position:fixed;left:0;right:0;bottom:calc(9vh + 5vh);z-index:3;padding:0 20px;text-align:center;font:700 clamp(28px,4.6vw,58px)/1.05 var(--display);letter-spacing:.01em;color:#fff;text-shadow:0 2px 22px rgba(0,0,0,.85);pointer-events:none;opacity:0;transition:opacity .45s;text-wrap:balance}
+#cap{position:fixed;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;padding:0 5vw;pointer-events:none;opacity:0;transition:opacity .5s}
+#cap.on{opacity:1;transition:opacity .9s}
+#cap p{margin:0;text-align:center;font:700 clamp(34px,7.4vw,112px)/1.04 var(--display);letter-spacing:.02em;text-transform:uppercase;color:#fff;text-shadow:0 0 60px rgba(0,0,0,.9),0 3px 26px rgba(0,0,0,.8);text-wrap:balance}
+#cap.low{align-items:flex-end;padding-bottom:calc(9vh + 4vh)}#cap.low p{font-size:clamp(28px,5vw,72px)}
+#cap.on p{animation:tell 5s cubic-bezier(.2,.7,.3,1) both}
+@keyframes tell{from{transform:scale(1.09);letter-spacing:.09em}to{transform:none;letter-spacing:.02em}}
+@media (prefers-reduced-motion:reduce){#cap.on p{animation:none}}
 body.end #radio{bottom:calc(9vh + 5vh);font-size:clamp(17px,2vw,24px);max-width:min(80vw,640px)}
 /* in a race the bar says how far away Pilot 2 is, which takes more room than a clock */
 .lvbar.race em{font-size:22px;min-width:12ch}.lvbar.race .g i{width:17px}
@@ -501,3 +507,4 @@ body.end #radio{bottom:calc(9vh + 5vh);font-size:clamp(17px,2vw,24px);max-width:
   html:not(.film) .lvl #levelBtn{left:auto;right:calc(max(16px,env(safe-area-inset-right,0px)) + 52px)}
   html:not(.film) .lvl .chips{margin-top:52px}
   html:not(.film) .lvl .hint{bottom:calc(72px + env(safe-area-inset-bottom,0px))}}
+.srow{display:flex;flex-wrap:wrap;gap:6px}

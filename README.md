@@ -36,6 +36,8 @@ Play it at https://canyonofglass.com/
 - `move.js`: takes visitors and their saved progress from the old address (GitHub Pages) to canyonofglass.com. `MOVED` in its first lines is the switch; it has been on since 26 December 2026.
 - `404.html` and `_redirects`: the page for wrong links, and the rule that sends `canyonofglass.com/canyon-of-glass/…` to the same page without that folder. Cloudflare Pages publishes `main` at canyonofglass.com; GitHub Pages must stay on, because it serves the old address.
 - `game.js`: the game. The posters on the billboards are drawn in code: change the list in `drawPosters` to change the city's adverts.
+- `music/`: the music, after Wagner's *Ride of the Valkyries* (in the public domain). `tools/music/ride.py` makes it with numpy, scipy, ffmpeg and timidity with the FluidR3 sounds (MIT).
+- `voice/`: every spoken line as a small file, named after its words. After changing a line between the `<spoken>` marks in `game.js`, run `python3 tools/voice/voice.py` (Kokoro voices, Apache 2.0, on your own computer) and `node tools/voice/lines.js --check`. A line without a file is only shown as text.
 - `stats.html`: the play statistics page (totals only), at https://canyonofglass.com/stats.html
 - `manifest.webmanifest`, `icon.svg`, `icon-*.png`: install to home screen.
 - `og.jpg`: the picture shown when a link to the game is shared.

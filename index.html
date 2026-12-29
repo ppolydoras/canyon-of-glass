@@ -25,7 +25,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="style.css">
-<script>/* a first visit skips the menu and opens straight into flight */try{var m=JSON.parse(localStorage.getItem('cog-meta')||'null');if(!m||!m.runs)document.documentElement.classList.add('first');}catch(e){}</script>
+<script>/* on a first visit the title holds the screen while the city loads */try{var m=JSON.parse(localStorage.getItem('cog-meta')||'null');if(!m||!m.runs)document.documentElement.classList.add('first');}catch(e){}</script>
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -63,7 +63,7 @@
 <div id="paused" hidden>
   <b>Paused</b>
   <p id="pNote">The clock is stopped.</p>
-  <div class="row"><button id="resumeBtn" type="button">Resume</button><button id="againBtn" class="ghost" type="button" hidden>Start again</button><button id="quitBtn" class="ghost" type="button">End run</button></div>
+  <div class="row"><button id="resumeBtn" type="button">Resume</button><button id="againBtn" class="ghost" type="button" hidden>Start again</button><button id="quitBtn" class="ghost" type="button">End run</button><button id="pSnd" class="ghost" type="button">Sound on</button></div>
 </div>
 <div id="pops"></div>
 <div id="coach" aria-live="polite"></div>
@@ -126,7 +126,7 @@
       <div class="seg"><button type="button" id="helpOn" aria-pressed="true">On</button><button type="button" id="helpOff" aria-pressed="false">Off</button></div>
       <small id="helpNote"></small>
     </div>
-    <section id="sound"><span class="olbl">Story on the radio</span><button id="stRadio" class="swb" type="button" aria-pressed="true">Radio on</button></section>
+    <section id="sound"><span class="olbl">Sound</span><div class="srow"><button id="sndMute" class="swb" type="button">Sound on</button> <button id="sndMusic" class="swb" type="button">Music on</button> <button id="stRadio" class="swb" type="button" aria-pressed="true">Radio on</button></div></section>
     <div class="story pilot" id="plBox" aria-live="polite" hidden></div>
     <section id="hangar">
       <span class="olbl">Paint</span><div class="sw" id="paints"></div>

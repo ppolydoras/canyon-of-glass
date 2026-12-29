@@ -1088,12 +1088,13 @@ function strike(){dbgTag('lightning');
 }
 
 /* ---------- sound and music ---------- */
-const A={ctx:null,muted:false};
+const SND=load('cog-sound',{mute:false,music:true}),A={ctx:null,muted:SND.mute};   // what the player switched off stays off
 function initAudio(off){   // off: an offline context, used by film mode to record the sound on the film's own clock
   if(A.ctx)return;
   try{const C=window.AudioContext||window.webkitAudioContext;A.ctx=off||new C();}catch(e){A.ctx=null;return;}
   const c=A.ctx;A.master=c.createGain();A.master.gain.value=A.muted?0:.55;A.master.connect(c.destination);
   A.mus=c.createGain();A.mus.gain.value=.5;A.mus.connect(A.master);
+  if(!off){A.song=c.createGain();A.low=c.createBiquadFilter();A.low.type='lowpass';A.low.frequency.value=20000;A.low.Q.value=.4;A.duck=c.createGain();A.song.connect(A.low);A.low.connect(A.duck);A.duck.connect(A.master);A.vox=c.createGain();A.vox.connect(A.master);}
   const buf=c.createBuffer(1,c.sampleRate*2,c.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;A.buf=buf;
   const mk=(f,q)=>{const s=c.createBufferSource();s.buffer=buf;s.loop=true;const fl=c.createBiquadFilter();fl.type='bandpass';fl.frequency.value=f;fl.Q.value=q;
     const g=c.createGain();g.gain.value=0;s.connect(fl);fl.connect(g);g.connect(A.master);s.start();return {fl,g};};
@@ -1117,10 +1118,10 @@ function burst(f0,f1,dur,vol,delay){
 }
 function boom(){burst(1800,60,1.2,1);tone(90,.8,.6,'sine',30);}
 function thunder(delay){burst(500,50,3.2,.8,delay);burst(2200,120,.5,.45,delay);}
-function fanfare(d){[0,4,7,12].forEach((s,i)=>tone(523*Math.pow(2,s/12),.32,.18,'triangle',0,(d||0)+i*.08));}
+function fanfare(d){[0,4,7,12].forEach((s,i)=>tone(587.33*Math.pow(2,s/12),.32,.18,'triangle',0,(d||0)+i*.08));}
 function siren(){tone(520,.3,.13,'sawtooth',780);tone(520,.3,.13,'sawtooth',780,.36);}
 const KEYS=[0,3,-2,5,2];
-function keyRoot(){return 220*Math.pow(2,KEYS[S.sector%5]/12);}
+function keyRoot(){return FILM?220*Math.pow(2,KEYS[S.sector%5]/12):246.94*MUS.rate;}   // the music is in B minor, and the gates sing along
 function audioFrame(flying,boosting,close,ts){
   if(!A.ctx)return;const t=A.ctx.currentTime,k=flying?1:0,ff=.5+.5*ts;
   A.jet.fl.frequency.setTargetAtTime((420+S.speed*5.5)*ff,t,.12);A.jet.g.gain.setTargetAtTime(k*(S.ot>0?.015:.06+(boosting?.15:0)),t,.15);
@@ -1142,7 +1143,75 @@ function mn(t,dur,vol,hp){
   const c=A.ctx,s=c.createBufferSource();s.buffer=A.buf;const fl=c.createBiquadFilter();fl.type='highpass';fl.frequency.value=hp;
   const g=c.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);s.connect(fl);fl.connect(g);g.connect(A.mus);s.start(t,Math.random());s.stop(t+dur+.03);
 }
+/* the music: files made by tools/music/ride.py. A loop has LEAD seconds of music before the point where it starts and
+   after the point where it ends, so the seam cannot be heard. v: how loud. */
+const LEAD=.4,MUSIC={far:{loop:43.63636363636364,v:.8},punk:{loop:82.5,v:.8},open:{v:.72},party:{v:.72}};
+/* where in the punk loop a level begins, in bars of 1.875 s: at the riff, the higher tune, the drums, the guitars, the heavy part, or everybody */
+const BARS=[0,12,16,20,0,28,32,16,20,32];
+const MUS={cur:null,name:'',rate:1,wait:'',at:0,bytes:{},buf:{},busy:{},duck:0};
+/* files are fetched early; the sound itself can only be made after a click, a touch or a key */
+function musicFetch(n){if(!MUS.bytes[n])MUS.bytes[n]=fetch('music/'+n+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).catch(()=>{setTimeout(()=>{delete MUS.bytes[n];},8000);return null;});return MUS.bytes[n];}
+const decode=b=>new Promise((ok,no)=>A.ctx.decodeAudioData(b,ok,no));
+function musicReady(n){
+  if(MUS.buf[n]||MUS.busy[n]||!A.ctx)return;MUS.busy[n]=true;
+  musicFetch(n).then(b=>b&&decode(b.slice(0))).then(x=>{MUS.busy[n]=false;if(x)MUS.buf[n]=x;},()=>{MUS.busy[n]=false;delete MUS.bytes[n];});
+}
+function musicStop(fade,tape){
+  const c=MUS.cur;MUS.cur=null;MUS.name='';if(!c)return;const t=A.ctx.currentTime;
+  c.g.gain.cancelScheduledValues(t);c.g.gain.setValueAtTime(c.g.gain.value,t);c.g.gain.linearRampToValueAtTime(0,t+fade);
+  if(tape)c.s.playbackRate.setTargetAtTime(.2,t,fade*.45);   // the tape runs out
+  try{c.s.stop(t+fade+.05);}catch(e){}
+}
+/* plays a piece from the given second on; false while its file is on the way */
+function music(n,at,fade,rate){
+  const M=MUSIC[n];if(!MUS.buf[n]){musicReady(n);return false;}
+  musicStop(fade);const c=A.ctx,t=c.currentTime,s=c.createBufferSource(),g=c.createGain();s.buffer=MUS.buf[n];s.playbackRate.value=rate;
+  if(M.loop){s.loop=true;s.loopStart=LEAD;s.loopEnd=LEAD+M.loop;}
+  g.gain.setValueAtTime(fade>.05?0:M.v,t);if(fade>.05)g.gain.linearRampToValueAtTime(M.v,t+fade);
+  s.connect(g);g.connect(A.song);s.start(t,(M.loop?LEAD:0)+at);MUS.cur={s,g};MUS.name=n;MUS.rate=rate;return true;
+}
+/* which piece belongs to this moment, and how clear it sounds: behind a wall on the pause and upgrade screens, dull for a moment after a crash */
+function songFrame(){
+  if(!A.ctx||!A.song)return;const c=A.ctx,t=c.currentTime,m=S.mode,air=m==='fly'||m==='crash'||m==='rewind';
+  let n=m==='scene'?SC.on.music:m==='end'?'':air?(S.free?'far':'punk'):m==='replay'?'punk':'far';
+  if(!SND.music)n='';
+  if(air&&S.lost){if(MUS.cur&&MUS.name==='punk')musicStop(1.5,true);n='';}
+  const key=n&&(n+(n==='punk'?S.runId:n==='open'||n==='party'?SC.run:''));
+  if(!n){if(MUS.cur)musicStop(1);MUS.key='';}
+  else if(MUS.key!==key){
+    const late=m==='scene'?SC.t:0;
+    if(n===MUS.name&&n==='far')MUS.key=key;
+    else if(music(n,n==='punk'&&S.lv?BARS[(S.lvN-1)%10]*1.875:late,m==='scene'&&late<.5||n==='punk'&&MUS.name==='open'?.02:n==='punk'?.25:1.6,n==='punk'&&S.lv&&S.lv.race?1.0595:1))MUS.key=key;
+    else if(MUS.cur&&MUS.name!==n)musicStop(1);
+  }
+  const f=air&&(S.paused||S.draft)?460:m==='crash'?500:m==='rewind'?900:air&&focusing?1500:20000;A.low.frequency.setTargetAtTime(f,t,f<5000?.06:.18);
+  MUS.duck=Math.max(0,MUS.duck-(t-(MUS.t||t)));MUS.t=t;
+  A.duck.gain.setTargetAtTime((air&&(S.paused||S.draft)?.6:1)*(MUS.duck>0?m==='scene'?.6:.36:1),t,MUS.duck>0?.07:.35);
+}
+function setSound(k,v){SND[k]=v;store('cog-sound',SND);A.muted=SND.mute;if(A.master)A.master.gain.value=A.muted?0:.55;renderSound();}
+function renderSound(){
+  const m=$('sndMute'),u=$('sndMusic'),p=$('pSnd');m.textContent=SND.mute?'Sound off':'Sound on';m.setAttribute('aria-pressed',SND.mute?'false':'true');u.textContent=SND.music?'Music on':'Music off';u.setAttribute('aria-pressed',SND.music?'true':'false');p.textContent=SND.mute?'Sound off':'Sound on';
+}
+/* the first touch, click or key anywhere turns the sound on, since browsers wait for one */
+const WAKES=['pointerup','touchend','click','keydown'];
+function wake(){if(FILM)return;initAudio();if(A.ctx&&A.ctx.state==='suspended'&&!document.hidden)A.ctx.resume();if(A.ctx){if(!LV.seen.includes('open'))musicReady('open');musicReady('far');musicReady('punk');}if(A.ctx&&A.ctx.state==='running')WAKES.forEach(e=>window.removeEventListener(e,wake,true));}
+WAKES.forEach(e=>window.addEventListener(e,wake,true));
+document.addEventListener('visibilitychange',()=>{if(A.ctx&&!FILM)document.hidden?A.ctx.suspend():A.ctx.resume();});
+/* the voices: one file for every line, made by tools/voice/voice.py and named after its words */
+const VOX={buf:{},cur:null};
+function vKey(t){let h=2166136261;for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return (h>>>0).toString(16).padStart(8,'0');}
+function vLoad(who,t){const k=vKey(who+'|'+t);return VOX.buf[k]||(VOX.buf[k]=fetch('voice/'+k+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).catch(()=>{delete VOX.buf[k];return null;}));}
+function vStop(){VOX.id=(VOX.id|0)+1;const c=VOX.cur;VOX.cur=null;MUS.duck=0;if(c){const t=A.ctx.currentTime;c.g.gain.setTargetAtTime(0,t,.03);try{c.s.stop(t+.2);}catch(e){}}}
+/* speaks a line; tell(seconds) hears how long it is */
+function speak(who,t,tell){
+  vStop();const id=VOX.id,from=performance.now();if(!A.ctx||!A.vox)return;
+  vLoad(who,t).then(b=>b&&decode(b.slice(0))).then(x=>{
+    if(!x||VOX.id!==id||performance.now()-from>1800||A.ctx.state!=='running')return;
+    const s=A.ctx.createBufferSource(),g=A.ctx.createGain();s.buffer=x;g.gain.value=who==='Story'?1.15:1.25;s.connect(g);g.connect(A.vox);s.start();VOX.cur={s,g};MUS.duck=x.duration-(who==='Story'?1.2:.1);if(tell)tell(x.duration);
+  },()=>{});
+}
 function musicFrame(){
+  if(!FILM){songFrame();return;}
   if(!A.ctx||S.mode!=='fly'||S.paused)return;const c=A.ctx;
   const bpm=100+Math.min(8,S.sector)*4+(S.feverOn?10:0)+(S.ev?6:0),spb=60/bpm/4;
   if(MU.next<c.currentTime)MU.next=c.currentTime+.05;
@@ -1371,7 +1440,7 @@ const keys={};
 const typing=e=>!!(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'||e.target.tagName==='SELECT'));
 window.addEventListener('keydown',e=>{if(typing(e))return;keys[e.code]=true;
   if(e.code==='KeyI')S.invert=!S.invert;
-  if(e.code==='KeyM'){A.muted=!A.muted;if(A.master)A.master.gain.value=A.muted?0:.55;}
+  if(e.code==='KeyM')setSound('mute',!SND.mute);
   if(S.draft){const m=/^(?:Digit|Numpad)([123])$/.exec(e.code);if(m){const c=$('cards').children[+m[1]-1];if(c)c.click();e.preventDefault();}}
   if(S.mode==='fly'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();});
 window.addEventListener('keyup',e=>{keys[e.code]=false;});
@@ -1578,26 +1647,44 @@ function storyStart(opts){
   const L=S.lv;S.story=L&&STORY.on?{no:Math.floor((S.lvN-1)/10)+1,who:L.who||'Ines',r:L}:null;
   boardsOff();setSigns(S.story?S.story.no:0);if(!L)return;
   pilot2Tag.userData.say('Pilot 2');
-  RADIO.said={};if(S.story)(L.off||[]).forEach(t=>RADIO.q.push({t}));
+  RADIO.said={};
+  if(S.story){
+    const o=(L.off||[]).filter(t=>!HEARD.has(t));
+    if(!o.length||LV.t>0&&S.lvN===LV.n+1)RADIO.q.push({t:pick('again'),ttl:14});else o.forEach(t=>RADIO.q.push({t}));
+    if(L.after&&!LV.seen.includes(L.after))musicFetch(SCENES[L.after].music);
+    /* what will be said in this level is fetched now, so the voice comes with the words */
+    const w=S.story.who;[...(L.off||[]),...(L.talk||[]).filter(t=>!HEARD.has(t)),...['crash','up','end','lost'].map(k=>L[k]).filter(Boolean)].forEach(t=>vLoad(w,t));for(const k in TALKS)vLoad('Ines',bag(k));
+  }
   if(L.last){seedRun(LAST.seed);wallSet(true);envGo(LASTSKY,true);}
   if(L.race)S.p2={c:RACES[L.race-1],v:0,tm:0,tape:[],told:false,fin:false,L:[],i:-1,d:0,end:1e9,gap:0,h:0,b:0,p:0,off:0,up:0,side:8,first:false,over:false,won:false,cut:false,in:false,slow:false,log:[],pa:0,pv:112,fresh:true,back:0};
   if(S.p2){const q=S.p2;q.d=q.gap=q.lead=q.c.lead||P2LEAD;q.gates=L.g;}
 }
 /* the radio: one line at a time, and only in a quiet moment: no tip or banner on screen, no corner close by, time on the
    clock. A line with a limit (ttl, in seconds) is dropped when no such moment comes in time. */
-const RADIO={q:[],cur:null,t:0,busy:0,quiet:0,err:0,said:{}},radioEl=$('radio');
+const RADIO={q:[],cur:null,t:0,busy:0,quiet:0,err:0,gap:0,said:{}},radioEl=$('radio');
+/* short lines for what just happened: each kind is a bag that is emptied before it is filled again */
+const BAG={},HEARD=new Set();
+function bag(k){if(!BAG[k]||!BAG[k].length)BAG[k]=shuffled(TALKS[k],Math.random);return BAG[k][0];}
+function pick(k){const t=bag(k);BAG[k].shift();vLoad('Ines',bag(k));return t;}
+/* now: nothing else goes first. Lines come 5 seconds apart, so the pilot can also think */
+function react(k,now){
+  if(!S.story||!S.lv||S.story.who!=='Ines'||RADIO.cur&&!now||RADIO.q.some(q=>q.now)||!now&&(RADIO.gap>0||RADIO.q.length&&RADIO.q[0].k))return;
+  RADIO.q.unshift({t:pick(k),ttl:now?5:2.5,now:true});}
+/* the story of the day, spread over the level's gates */
+function talkAt(){const L=S.lv,T=L.talk||[];T.forEach((t,j)=>{if(S.gates===Math.round((j+1)*(L.g-1)/(T.length+1))&&!HEARD.has(t))RADIO.q.push({t,talk:true,ttl:22});});}
 function say(k,ttl){const t=S.story&&S.story.r[k];if(!t||RADIO.said[k]||RADIO.q.some(q=>q.k===k))return;RADIO.q.push({k,t,ttl:ttl||1e9});}
 /* the voice above a line; a machine's voice and the old radio have a colour of their own */
 const voice=k=>S.story.r.by&&S.story.r.by[k]||S.story.who;
 function saysWho(e,who){e.firstElementChild.textContent=who;e.classList.toggle('bot',who==='Ines 2');e.classList.toggle('old',who==='Rosa');}
 /* a line broken in two gets a box no wider than its words */
 function saysText(e,t){e.style.width='';e.textContent=t;const r=document.createRange();r.selectNodeContents(e);const w=r.getBoundingClientRect().width;if(w)e.style.width=Math.ceil(w+.5)+'px';}
-function radioOff(){RADIO.q.length=0;RADIO.cur=null;RADIO.t=RADIO.busy=RADIO.quiet=RADIO.err=0;radioEl.style.opacity=0;crashSigns(false);}
+function radioOff(){RADIO.q.length=0;RADIO.cur=null;RADIO.t=RADIO.busy=RADIO.quiet=RADIO.err=RADIO.gap=0;radioEl.style.opacity=0;crashSigns(false);vStop();}
 /* a line cut short is said again later. On an upright phone the radio and the banners share one place. */
 const UPRIGHT=matchMedia('(pointer:coarse) and (orientation:portrait)');
-function radioCut(){if(RADIO.t>1.5)RADIO.q.unshift(RADIO.cur);RADIO.cur=null;RADIO.quiet=0;radioEl.style.opacity=0;}
+function radioCut(){if(RADIO.t>1.5&&!VOX.cur)RADIO.q.unshift(RADIO.cur);RADIO.cur=null;RADIO.quiet=0;radioEl.style.opacity=0;}
 function radioFrame(rdt){
   const R=RADIO;if(S.paused||S.draft)return;
+  if(R.gap>0&&!R.cur)R.gap-=rdt;
   if(R.busy>0)R.busy-=rdt;
   if(R.err>0){R.err-=rdt;if(R.err<=0)crashSigns(false);}
   if(R.cur){R.t-=rdt;if(R.t<=0){R.cur=null;R.quiet=0;radioEl.style.opacity=0;}return;}
@@ -1605,15 +1692,16 @@ function radioFrame(rdt){
   for(const q of R.q)if(q.ttl)q.ttl-=rdt;
   R.q=R.q.filter(q=>!q.ttl||q.ttl>0);
   /* the line about the gap cannot wait: the gap is only seconds away */
-  const now=R.q[0]&&R.q[0].k==='gap',calm=S.mode==='fly'&&(now||!S.introFly&&R.busy<=0&&coachT<=0&&!REEL.on&&REEL.show<=0&&S.ot<=0&&S.time>8&&!(GD.corner>0&&GD.corner<260));
-  R.quiet=calm?R.quiet+rdt:0;if(R.quiet<.5||!R.q.length)return;
+  const now=R.q[0]&&R.q[0].k==='gap',quick=R.q[0]&&R.q[0].now,calm=S.mode==='fly'&&(now||!S.introFly&&R.busy<=0&&coachT<=0&&S.ot<=0&&(quick||R.gap<=0&&S.time>8));
+  R.quiet=calm?R.quiet+rdt:0;if(R.quiet<(quick?.1:.5)||!R.q.length)return;
   const q=R.cur=R.q.shift();if(q.k)R.said[q.k]=true;
-  const w=voice(q.k);saysWho(radioEl,w);saysText(radioEl.lastElementChild,q.t);radioEl.style.opacity=1;R.t=1.7+q.t.length*.058;
+  const w=voice(q.k);saysWho(radioEl,w);saysText(radioEl.lastElementChild,q.t);radioEl.style.opacity=1;R.t=1.7+q.t.length*.058;R.gap=5;HEARD.add(q.t);speak(w,q.t,d=>{if(R.cur===q)R.t=Math.max(1.2,d+.25);});
   if(w==='Ines 2'){tone(990,.09,.08,'square');tone(990,.09,.08,'square',0,.16);}else if(w==='Rosa'){burst(3200,700,.35,.16);tone(620,.07,.08,'square',0,.2);}else{tone(1250,.05,.09,'square');tone(1650,.06,.07,'square',0,.07);}
 }
 /* the switch of the radio */
 function renderStory(){const b=$('stRadio');b.textContent=STORY.on?'Radio on':'Radio off';b.setAttribute('aria-pressed',STORY.on?'true':'false');renderPilot();}
-$('stRadio').addEventListener('click',()=>{STORY.on=!STORY.on;store('cog-story',STORY);renderStory();});
+$('stRadio').addEventListener('click',()=>{STORY.on=!STORY.on;store('cog-story',STORY);if(!STORY.on)vStop();renderStory();});
+$('sndMute').addEventListener('click',()=>setSound('mute',!SND.mute));$('pSnd').addEventListener('click',()=>setSound('mute',!SND.mute));$('sndMusic').addEventListener('click',()=>setSound('music',!SND.music));
 
 /* rooftop signs along the way, in story runs: they face you, so the words can be read, and they are as solid as a wall.
    Each leg gets up to three, one leg before you reach it, on roofs beside the street and in plain sight from it. */
@@ -1875,7 +1963,7 @@ let PADS=[];
 function padStop(){if(A.ctx){const t=A.ctx.currentTime;PADS.forEach(([o,g])=>{g.gain.cancelScheduledValues(t);g.gain.setTargetAtTime(0,t,.05);try{o.stop(t+.3);}catch(_){}});}PADS=[];}
 function pad(L,dur,vol){if(!A.ctx)return;const c=A.ctx,t=c.currentTime;for(const f of L){const o=c.createOscillator(),g=c.createGain(),b=c.createBiquadFilter();o.type='sawtooth';o.frequency.value=f*(1+(Math.random()-.5)*.004);b.type='lowpass';b.frequency.value=Math.max(480,f*3.2);PADS.push([o,g]);
   g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+dur*.3);g.gain.setValueAtTime(vol,t+dur*.6);g.gain.linearRampToValueAtTime(.0001,t+dur);o.connect(b);b.connect(g);g.connect(A.master);o.start(t);o.stop(t+dur+.1);}}
-function endSay(who,t,sec){RADIO.cur={t};RADIO.t=sec||2.2+t.length*.06;saysWho(radioEl,who);saysText(radioEl.lastElementChild,t);radioEl.style.opacity=1;
+function endSay(who,t,sec){speak(who,t);RADIO.cur={t};RADIO.t=sec||2.2+t.length*.06;saysWho(radioEl,who);saysText(radioEl.lastElementChild,t);radioEl.style.opacity=1;
   if(who==='Ines 2'){tone(990,.09,.08,'square');tone(990,.09,.08,'square',0,.16);}else if(who!=='The crowd')burst(3200,700,.35,.12);}
 const eBlack=document.createElement('div'),eSkip=document.createElement('button');eBlack.id='eBlack';eSkip.id='eSkip';eSkip.type='button';eSkip.textContent='Skip';eSkip.hidden=true;document.body.append(eBlack,eSkip);
 eSkip.addEventListener('click',()=>S.mode==='scene'?sceneStop():endStop());
@@ -1961,7 +2049,6 @@ function endStop(){
   STORY.done=(STORY.done||0)+1;endClear();boardsOff();wallSet(false);endRun('You beat Pilot 2');pilot1Show(true);setSigns(7);envGo(ENVS[0],true);
   homeShow('start');tone(1250,.05,.09,'square');tone(1650,.06,.07,'square',0,.07);
 }
-document.addEventListener('visibilitychange',()=>{if((S.mode==='end'||S.mode==='scene')&&A.ctx)document.hidden?A.ctx.suspend():A.ctx.resume();});
 if(STORY.done&&!FILM_Q)pilot1Show(true);
 
 const REEL={on:false,t:0,next:0,cur:null,show:0},REELQ=[];
@@ -1999,7 +2086,7 @@ function applyLoot(t,it){
     case 'jackpot':moment('jackpot',S.ft,120,'Jackpot','legendary loot from a cache');S.score+=Math.round(10000*(S.sector+1)*fx);S.time=Math.min(TCAP,S.time+12);fwQueue+=6;banner('Jackpot',(S.lv?'':'+'+fmt(10000*(S.sector+1)*fx)+' · ')+'+12 s');break;
   }
   S.caches++;
-  [()=>tone(660,.15,.2,'triangle'),()=>{tone(660,.12,.2,'triangle');tone(990,.25,.2,'triangle',0,.08);},()=>fanfare(),()=>{[0,4,7,12,16,19,24].forEach((s,i)=>tone(523*Math.pow(2,s/12),.4,.2,'square',0,i*.06));}][t]();
+  [()=>tone(660,.15,.2,'triangle'),()=>{tone(660,.12,.2,'triangle');tone(990,.25,.2,'triangle',0,.08);},()=>fanfare(),()=>{[0,4,7,12,16,19,24].forEach((s,i)=>tone(587.33*Math.pow(2,s/12),.4,.2,'square',0,i*.06));}][t]();
   buzz([15,[25],[20,30,20],[40,40,40,40,80]][t]);
 }
 
@@ -2053,7 +2140,7 @@ function crash(){
   S.crashFT=S.ft;
   if(S.shield){S.shield=false;banner('Shield','The hit bounced off. Rewinding…');buzz(40);tone(300,.4,.3,'triangle',900);flashScreen(.4);startRewind(1.6);return;}
   if(!S.free)coach('crash','A crash turns time back, but it costs you seconds.');
-  if(S.story||adSet===7){crashSigns(true);RADIO.err=6;say('crash',15);}
+  if(S.story||adSet===7){crashSigns(true);RADIO.err=6;if(S.lv&&(RADIO.said.crash||HEARD.has(S.lv.crash))){if(S.hits%2)react('crash');}else say('crash',15);}
   if(++S.hits===3&&!HELP&&PREF.help===null)coach('help','Hitting walls? Press H for flight help: let go of the keys and the plane levels out.');
   S.mode='crash';S.crashes++;plane.visible=false;trailsOff();explode();boom();buzz([70,40,140]);stickEnd();flashScreen(.9);
   S.mult=1;S.combo=0;S.chain=0;S.armed=false;S.minNear=99;S.razorFired=false;S.feverOn=false;S.fever=0;S.streak=0;S.motif=0;S.skill=Math.max(-1,S.skill-.25);
@@ -2663,7 +2750,7 @@ function setConsent(v){
 /* the question: at the top of the menu and end screen, on up to three visits; after that only the hangar switch */
 let askedNow=false;
 function renderStat(){
-  const ask=STAT.consent===''&&(askedNow||STAT.asked<3);
+  const ask=META.runs>0&&STAT.consent===''&&(askedNow||STAT.asked<3);
   if(ask&&!askedNow){askedNow=true;STAT.asked++;store('cog-stat',STAT);}
   $('statBox').hidden=!ask;
   const t=$('statToggle');t.textContent=STAT.consent==='yes'?'✓ Sharing anonymous statistics. Tap to stop':navigator.globalPrivacyControl?'Not sharing statistics (your browser asks sites not to collect data). Tap to share':'Not sharing statistics. Tap to share anonymously';t.setAttribute('aria-pressed',STAT.consent==='yes'?'true':'false');
@@ -2694,7 +2781,7 @@ function initNet(){
 }
 
 $('drFly').addEventListener('click',()=>begin({daily:dailyNum()}));
-function renderMenu(){renderStat();renderStory();renderHangar();renderDR();refreshFriends();}
+function renderMenu(){renderSound();renderStat();renderStory();renderHangar();renderDR();refreshFriends();}
 /* everything that belongs to a flight leaves the screen */
 function leaveAir(){
   S.draft=false;S.ot=0;plane.visible=false;clearLeg();trailsOff();
@@ -2745,37 +2832,84 @@ function endRun(kick){
    street. race: against Pilot 2, no clock (its way of racing, from RACES). what: the one line that says what to do.
    before, after: a scene. off, crash, up, end: what the radio says at take-off, after a crash, with the upgrade and after
    the level; won and lost take the place of end after a race. who: the voice, Ines if there is none. */
+/* <spoken> every line that is spoken in the game is between these marks: tools/voice makes one sound file for each */
 const LEVELS=[
  {g:8,k:1.75,v:112,y:[95,150],far:5,before:'open',what:'Fly through 8 gates before the time runs out.',
-  off:['Good morning. I’m Ines, the voice on your radio.'],crash:'You hit a building and you’re fine? You’re tougher than you look.',
+  off:['Good morning. I’m Ines, the voice on your radio.','See the ring of light? That’s a gate. Eight of those, and we both go home happy.'],
+  talk:['You’re doing fine. Most people scream on the first day.','Right through the middle wins you a second. It’s the only free thing in this city.'],
+  crash:'You hit a building and you’re fine? You’re tougher than you look.',
   up:'Halden, the robot’s maker, sent you an upgrade. Nobody ever sends me one.',end:'Not bad. The other five pilots watched you: Marco, Jun, Ada, Leo and Rosa.'},
  {g:8,k:1.6,v:113,y:[85,190],far:6,what:'8 gates, with more corners.',
-  off:['Rosa says: brake before the corner, not in it. She has flown here for thirty years.'],crash:'Everybody hits that one. Not everybody flies on.',
+  off:['Rosa says: brake before the corner, not in it. She has flown here for thirty years.'],
+  talk:['Rosa was the first to fly under the bridge. The city sent her a bill for it.','That’s my street down there. The one with no trees.','You turn very cleanly. Who taught you that?'],
+  crash:'Everybody hits that one. Not everybody flies on.',
   up:'Another one from Halden. They like you.',end:'Marco made a bet that you’d stop after two. He owes me a coffee.'},
  {g:9,k:1.5,v:114,y:[62,180],far:6,what:'9 gates, lower between the towers.',
-  off:['See the red signs? Halden builds robots that fly. One of them is called Pilot 2.'],crash:'No scratch at all? Let me see your hands one day.',
+  off:['See the red signs? Halden builds robots that fly. One of them is called Pilot 2.'],
+  talk:['Ten years ago, forty jets crossed this city every morning. You could hear us from the sea.','Now it’s so quiet up here that I can hear my own clock.','Jun says the robots have no windows. Why would they? They never look out.'],
+  crash:'No scratch at all? Let me see your hands one day.',
   up:'Halden wrote: “For Pilot 1.” That’s you, I think.',end:'Jun asked where you learned to fly. I said I’d ask you.'},
  {g:9,k:1.45,v:115,y:[62,175],far:7,ev:'gold',what:'Gold rings: each one gives you 4 seconds.',
-  off:['Gold rings today. The city pays extra for a good show.'],crash:'The ring is not worth the wall. Or maybe it is.',
+  off:['Gold rings today. The city pays extra for a good show.'],
+  talk:['Take the gold, leave the wall. That’s all I know about money.','Look up. Somebody on that roof is waving at you.','My mother is listening today. She says: slower. I say: faster.'],
+  crash:'The ring is not worth the wall. Or maybe it is.',
   up:'What do you do with all these upgrades? Where do they even go?',end:'People stand on their roofs now when you fly.'},
  {g:10,k:1.35,v:116,y:[45,165],far:7,heli:1,what:'10 gates. Mind the helicopters.',
-  off:['Helicopters today. They film you for Halden.'],crash:'They filmed that too. Sorry.',
+  off:['Helicopters today. They film you for Halden.'],
+  talk:['Careful with the helicopters. They don’t look where they fly. They look at you.','Halden has a camera on every roof now. Smile. Or don’t.','Leo says you fly too close to the glass. Then he asked me to turn the picture up.'],
+  crash:'They filmed that too. Sorry.',
   up:'Halden filmed every turn you made. Every single one.',end:'There will be a race. You against their robot.'},
  {g:10,k:1.4,v:117,y:[34,120],far:7,ev:'low',what:'Every gate is down in the street.',
-  off:['Stay low today. Ada calls it reading the street names.'],crash:'That was a bus stop. Nobody was in it.',
+  off:['Stay low today. Ada calls it reading the street names.'],
+  talk:['I can see your shadow on the buses.','A boy painted your jet on a wall down there. It’s not bad.','You’re so low that my window shakes. I like it.'],
+  crash:'That was a bus stop. Nobody was in it.',
   up:'Ada wants to know if you ever get tired.',end:'Leo says nobody should fly that low. Then he said: again, please.'},
  {g:10,k:1.35,v:118,y:[45,170],far:7,ev:'over',what:'Your jet is much faster today.',
-  off:['Halden made your engine faster. Did they ask you first?'],crash:'At that speed? And you’re still talking to me? Well, listening.',
+  off:['Halden made your engine faster. Did they ask you first?'],
+  talk:['That was a red light, by the way. And that one too.','Breathe. You do breathe, don’t you? I never hear it.','Somebody at Halden is writing all of this down.'],
+  crash:'At that speed? And you’re still talking to me? Well, listening.',
   up:'You never answer me, do you know that? It’s fine. Most pilots talk too much.',end:'Every seat for the race is sold. The robot doesn’t know that. I hope.'},
  {g:11,k:1.35,v:119,y:[40,165],far:8,ev:'rotor',what:'11 gates in streets full of helicopters.',
-  off:['All of them came to see you. Fly around them, please.'],crash:'The helicopter is fine as well. Everybody is fine.',
+  off:['All of them came to see you. Fly around them, please.'],
+  talk:['I counted fourteen helicopters. Then I stopped counting.','One of them just asked for your autograph. Keep flying.','Ada says: over them, not under them. Under is where the coffee falls.'],
+  crash:'The helicopter is fine as well. Everybody is fine.',
   up:'Rosa sent you a note: “Show them what a robot can’t do.”',end:'Two more days. Rosa can’t sleep. How about you?'},
  {g:12,k:1.25,v:120,y:[34,150],far:8,heli:2,what:'12 gates. The last flight before the race.',
-  off:['Last flight before the race. Take every short cut you know.'],crash:'Save some of that for tomorrow.',
+  off:['Last flight before the race. Take every short cut you know.'],
+  talk:['Tomorrow the whole city stops, just to watch you.','Jun had a dream that you won. Marco had a dream about soup.','If you win tomorrow, maybe they keep us. All of us.','I’m not nervous. I only cleaned my radio four times today.'],
+  crash:'Save some of that for tomorrow.',
   up:'Good luck gift from Halden. For both of you, they said.',end:'Sleep well tonight. The robot doesn’t have to.'},
  {g:10,v:120,y:[50,170],far:7,race:1,after:'s10',what:'Race Pilot 2. The first one through the last gate wins.',
-  off:['That’s Pilot 2 ahead. Same jet as yours, but nobody inside.'],crash:'Get up, get up! It doesn’t wait!',
+  off:['That’s Pilot 2 ahead. Same jet as yours, but nobody inside.'],
+  talk:['It doesn’t know fear. It doesn’t know fun either. Use that.','The roofs are full of people. They’re all shouting for you!'],
+  crash:'Get up, get up! It doesn’t wait!',
   up:'Halden wants a copy of your flight. I think you scared them.',end:'You won! It flies well, but it never takes a risk.',lost:'It won that one. But it never takes a risk, and you do.'}];
+/* short lines for what happens in any level. Each is said once, then not again until all of its kind are used */
+const TALKS={
+ perfect:['Right through the middle. Beautiful!','Do that again. My neighbours are listening.','You make it look easy. It isn’t. I tried.','Perfect. That one goes in the book.'],
+ close:['I could see your face in that window.','That was close! I spilled my coffee.','Somebody has to clean that glass, you know.','Rosa just closed her eyes.'],
+ miss:['You missed one. Go back. I’ll tell nobody.','The gate is behind you. It didn’t move, I promise.'],
+ clock:['Time is short. Burn everything you have!','Come on, come on! The clock!','Boost! Now!'],
+ half:['Half of them done. Don’t stop now.','Half way, and still in one piece.'],
+ last:['One more! Just one more!','Last gate. Straight home.','There it is. The last one.'],
+ crash:['Up again. Always up again. What are you made of?','That building was there yesterday too.','The wall is fine. Thanks for asking.','I’m closing my eyes for the next one.'],
+ ahead:['You’re in front! Don’t look back!','It’s right behind you. It doesn’t get angry. It just gets closer.'],
+ behind:['It’s getting away! Use the boost!','Come on! It’s only a machine!'],
+ again:['Again? Good. I had no other plans today.','Same sky, same gates. Go!','Rosa lost this one four times. Don’t tell her I told you.'],
+ lost:['It’s only a clock. Try again.','We’ll get it next time. I’m not going anywhere.','I saw that. You were so close.']};
+/* the voice that tells the story, in the scenes */
+const TELL={
+ o1:'Once, this sky belonged to people.',
+ o2:'They were loud. They were proud. And sometimes, they fell.',
+ o3:'Then the machines came.',
+ o4:'They never sleep. They never miss. They never fall.',
+ o5:'One by one, the pilots came down.',
+ o6:'Only five still fly.',
+ o7:'And then… there is you.',
+ p1:'For one night, the whole city shouted for a human.',
+ p2:'Machines do not celebrate. They take the next route. And the next. And the next.'};
+const JOBS='Marco and Jun lost their jobs tonight.';
+/* </spoken> */
 const LVMAX=50;   // how many there will be
 const LV=load('cog-level',{n:0,p:{},t:0,pend:0,seen:[]});   // n: levels done, p: upgrades, t: tries at the next one, pend: an upgrade still to choose, seen: scenes
 LV.n=Math.max(0,Math.min(LEVELS.length,LV.n|0));if(!Array.isArray(LV.seen))LV.seen=[];if(!LV.p||typeof LV.p!=='object')LV.p={};
@@ -2803,6 +2937,7 @@ function lvHud(){
 function lvTick(dt){
   if(S.won||S.lost||S.introFly||S.p2)return;
   S.time-=dt;
+  if(S.time<20&&!RADIO.said.clock){RADIO.said.clock=true;react('clock',true);}
   if(S.time<25)coach('clock','Short of time? Dead centre of a gate, walls close by and gold rings give you seconds.');
   if(S.time<8){const b=Math.ceil(S.time);if(b<S.beep&&b>0)tone(880,.09,.2,'square');S.beep=b;}else S.beep=99;
   if(S.time>0)return;
@@ -2821,25 +2956,29 @@ function lvGate(grade){
   if(!R)S.time+=tb;S.boost=Math.min(1,S.boost+.3);S.focus=Math.min(1,S.focus+.15);S.fever=Math.min(1,S.fever+.1*feverK());
   if(grade===3){S.perf++;S.streak++;S.maxStreak=Math.max(S.maxStreak,S.streak);S.punch=1;
     const f=keyRoot()*2*Math.pow(2,MOTIF[S.motif%MOTIF.length]/12);S.motif++;tone(f,.55,.22,'triangle');tone(f*2,.4,.07,'sine',0,.02);buzz([12,30,12]);}
-  else{S.streak=0;S.motif=0;const f=440*Math.pow(1.0595,S.gates);tone(f,.18,.3,'triangle');tone(f*1.5,.35,.3,'triangle',0,.09);buzz(22);}
+  else{S.streak=0;S.motif=0;const f=keyRoot()*2;tone(f,.18,.3,'triangle');tone(f*1.5,.35,.3,'triangle',0,.09);buzz(22);}
   lvMarks();
   const left=L.g-S.gates;
   pop((grade===3?'Perfect':left===1?'One gate left':left?left+' gates left':'')+(tb&&!R?' · +'+tb+' s':''),grade===3?'ring big':'ring');if(duel)pop(duel,'gold');
   if(!left){if(R){R.over=true;R.won=!R.first;}lvOver(!R||R.won,'Pilot 2 wins');return;}
+  talkAt();
+  if(left===1)react('last',true);else if(R&&S.gates%3===0)react(R.gap<0?'ahead':'behind');else if(S.gates===Math.ceil(L.g/2))react('half');else if(grade===3&&S.streak%3===0)react('perfect');
   layoutLeg();
 }
 /* a missed gate: time turns back and you fly at it again */
 function lvMiss(){
   if(S.ot>0){S.ot=0;lvOver(false,'Time’s up');return;}
-  S.crashFT=S.ft;S.streak=0;S.motif=0;tone(180,.35,.25,'sawtooth',90);buzz([30,30,30]);pop('Missed the gate','shave');startRewind(3);
+  S.crashFT=S.ft;S.streak=0;S.motif=0;tone(180,.35,.25,'sawtooth',90);buzz([30,30,30]);pop('Missed the gate','shave');react('miss');startRewind(3);
 }
 /* decided: the flight goes on for a moment, then comes the next screen */
 function lvOver(won,why){
   if(!S.lv||S.won||S.lost)return;S[won?'won':'lost']=true;S.slowT=1;
   for(const m of [...ringM,ghost,beam,beamX,perfRing,goldR,chev])m.visible=false;chev.userData.on=false;marker.hidden=true;coachClear();
+  radioOff();
   if(won){fwQueue=9;S.boost=1;fanfare();fanfare(.45);buzz([30,30,60]);banner('Level '+S.lvN+' done',S.p2?'You beat Pilot 2':lvT(S.time)+' left');}
   else{banner(why,'');tone(440,.5,.25,'triangle',110);}
-  const n=S.runId,go=()=>{if(S.runId!==n||!S.lv)return;if(S.paused)later(.3,go);else lvEnd(won,why);};later(won?2.6:1.8,go);
+  const n=S.runId,L=S.lv;if(won&&S.p2&&S.story&&L.end)later(1.2,()=>{if(S.runId===n&&S.won&&S.story)endSay(L.who||'Ines',L.end);});
+  const go=()=>{if(S.runId!==n||!S.lv)return;if(S.paused)later(.3,go);else lvEnd(won,why);};later(won?S.p2?5.4:2.6:1.8,go);
 }
 function lvEnd(won,why){
   if(!S.lv||S.mode==='over')return;
@@ -2874,13 +3013,13 @@ function lvDraft(n,then){
   if(!ch.length){LV.pend=0;lvSave();return false;}
   lvPick=then;S.draft=true;stickEnd();touchBoost=touchBrake=false;bb.classList.remove('held');kb.classList.remove('held');$('banner').style.opacity=0;
   $('dSub').textContent='Level '+n+' done';if(RADIO.cur)RADIO.cur=null;radioEl.style.opacity=0;
-  const L=LEVELS[n-1],e=$('dRadio');e.hidden=!STORY.on||!L.up;if(L.up){saysWho(e,L.who||'Ines');e.lastElementChild.textContent=L.up;}
+  const L=LEVELS[n-1],e=$('dRadio');e.hidden=!STORY.on||!L.up;if(L.up){saysWho(e,L.who||'Ines');e.lastElementChild.textContent=L.up;if(STORY.on){vStop();const id=VOX.id;later(.5,()=>{if(VOX.id===id&&S.draft)speak(L.who||'Ines',L.up);});}}
   $('dNote').textContent='You keep it for all the levels to come.';dealCards(ch,LVP);return true;
 }
-function lvPicked(id){const f=lvPick;lvPick=null;LV.p=Object.assign({},P);LV.pend=0;lvSave();tone(660,.15,.22,'triangle');tone(990,.3,.22,'triangle',0,.1);buzz(20);f();}
+function lvPicked(id){vStop();const f=lvPick;lvPick=null;LV.p=Object.assign({},P);LV.pend=0;lvSave();tone(660,.15,.22,'triangle');tone(990,.3,.22,'triangle',0,.1);buzz(20);f();}
 
 /* ---------- the first screen, and the one between two flights ---------- */
-const home=$('home'),HM={n:1};
+const home=$('home'),HM={n:1},FRESH=!META.runs;
 function homeShow(kind,d){
   d=d||{};const next=Math.min(LEVELS.length,LV.n+1),all=LV.n>=LEVELS.length;
   HM.n=kind==='lost'?d.n:next;S.mode=kind==='start'?'intro':'over';
@@ -2890,14 +3029,14 @@ function homeShow(kind,d){
   const box=$('hmL');box.textContent='';
   for(let i=g*10+1;i<=g*10+10;i++){const b=document.createElement('button'),open=i<=Math.min(LEVELS.length,LV.n+1);b.type='button';b.textContent=i;b.disabled=!open;b.className=i<=LV.n?'d':i===LV.n+1?'n':'';
     b.setAttribute('aria-label','Level '+i+(i<=LV.n?', done':open?'':', not open yet'));if(open)b.addEventListener('click',()=>homeGo(i));box.appendChild(b);}
-  let who='',t='';
-  if(kind==='won'){t=done.end&&STORY.on?done.end:'';who=done.who||'Ines';}
-  else if(kind==='lost'){t=done?'':LEVELS[d.n-1].race?(STORY.on?LEVELS[d.n-1].lost:''):'You passed '+d.gates+' of '+LEVELS[d.n-1].g+' gates.'+(lvBonus(d.n)?' You get '+lvBonus(d.n)+' seconds more now.':'');if(LEVELS[d.n-1].race&&t)who=LEVELS[d.n-1].who||'Ines';}
+  let who='',t='',fact='';
+  if(kind==='won'){t=done.end&&STORY.on&&!done.race?done.end:'';who=done.who||'Ines';}
+  else if(kind==='lost'){const D=LEVELS[d.n-1];t=!STORY.on?'':D.race?D.lost:pick('lost');who=D.race&&D.who||'Ines';fact=D.race?'':'You passed '+d.gates+' of '+D.g+' gates.'+(lvBonus(d.n)?' You get '+lvBonus(d.n)+' seconds more now.':'');}
   else t=all?'':L.what;
-  $('hmP').textContent=who?who+': “'+t+'”':t;$('hmP').hidden=!t;
+  $('hmP').textContent=!t?fact:who?who+': “'+t+'”':t;$('hmP').hidden=!t&&!fact;if(t&&who)speak(who,t);else vStop();
   const inv=NET.join&&!NET.nick;
-  $('hmNote').hidden=!inv&&(!all||kind==='lost');$('hmNote').textContent=inv?'A friend invited you. Open Daily Run to join.':'You finished all the levels of this version. Level '+(LEVELS.length+1)+' is on its way.';
-  $('start').textContent=kind==='lost'?'Try level '+d.n+' again':all?'Play level '+next+' again':kind==='won'?(L.race?'Next: beat Pilot 2':'Next: level '+next):'Play level '+next;
+  if(!t)fact='';$('hmNote').hidden=!inv&&!fact&&(!all||kind==='lost');$('hmNote').textContent=fact?fact:inv?'A friend invited you. Open Daily Run to join.':'You finished all the levels of this version. Level '+(LEVELS.length+1)+' is on its way.';
+  $('start').textContent=kind==='lost'?'Try level '+d.n+' again':all?'Play level '+next+' again':FRESH&&!LV.n?'Play':kind==='won'?(L.race?'Next: beat Pilot 2':'Next: level '+next):'Play level '+next;
   intro.hidden=true;home.hidden=false;renderStat();
 }
 function homeGo(n){
@@ -2924,34 +3063,36 @@ function bots(n){
 function botsAt(x,y,z,h,gap,fire){
   const fx=-Math.sin(h),fz=-Math.cos(h);
   BOTS.forEach((g,i)=>{const r=(i+1)>>1,q=(i%2?1:-1)*r*gap,b=r*gap*.75;g.position.set(x-fz*q-fx*b,y-r*1.2,z+fx*q-fz*b);g.rotation.set(0,h,0,'YXZ');g.getObjectByName('burn').scale.set(1,1,fire||1.6);});}
-function cap(t){capEl.textContent=t;capEl.style.opacity=t?1:0;}
+/* the words of the storyteller, big, one sentence at a time; | is where a long one may break */
+function cap(t,low){capEl.classList.remove('on');if(!t)return;capEl.classList.toggle('low',!!low);capEl.innerHTML='';const p=document.createElement('p');t.split('|').forEach((x,i)=>{if(i)p.append(' ',document.createElement('wbr'));const q=document.createElement('span');q.textContent=x;p.appendChild(q);});capEl.appendChild(p);void capEl.offsetWidth;capEl.classList.add('on');}
+function tell(k,t,low){speak('Story',TELL[k]);cap(t,low);}
 function jetAt(x,y,z,p,h,r,fire){plane.position.set(x,y,z);plane.rotation.set(p,h,-r,'YXZ');pos.copy(plane.position);S.heading=h;fwd.set(0,0,-1).applyQuaternion(plane.quaternion);burn.visible=fire>0;burn.scale.set(.9,.9,Math.max(.01,fire));}
 function bigSign(on,n){eTowers.visible=eBoards[0].visible=on;if(on){eBoards[0].scale.set(2.75,2.75,1);eBoards[0].position.set(-1278,172,-886);if(n!==undefined)eCount(n);}}
 const DEEP=Object.assign({},ENVS[2],{sunCol:[.035,.045,.07],amb:[.010,.013,.022],hor:[.052,.026,.024],mid:[.010,.010,.018],zen:[.002,.003,.008],lamp:.55,stars:.35,cloud:.42,discI:0,fogK:.00026,hemi:.12,sunLI:.3});
 const SCENES={
  /* before the first level: the night belongs to the robots, and then a light goes on */
- open:{len:19.6,cuts:[[0,1.6],[5.2,.4],[10,.4],[15.4,.5]],
-  start(){envGo(DEEP,true);setSigns(1);bots(7);plane.visible=false;SC.pow=1;},
-  at:[[.2,()=>pad([55,82.4,110],16,.05)],[1.2,()=>cap('People once flew over this city.')],[4.9,()=>cap('')],
-   [5.6,()=>{burst(900,120,3.2,.5);tone(70,3,.25,'sawtooth',46);}],[6,()=>cap('Now robots do.')],[9.7,()=>cap('')],
-   [10,()=>{bots(0);bigSign(true,31);SC.pow=.75;}],[11,()=>{eCount(24);SC.pow=.6;}],[11.7,()=>{eCount(17);SC.pow=.45;}],[12.3,()=>{eCount(11);SC.pow=.3;}],[12.9,()=>{eCount(5);SC.pow=.14;}],
-   [13.2,()=>cap('Five people still fly.')],[15.2,()=>cap('')],
-   [15.4,()=>{bigSign(false);envGo(LOOKS.hope,true);plane.visible=true;SC.pow=.5;}],[15.9,()=>cap('And you.')],
-   [16.4,()=>{tone(60,2.6,.35,'sawtooth',190);burst(500,1600,2.4,.4);pad([110,138.6,164.8,220],4,.05);SC.pow=1;envGo(ENVS[0]);}],[18.6,()=>cap('')]],
+ open:{len:35,music:'open',cuts:[[0,2],[11.2,.4],[20.6,.4],[29.5,1.3],[30.6,.25]],
+  start(){envGo(DEEP,true);setSigns(1);bots(7);plane.visible=false;SC.pow=1;['o1','o2','o3','o4','o5','o6','o7'].forEach(k=>vLoad('Story',TELL[k]));},
+  at:[[1.2,()=>tell('o1','Once, this sky|belonged to people.')],[4.5,()=>cap('')],[5,()=>tell('o2','They were loud.')],[6.75,()=>cap('They were proud.')],[8.6,()=>cap('And sometimes,|they fell.')],[10.9,()=>cap('')],
+   [11.4,()=>{burst(900,120,3.2,.3);}],[11.8,()=>tell('o3','Then the machines came.',1)],[14.2,()=>cap('')],[14.7,()=>tell('o4','They never sleep.',1)],[16.85,()=>cap('They never miss.',1)],[18.9,()=>cap('They never fall.',1)],[20.4,()=>cap('')],
+   [20.6,()=>{bots(0);bigSign(true,31);SC.pow=.75;}],[21,()=>tell('o5','One by one,|the pilots came down.',1)],[22,()=>{eCount(24);SC.pow=.6;}],[23,()=>{eCount(17);SC.pow=.45;}],[23.9,()=>{eCount(11);SC.pow=.3;}],[24.7,()=>{eCount(5);SC.pow=.14;cap('');}],
+   [25.3,()=>tell('o6','Only five still fly.',1)],[27.9,()=>cap('')],[28.7,()=>tell('o7','And then…')],[30.3,()=>cap('')],
+   [30.75,()=>{bigSign(false);envGo(LOOKS.hope,true);plane.visible=true;SC.pow=.5;}],[30.95,()=>cap('there is you.')],
+   [31.8,()=>{burst(500,1600,2.4,.3);SC.pow=1;envGo(ENVS[0]);}],[34,()=>cap('')]],
   cam(t,dt){
    const c=camera.position,L=look;
-   if(t<5.2){c.set(-200,330-14*t,1500-34*t);L.set(-230,170,-700);camera.fov=fovFor(56);}
-   else if(t<10){const u=t-5.2;botsAt(-200,252-2*u,170+178*u,Math.PI,21,1.4);c.set(-206,232,880+6*u);L.set(-200,246+3*u*u*.4,-300);camera.fov=fovFor(46+4*u);}
-   else if(t<15.4){const u=t-10;c.set(-1660+20*u,150+3*u,-905);L.set(-1278,172,-886);camera.fov=fovFor(44-1.6*u);}
-   else{const u=t-15.4,f=eS(1,2.2,u),d=eS(3,4.2,u),p=-.42*d;jetAt(-200,362-3*d,452-50*u,p,0,0,f*2.4);if(dt)envStep(dt*2.4);
+   if(t<11.2){c.set(-200,345-8*t,1560-19*t);L.set(-230,170,-700);camera.fov=fovFor(56);}
+   else if(t<20.6){const u=t-11.2;botsAt(-200,262-1.1*u,880-350+43*u,Math.PI,21,1.4);c.set(-206,232,880+5*u);L.set(-200,300+Math.pow(Math.max(0,u-5),2)*3,-300);camera.fov=fovFor(44+2.2*u);}
+   else if(t<29.5){const u=t-20.6;c.set(-1664+15*u,150+2*u,-905);L.set(-1278,172,-886);camera.fov=fovFor(44-1.1*u);}
+   else{const u=Math.max(0,t-30.8),f=eS(1,2.2,u),d=eS(3,4.2,u),p=-.42*d;jetAt(-200,362-3*d,452-50*u,p,0,0,f*2.4);if(dt)envStep(dt*2.4);
     const k=eS(0,3.6,u),side=26*(1-k),back=30;c.set(plane.position.x+side,plane.position.y+3+6*k-Math.sin(p)*back*k,plane.position.z+back*(.45+.55*k));L.set(plane.position.x,plane.position.y+2+Math.sin(p)*26*k,plane.position.z-26*k);camera.fov=fovFor(58+8*k);}}},
  /* after level 10: a party at sunset, and the price of it */
- s10:{len:18.4,cuts:[[0,1],[6.2,.4],[12.2,.4],[18.4,1]],
-  start(){envGo(DUSK,true);setSigns(1);bots(0);plane.visible=true;SC.pow=1;eCount(5);},
-  at:[[.2,()=>{pad([110,138.6,164.8,220],7,.045);crowd(true);fwQueue=18;}],[1,()=>cap('The whole city saw you win.')],[5.9,()=>cap('')],
-   [6.2,()=>{crowd(false);fwQueue=0;plane.visible=false;envGo(AFTER,true);bigSign(true,5);pad([55,58.3,82.4],12,.05);}],
-   [7.4,()=>endSay('Ines','Marco and Jun lost their jobs tonight.',4.4)],[8.2,()=>{eCount(4);SC.pow=.6;}],[9.4,()=>{eCount(3);SC.pow=.3;}],
-   [12.2,()=>{RADIO.cur=null;radioEl.style.opacity=0;bigSign(false);bots(7);SC.pow=.8;}],[12.5,()=>{burst(900,120,3.4,.5);tone(70,3,.25,'sawtooth',46);}],[13.2,()=>cap('Robots fly their routes now.')],[17.4,()=>cap('')]],
+ s10:{len:21.8,music:'party',cuts:[[0,1],[6.2,.4],[12.2,.4],[21.8,1.4]],
+  start(){vLoad('Story',TELL.p1);vLoad('Story',TELL.p2);vLoad('Ines',JOBS);envGo(DUSK,true);setSigns(1);bots(0);plane.visible=true;SC.pow=1;eCount(5);},
+  at:[[.2,()=>{crowd(true);fwQueue=18;}],[.8,()=>tell('p1','For one night, the whole city|shouted for a human.')],[5.6,()=>cap('')],
+   [6.2,()=>{crowd(false);fwQueue=0;plane.visible=false;envGo(AFTER,true);bigSign(true,5);}],
+   [7.4,()=>endSay('Ines',JOBS,4.4)],[8.2,()=>{eCount(4);SC.pow=.6;}],[9.4,()=>{eCount(3);SC.pow=.3;}],
+   [12.2,()=>{RADIO.cur=null;radioEl.style.opacity=0;bigSign(false);bots(7);SC.pow=.8;}],[12.5,()=>burst(900,120,3.4,.3)],[12.9,()=>tell('p2','Machines do not celebrate.',1)],[15.95,()=>cap('They take the next route.',1)],[18.4,()=>cap('And the next.',1)],[20.3,()=>cap('And the next.',1)],[21.5,()=>cap('')]],
   cam(t){
    const c=camera.position,L=look;
    if(t<6.2){jetAt(-200,250+4*t,900-70*t,.03,0,.12*Math.sin(t*.8),1.5);c.set(plane.position.x+20-3*t,plane.position.y+5,plane.position.z+30-1.5*t);L.set(plane.position.x-6,plane.position.y+7,plane.position.z-60);camera.fov=fovFor(60);}
@@ -2960,7 +3101,7 @@ const SCENES={
 const DUSK=Object.assign({},ENVS[1],{sunCol:[1.25,.62,.36],amb:[.05,.05,.08],hor:[.62,.27,.14],mid:[.15,.10,.17],zen:[.018,.026,.075],night:.85,lamp:1,stars:.35,discI:6,hemi:.4,sunLI:.9,shadowK:.4}),
  AFTER=Object.assign({},ENVS[2],{sunCol:[.12,.12,.16],amb:[.030,.032,.046],hor:[.13,.085,.085],mid:[.040,.038,.058],zen:[.010,.012,.024],lamp:.7,stars:.25,discI:0,hemi:.2,sunLI:.4});
 function sceneStart(id,then){
-  const C=SCENES[id];SC.on=C;SC.id=id;SC.t=SC.i=0;SC.then=then;leaveAir();S.lv=null;lvBar();S.mode='scene';intro.hidden=home.hidden=true;$('pops').textContent='';coachClear();radioOff();
+  const C=SCENES[id];SC.on=C;SC.id=id;SC.t=SC.i=0;SC.run=(SC.run|0)+1;SC.then=then;leaveAir();S.lv=null;lvBar();S.mode='scene';intro.hidden=home.hidden=true;$('pops').textContent='';coachClear();radioOff();
   document.body.classList.add('end');eBlack.style.opacity=1;eSkip.hidden=false;cap('');C.start();bMat.uniforms.power.value=SC.pow;
 }
 function sceneFrame(raw){
@@ -2973,16 +3114,16 @@ function sceneFrame(raw){
 }
 function sceneStop(){
   if(S.mode!=='scene')return;const f=SC.then;
-  padStop();crowd(false);cap('');bots(0);bigSign(false);bMat.uniforms.power.value=1;fwQueue=0;fLife.fill(0);radioEl.style.opacity=0;RADIO.cur=null;plane.visible=false;eSkip.hidden=true;document.body.classList.remove('end');eBlack.style.opacity=0;
+  padStop();vStop();crowd(false);cap('');bots(0);bigSign(false);bMat.uniforms.power.value=1;fwQueue=0;fLife.fill(0);radioEl.style.opacity=0;RADIO.cur=null;plane.visible=false;eSkip.hidden=true;document.body.classList.remove('end');eBlack.style.opacity=0;
   if(!LV.seen.includes(SC.id)){LV.seen.push(SC.id);lvSave();}
-  SC.on=null;S.mode='intro';if(TILT.on)TILT.needCal=true;f();
+  const m=SC.on.music;later(4,()=>{if(MUS.name!==m)delete MUS.buf[m];});SC.on=null;S.mode='intro';if(TILT.on)TILT.needCal=true;f();
 }
 window.addEventListener('keydown',e=>{if(S.mode==='scene'&&(e.code==='Escape'||e.code==='Enter'||e.code==='Space')&&SC.t>.6){e.preventDefault();sceneStop();}});
 
 /* ---------- loop ---------- */
 const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const NOTE=[0,2,4,7,9,12,14,16,19,21,24,26,28];
-const MOTIF=[0,3,7,10,12,10,15,12,7,10,12,15,19,17,15,12];
+const MOTIF=[0,-5,0,3,0,3,0,3,7,3,7,3,7,10,-2,3,-2,3,7];   // perfect gates in a row play the Ride of the Valkyries
 const HP=Math.PI/2;
 /* ?fps=N overrides the cap (0 = none); touch screens default to 60 */
 const FCAP=QS.has('fps')?(Number(QS.get('fps'))||0):(COARSE?60:0);let due=0;
@@ -3150,7 +3291,7 @@ function frame(now){
         if(near<6&&!S.razorFired){S.razorFired=true;S.razorT=.45;S.punch=Math.max(S.punch,.8);buzz(25);tone(95,.45,.25,'sine',45);}}
       else if(S.armed&&near>armR+11){S.armed=false;const m=S.minNear,tier=m<6?2:m<9?1:0;
         const pts=Math.round((300-m*15)*S.mult*fx*[1,1.6,2.6][tier]*(1+.6*lv('razor'))*(S.ev==='rotor'&&S.armHeli?2:1)/10)*10;
-        S.score+=pts;S.focus=Math.min(1,S.focus+.3);S.fever=Math.min(1,S.fever+.15*feverK());bump();S.shaves++;missionAdd('shave',1);
+        S.score+=pts;S.focus=Math.min(1,S.focus+.3);S.fever=Math.min(1,S.fever+.15*feverK());bump();S.shaves++;if(S.shaves%4===2)react('close');missionAdd('shave',1);
         moment(['close','tight','razor'][tier],S.minT||S.ft,[20,45+S.speed*.1,100+(6-m)*25+S.speed*.2][tier],['Close shave','Tight shave','Razor shave'][tier],m.toFixed(1)+' m from the glass \u00b7 '+Math.round(S.speed*3.6)+' km/h');
         if(tier===2){S.razors++;if(m<S.bestRazor){S.bestRazor=m;S.bestRazorV=S.speed;}}
         buzz(tier?20:10);const sec=S.lv?[.5,1,2][tier]*(1+.5*lv('razor')):0;S.time+=sec;pop(['Close shave','Tight shave','Razor '+m.toFixed(1)+' m'][tier]+(sec?' · +'+sec+' s':' +'+fmt(pts)),tier===2?'shave big':'shave');tone(180+tier*60,.25,.3,'sawtooth',520+tier*200);
@@ -3165,7 +3306,7 @@ function frame(now){
       if(got||moved)spGeo.attributes.position.needsUpdate=true;
       if(got){S.chain+=got;S.chainT=2.6;S.maxChain=Math.max(S.maxChain,S.chain);
         S.score+=got*40*S.mult*fx;S.fever=Math.min(1,S.fever+got*.028*feverK());S.combo=Math.min(1,S.combo+.12);S.time=Math.min(TCAP,S.time+got*.06);
-        tone(523*Math.pow(2,NOTE[Math.min(12,Math.floor(S.chain/3))]/12),.12,.16,'triangle');missionAdd('chain',S.chain,true);
+        tone(587.33*Math.pow(2,NOTE[Math.min(12,Math.floor(S.chain/3))]/12),.12,.16,'triangle');missionAdd('chain',S.chain,true);
         if(S.chain%10===0){bump();if(!S.lv)pop('Chain '+S.chain,'ring');}}
       if(S.chainT>0){S.chainT-=dt;if(S.chainT<=0){S.chain=0;missionAdd('chain',0,true);}}
       /* orbs */
@@ -3299,16 +3440,10 @@ mirrorInit();envGo(ENVS[0],true);applyPaint();renderMenu();homeShow('start');
 /* compile every shader before the first frame (behind the loading screen): an effect seen for the first time,
    like an explosion or fireworks, would otherwise stall the frame while its shader compiles */
 {const hid=[];scene.traverse(o=>{if(!o.visible){hid.push(o);o.visible=true;}});try{renderer.compile(scene,camera);}catch(e){}hid.forEach(o=>{o.visible=false;});}
-/* a first visit skips the menu and opens on the dive. The first touch or key turns the sound on, since browsers wait for a gesture. */
-if(document.documentElement.classList.contains('first')&&!QS.has('menu')){
-  sceneStart('open',()=>startRun({level:1,intro:true}));
-  if(window.parent!==window)window.focus();   // inside a portal's page the flight starts without a click, so take the keyboard now
-  const wake=()=>{window.removeEventListener('pointerdown',wake,true);window.removeEventListener('keydown',wake,true);
-    initAudio();if(A.ctx&&A.ctx.state==='suspended')A.ctx.resume();if(COARSE)goFull();};
-  window.addEventListener('pointerdown',wake,true);window.addEventListener('keydown',wake,true);
-}
+if(window.parent!==window)window.focus();   // inside a portal's page the keyboard should work without a click
 document.documentElement.classList.remove('first');
 initNet();
+if(!QS.has('film'))later(.8,()=>{if(!LV.seen.includes('open')&&!LV.n)musicFetch('open');musicFetch('far').then(()=>musicFetch('punk'));});
 /* ---------- film mode (?film): the content factory flies today's Daily Run on autopilot and films it ----------
    The factory steps time one video frame at a time, so the clip is smooth however slowly the machine renders.
    Three formats take turns by day: the route (today's Daily Run: a chase camera, a head-on shot through each gate, a
@@ -3910,6 +4045,6 @@ function dbgFrame(now,raw){
 }
 
 requestAnimationFrame(frame);
-window.__game={GD,REEL,keys,TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
+window.__game={MUS,VOX,RADIO,TALKS,GD,REEL,keys,TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
   META,LV,LEVELS,homeShow,sceneStart,sceneStop,lvEnd,get P(){return P;},setP:o=>{P=o;},openDraft,pickPerk,passGate,rollCache,crash,endRun,H,REELQ,goldR,caches,layoutLeg,rankOf,gN,boxDist,helis,RNG,seedRun,course:()=>course,rec:{REC,encode:recEncode,decode:recDecode},CLIP,clipStart,bestMoment,STAT,track};
 })();
