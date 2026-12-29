@@ -1035,7 +1035,7 @@ function layoutLeg(){
   else{S.duel=null;pacer.visible=false;}
   if(S.introFly){caches.forEach(c=>{c.visible=false;});goldR.visible=false;}
   if(gapLeg){for(const m of [...orbs,...caches,...helis,goldR,ringM[1]])m.visible=false;}
-  if(S.lv&&S.gates===S.lv.g-1)ringM[1].visible=false;   // the last gate of a level
+  if(S.lv&&S.gates===S.lv.g-1&&jobsDone())ringM[1].visible=false;   // the last gate of a level
   S.gSd=rel.copy(pos).sub(ringM[0].position).dot(gN);
 }
 
@@ -1121,7 +1121,7 @@ function thunder(delay){burst(500,50,3.2,.8,delay);burst(2200,120,.5,.45,delay);
 function fanfare(d){[0,4,7,12].forEach((s,i)=>tone(587.33*Math.pow(2,s/12),.32,.18,'triangle',0,(d||0)+i*.08));}
 function siren(){tone(520,.3,.13,'sawtooth',780);tone(520,.3,.13,'sawtooth',780,.36);}
 const KEYS=[0,3,-2,5,2];
-function keyRoot(){return FILM?220*Math.pow(2,KEYS[S.sector%5]/12):246.94*MUS.rate;}   // the music is in B minor, and the gates sing along
+function keyRoot(){return FILM?220*Math.pow(2,KEYS[S.sector%5]/12):246.94*Math.pow(2,((MUSIC[MUS.name]||{}).k||0)/12)*MUS.sp;}   // the music is in B minor, and the gates sing along
 function audioFrame(flying,boosting,close,ts){
   if(!A.ctx)return;const t=A.ctx.currentTime,k=flying?1:0,ff=.5+.5*ts;
   A.jet.fl.frequency.setTargetAtTime((420+S.speed*5.5)*ff,t,.12);A.jet.g.gain.setTargetAtTime(k*(S.ot>0?.015:.06+(boosting?.15:0)),t,.15);
@@ -1145,10 +1145,13 @@ function mn(t,dur,vol,hp){
 }
 /* the music: files made by tools/music/ride.py. A loop has LEAD seconds of music before the point where it starts and
    after the point where it ends, so the seam cannot be heard. v: how loud. */
-const LEAD=.4,MUSIC={far:{loop:43.63636363636364,v:.8},punk:{loop:82.5,v:.8},open:{v:.72},party:{v:.72}};
-/* where in the punk loop a level begins, in bars of 1.875 s: at the riff, the higher tune, the drums, the guitars, the heavy part, or everybody */
-const BARS=[0,12,16,20,0,28,32,16,20,32];
-const MUS={cur:null,name:'',rate:1,wait:'',at:0,bytes:{},buf:{},busy:{},duck:0};
+const LEAD=.4,MUSIC={far:{loop:57.6,v:.5},open:{v:.72},party:{v:.72},win:{len:8,v:.8},
+ fly1:{loop:38.4,v:.8},fly2:{loop:33.10344827586207,v:.8},fly3:{loop:29.31297709923664,v:.8},fly4:{loop:26.301369863013697,v:.8,k:2},
+ race1:{loop:28.235294117647058,v:.86},race2:{loop:25.263157894736842,v:.86,k:2}};   // k: so many half tones higher
+/* in flight the music has steps, each faster, louder and fuller than the one before. RISE: the step on which a level begins, and
+   the one it has reached at its last gate. A race has steps of its own. */
+const AIR=['fly1','fly2','fly3','fly4'],WAR=['race1','race2'],RISE=[[0,2],[0,2],[0,3],[0,3],[1,3],[1,3],[1,3],[1,3],[1,3]];
+const MUS={cur:null,name:'',sp:1,pos:0,hurt:0,bytes:{},buf:{},busy:{},duck:0};
 /* files are fetched early; the sound itself can only be made after a click, a touch or a key */
 function musicFetch(n){if(!MUS.bytes[n])MUS.bytes[n]=fetch('music/'+n+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer();}).catch(()=>{setTimeout(()=>{delete MUS.bytes[n];},8000);return null;});return MUS.bytes[n];}
 const decode=b=>new Promise((ok,no)=>A.ctx.decodeAudioData(b,ok,no));
@@ -1156,37 +1159,59 @@ function musicReady(n){
   if(MUS.buf[n]||MUS.busy[n]||!A.ctx)return;MUS.busy[n]=true;
   musicFetch(n).then(b=>b&&decode(b.slice(0))).then(x=>{MUS.busy[n]=false;if(x)MUS.buf[n]=x;},()=>{MUS.busy[n]=false;delete MUS.bytes[n];});
 }
-function musicStop(fade,tape){
-  const c=MUS.cur;MUS.cur=null;MUS.name='';if(!c)return;const t=A.ctx.currentTime;
-  c.g.gain.cancelScheduledValues(t);c.g.gain.setValueAtTime(c.g.gain.value,t);c.g.gain.linearRampToValueAtTime(0,t+fade);
+function musicStop(fade,tape,at){
+  const c=MUS.cur;MUS.cur=null;MUS.name='';if(!c)return;const t=at||A.ctx.currentTime;
+  c.g.gain.cancelScheduledValues(t);c.g.gain.setValueAtTime(at?c.v:c.g.gain.value,t);c.g.gain.linearRampToValueAtTime(0,t+fade);
   if(tape)c.s.playbackRate.setTargetAtTime(.2,t,fade*.45);   // the tape runs out
   try{c.s.stop(t+fade+.05);}catch(e){}
 }
-/* plays a piece from the given second on; false while its file is on the way */
-function music(n,at,fade,rate){
+/* plays a piece from the given second on, now or a moment later (wait); false while its file is on the way */
+function music(n,from,fade,wait){
   const M=MUSIC[n];if(!MUS.buf[n]){musicReady(n);return false;}
-  musicStop(fade);const c=A.ctx,t=c.currentTime,s=c.createBufferSource(),g=c.createGain();s.buffer=MUS.buf[n];s.playbackRate.value=rate;
+  const c=A.ctx,t=c.currentTime+(wait||0),s=c.createBufferSource(),g=c.createGain();musicStop(wait?.1:fade,false,wait?t:0);s.buffer=MUS.buf[n];
   if(M.loop){s.loop=true;s.loopStart=LEAD;s.loopEnd=LEAD+M.loop;}
   g.gain.setValueAtTime(fade>.05?0:M.v,t);if(fade>.05)g.gain.linearRampToValueAtTime(M.v,t+fade);
-  s.connect(g);g.connect(A.song);s.start(t,(M.loop?LEAD:0)+at);MUS.cur={s,g};MUS.name=n;MUS.rate=rate;return true;
+  s.connect(g);g.connect(A.song);s.start(t,(M.loop?LEAD:0)+from);MUS.cur={s,g,v:M.v};MUS.name=n;MUS.sp=1;MUS.pos=from-(wait||0);return true;
 }
-/* which piece belongs to this moment, and how clear it sounds: behind a wall on the pause and upgrade screens, dull for a moment after a crash */
+/* how far the flight is on its way to the last gate, from 0 to 1 */
+const songP=()=>S.lv?Math.min(1,S.gates/Math.max(1,S.lv.g-1)):Math.min(1,(S.mult-1)/7);
+/* the step for this moment: up with the gates, and to the top when the time runs out; one down after a crash, until the next gate */
+function songStep(){
+  const p=songP();if(S.p2)return WAR[p<.6?0:1];
+  if(!S.lv){if(S.duel)return 'race1';return AIR[Math.min(3,Math.floor(p*3.2)+(S.feverOn||S.time<10?1:0))];}
+  const [a,b]=RISE[S.lvN-1]||RISE[8],k=S.time<12?b:Math.min(b,a+Math.floor(p*(b-a+.4)));
+  return AIR[Math.max(0,k-(S.gates<MUS.hurt?1:0))];
+}
+const songNext=n=>AIR[AIR.indexOf(n)+1]||(n==='race1'?'race2':'');
+/* the first step of a level, so that its file is there in time */
+const songFirst=n=>LEVELS[n-1]&&LEVELS[n-1].race?'race1':AIR[(RISE[n-1]||RISE[8])[0]];
+/* which piece belongs to this moment, how fast it runs, how loud it is and how clear it sounds: dull on the pause and upgrade
+   screens and for a moment after a crash, slower in slow motion and when time turns back */
 function songFrame(){
-  if(!A.ctx||!A.song)return;const c=A.ctx,t=c.currentTime,m=S.mode,air=m==='fly'||m==='crash'||m==='rewind';
-  let n=m==='scene'?SC.on.music:m==='end'?'':air?(S.free?'far':'punk'):m==='replay'?'punk':'far';
+  if(!A.ctx||!A.song)return;const c=A.ctx,t=c.currentTime,m=S.mode,air=m==='fly'||m==='crash'||m==='rewind',hold=air&&(S.paused||S.draft),dt=t-(MUS.t||t);MUS.t=t;MUS.pos+=dt*MUS.sp;
+  const up=air&&!S.free&&!S.won,ring=MUS.name==='win'&&MUS.pos<MUSIC.win.len;
+  if(m==='crash'||m==='rewind')MUS.hurt=S.gates+1;else if(!air||!S.gates&&S.ft<1)MUS.hurt=0;
+  let n=m==='scene'?SC.on.music:m==='end'?'':up?songStep():m==='replay'?'fly2':air&&S.won&&MUS.won!==S.runId||ring?'win':'far';
   if(!SND.music)n='';
-  if(air&&S.lost){if(MUS.cur&&MUS.name==='punk')musicStop(1.5,true);n='';}
-  const key=n&&(n+(n==='punk'?S.runId:n==='open'||n==='party'?SC.run:''));
+  if(air&&S.lost){if(MUS.cur&&MUS.name!=='far')musicStop(1.5,true);n='';}
+  const run=up?'f'+S.runId:n==='win'?'w'+S.runId:n==='open'||n==='party'?n+SC.run:n;
   if(!n){if(MUS.cur)musicStop(1);MUS.key='';}
-  else if(MUS.key!==key){
+  else if(MUS.key!==run){
     const late=m==='scene'?SC.t:0;
-    if(n===MUS.name&&n==='far')MUS.key=key;
-    else if(music(n,n==='punk'&&S.lv?BARS[(S.lvN-1)%10]*1.875:late,m==='scene'&&late<.5||n==='punk'&&MUS.name==='open'?.02:n==='punk'?.25:1.6,n==='punk'&&S.lv&&S.lv.race?1.0595:1))MUS.key=key;
+    if(music(n,late,m==='scene'&&late<.5||MUS.name==='open'||n==='win'?.02:up?.25:n==='far'?2.4:1.6)){MUS.key=run;if(n==='win')MUS.won=S.runId;if(up)musicReady(songNext(n));}
     else if(MUS.cur&&MUS.name!==n)musicStop(1);
   }
-  const f=air&&(S.paused||S.draft)?460:m==='crash'?500:m==='rewind'?900:air&&focusing?1500:20000;A.low.frequency.setTargetAtTime(f,t,f<5000?.06:.18);
-  MUS.duck=Math.max(0,MUS.duck-(t-(MUS.t||t)));MUS.t=t;
-  A.duck.gain.setTargetAtTime((air&&(S.paused||S.draft)?.6:1)*(MUS.duck>0?m==='scene'?.6:.36:1),t,MUS.duck>0?.07:.35);
+  else if(up&&n!==MUS.name){/* another step, on the next bar line */
+    if(!MUS.buf[n])musicReady(n);
+    else{const M=MUSIC[MUS.name],bar=M.loop/16,rest=(bar-(MUS.pos%bar))/MUS.sp;
+      if(MUS.pos>=0&&rest<.16&&music(n,0,0,rest)){const x=songNext(n);if(x)musicReady(x);if(COARSE)for(const k in MUS.buf)if(k!==n&&k!==x&&(AIR.includes(k)||WAR.includes(k)))delete MUS.buf[k];}}
+  }
+  const slow=m==='rewind'?.6:m==='crash'?.72:up&&focusing?.86:up&&S.lv&&S.time<8?1.03:1;
+  if(MUS.cur&&up&&!S.lost){MUS.sp+=(slow-MUS.sp)*(1-Math.exp(-dt*7));MUS.cur.s.playbackRate.value=MUS.sp;}
+  const f=hold?MUS.name==='far'||ring?20000:460:m==='crash'?500:m==='rewind'?900:up&&focusing?2200:20000;A.low.frequency.setTargetAtTime(f,t,f<5000?.06:.18);
+  const loud=hold?.6:up?.78+.3*songP()+(S.bst?.1:0)+(S.p2&&Math.abs(S.p2.gap)<50?.08:0):m==='scene'?(SC.on.vol||[]).reduce((a,[b,e,k])=>SC.t>=b&&SC.t<e?k:a,1):1;
+  MUS.duck=Math.max(0,MUS.duck-dt);
+  A.duck.gain.setTargetAtTime(loud*(MUS.duck>0?m==='scene'?.6:.36:1),t,MUS.duck>0?.07:.35);
 }
 function setSound(k,v){SND[k]=v;store('cog-sound',SND);A.muted=SND.mute;if(A.master)A.master.gain.value=A.muted?0:.55;renderSound();}
 function renderSound(){
@@ -1194,7 +1219,7 @@ function renderSound(){
 }
 /* the first touch, click or key anywhere turns the sound on, since browsers wait for one */
 const WAKES=['pointerup','touchend','click','keydown'];
-function wake(){if(FILM)return;initAudio();if(A.ctx&&A.ctx.state==='suspended'&&!document.hidden)A.ctx.resume();if(A.ctx){if(!LV.seen.includes('open'))musicReady('open');musicReady('far');musicReady('punk');}if(A.ctx&&A.ctx.state==='running')WAKES.forEach(e=>window.removeEventListener(e,wake,true));}
+function wake(){if(FILM)return;initAudio();if(A.ctx&&A.ctx.state==='suspended'&&!document.hidden)A.ctx.resume();if(A.ctx){if(!LV.seen.includes('open'))musicReady('open');musicReady('far');musicReady(songFirst(LV.n+1));musicReady('win');}if(A.ctx&&A.ctx.state==='running')WAKES.forEach(e=>window.removeEventListener(e,wake,true));}
 WAKES.forEach(e=>window.addEventListener(e,wake,true));
 document.addEventListener('visibilitychange',()=>{if(A.ctx&&!FILM)document.hidden?A.ctx.suspend():A.ctx.resume();});
 /* the voices: one file for every line, made by tools/voice/voice.py and named after its words */
@@ -1346,6 +1371,7 @@ function newMission(){
   const n=m.n(Math.floor(S.missionN/2));S.mission={k:m.k,goal:n,prog:0,text:m.t(n)};S.missionKind=m.k;mText.textContent=S.mission.text;
 }
 function missionAdd(k,v,set){
+  if(S.lv){jobAdd(k,v,set);return;}
   const m=S.mission;if(!m||m.k!==k)return;m.prog=set?v:m.prog+v;
   if(m.prog>=m.goal){const pts=Math.round(1000*(S.sector+1)*fxNow());S.score+=pts;S.time=Math.min(TCAP,S.time+4);S.fever=Math.min(1,S.fever+.2*feverK());S.missionN++;S.mission=null;S.missionWait=1.6;
     mText.textContent='Complete';pop('Mission +'+fmt(pts)+' · +4 s','gold');tone(660,.15,.25,'triangle');tone(880,.15,.25,'triangle',0,.1);tone(1320,.3,.25,'triangle',0,.2);}
@@ -1390,7 +1416,7 @@ function endFree(){
 }
 function startRun(opts){
   S.runId=(S.runId||0)+1;opts=opts||{};const daily=opts.daily||0;S.free=!!opts.free;document.body.classList.toggle('free',S.free);
-  S.lvN=opts.level||0;S.lv=S.lvN?LEVELS[S.lvN-1]:null;S.won=false;TCAP=S.lv?1e9:85;
+  S.jobs=[];S.lvN=opts.level||0;S.lv=S.lvN?LEVELS[S.lvN-1]:null;S.won=false;TCAP=S.lv?1e9:85;
   seedRun(opts.seed!=null?opts.seed:daily?dailySeed(daily):S.lv?lvSeed(S.lvN):Math.floor(Math.random()*4294967296));
   const s0=S.lv?Math.floor((S.lvN-1)/10):0;S.look=0;envGo(ENVS[s0%ENVS.length],true);
   Object.assign(S,{sector:s0,gates:0,time:60,score:0,mult:1,maxMult:1,combo:0,boost:1,focus:.6,focusLock:false,armed:false,minNear:99,razorFired:false,lock:false,beep:99,chain:0,chainT:0,maxChain:0,fever:0,feverOn:false,feverT:0,feverDur:10,flown:0,ft:0,hAcc:0,missionN:0,missionWait:0,missionKind:'',
@@ -1424,8 +1450,8 @@ function startRun(opts){
   layoutLeg();spawn();S.inv=.5;if(!S.lv)newMission();if(last){S.mission=null;S.missionWait=1e9;mText.textContent='Beat Pilot 2';}boltNext=4+Math.random()*4;fwQueue=0;coachClear();
   lvBar();
   if(S.introFly){const G=ringM[0].position;S.introFly.h=Math.atan2(-gN.x,-gN.z);placePlane(G.x-gN.x*640,360,G.z-gN.z*640,S.introFly.h,-.42,150);S.inv=6;
-    banner(S.lv?'Level '+S.lvN:'Canyon of Glass',S.lv?S.lv.what:'');coach('perfect','Fly through the middle of the gate. Dead centre gives you a second.');hint.style.opacity=0;return;}
-  if(S.lv)banner('Level '+S.lvN,S.lv.what);
+    banner(S.lv?'Level '+S.lvN:'Canyon of Glass',S.lv?'Job: '+S.jobs[0].t.toLowerCase():'');coach('perfect','Fly through the middle of the gate. Dead centre gives you a second.');hint.style.opacity=0;return;}
+  if(S.lv)banner('Level '+S.lvN,S.jobs.length?S.jobs.map(j=>'Job: '+j.t.toLowerCase()).join('. '):S.lv.what);
   else if(S.rival)banner('Racing '+S.rival.nick,'Daily Run #'+S.daily+' · their score '+fmt(S.rival.score)+(S.dailyOfficial?' · your official attempt':' · practice'));
   else if(S.daily)banner('Daily Run #'+S.daily,S.dailyOfficial?'Your first attempt today counts. Same route for everyone.':'Practice run. Your official score stays.');
   showHint();
@@ -1651,7 +1677,7 @@ function storyStart(opts){
   if(S.story){
     const o=(L.off||[]).filter(t=>!HEARD.has(t));
     if(!o.length||LV.t>0&&S.lvN===LV.n+1)RADIO.q.push({t:pick('again'),ttl:14});else o.forEach(t=>RADIO.q.push({t}));
-    if(L.after&&!LV.seen.includes(L.after))musicFetch(SCENES[L.after].music);
+    if(L.after&&!LV.seen.includes(L.after))musicFetch(SCENES[L.after].music);if(L.race)WAR.forEach(musicFetch);
     /* what will be said in this level is fetched now, so the voice comes with the words */
     const w=S.story.who;[...(L.off||[]),...(L.talk||[]).filter(t=>!HEARD.has(t)),...['crash','up','end','lost'].map(k=>L[k]).filter(Boolean)].forEach(t=>vLoad(w,t));for(const k in TALKS)vLoad('Ines',bag(k));
   }
@@ -1746,7 +1772,7 @@ function boardLeg(a,b){
    copy: it does what you did this many seconds ago. It boosts a moment after you do and for as long, unless it is well in front, and
    beside you it banks the way you banked. So a boost just before the last gate is the one it cannot answer in time.
    end, dash: a boost of its own for this many metres before the last gate, this much faster, unless it is well in front. */
-const RACES=[{v:.955,far:140,near:110},{v:.975,far:130,near:60,copy:.7},{v:.96,far:110,near:70,copy:.7,end:300,dash:55},{v:1.01,lead:-130,far:60,near:45,copy:.4,end:260,dash:35},{v:1,far:140,near:60,copy:.3,gates:5,last:true}];
+const RACES=[{v:1.03,far:130,near:60,copy:.7,end:260,dash:40},{v:.975,far:130,near:60,copy:.7},{v:.96,far:110,near:70,copy:.7,end:300,dash:55},{v:1.01,lead:-130,far:60,near:45,copy:.4,end:260,dash:35},{v:1,far:140,near:60,copy:.3,gates:5,last:true}];
 const STORYWIND=.6;   // a storm in the first sector of a story run blows less hard
 const P2GATES=4,P2LEAD=70,p2A=new V3(),p2B=new V3();
 /* ---------- the last race ----------
@@ -2165,8 +2191,9 @@ function startRewind(back){dbgTag('rewind');
   const quick=tc-S.lastRwFT<3.2;S.qc=quick?(S.qc||0)+1:0;
   S.rwStack=quick?Math.min(4,S.rwStack+1.2):0;
   const to=Math.max(tc-back-S.rwStack,S.lastGateFT+.35,H.length?H[0].t:tc);
-  /* never a loop of the same crash: a second quick one restarts cleanly at the gate, a third one in ghost mode */
-  if(S.qc>=2||tc-to<.5||H.length<4){S.rwStack=0;if(S.free)freeSpawn();else spawn();const ghost=S.qc>=3&&!lastRace();if(lastRace())lastBack();S.inv=ghost?2.6:.9;S.slowT=1;S.lastRwFT=S.ft;
+  /* never a loop of the same crash: a second quick one, or the fourth before the same gate, restarts cleanly at the last gate; two more, and it is ghost mode */
+  const leg=S.runId+' '+S.gates;S.rc=S.leg===leg?S.rc+1:1;S.leg=leg;
+  if(S.qc>=2||S.rc>=4||tc-to<.5||H.length<4){S.rwStack=0;if(S.free)freeSpawn();else spawn();const ghost=(S.qc>=3||S.rc>=6)&&!lastRace();if(lastRace())lastBack();S.inv=ghost?2.6:.9;S.slowT=1;S.lastRwFT=S.ft;
     pop(ghost?'Ghost mode · fly through anything':S.free?'Back in clear air':'Back to the last gate','ring');return;}
   RWD.u=0;RWD.from=tc;RWD.to=to;S.mode='rewind';plane.visible=true;$('rw').hidden=false;burst(2600,180,.9,.3);tone(880,.85,.12,'sawtooth',110);
 }
@@ -2296,7 +2323,7 @@ function passGate(grade){
 function sayRush(){S.rushSay=false;if(!S.ev||S.mode==='over')return;banner(EVENTS[S.ev].n,EVENTS[S.ev].d);siren();tone(220,.6,.2,'sawtooth',440,.7);}
 function goldHit(){
   moment('gold',S.ft,70,'Gold ring','the risky line pays off');
-  goldR.visible=false;ringBurst(goldR,GC);S.golds++;
+  goldR.visible=false;ringBurst(goldR,GC);S.golds++;if(S.lv)jobAdd('gold',1);
   const p=Math.round(1500*S.mult*fxNow()*(1+.5*lv('golden')));const sec=S.lv?4+2*lv('golden'):3;S.score+=p;S.time=Math.min(TCAP,S.time+sec);S.fever=Math.min(1,S.fever+.25*feverK());bump();
   pop('Gold ring '+(S.lv?'':'+'+fmt(p)+' ')+'· +'+sec+' s','gold big');buzz([20,30,20]);tone(784,.2,.25,'triangle');tone(1175,.3,.25,'triangle',0,.08);tone(1568,.4,.2,'triangle',0,.16);
   rollCache(0,.35);
@@ -2827,59 +2854,60 @@ function endRun(kick){
    Fly through all the gates of a level before the time runs out, then the next one starts. A missed gate turns time back, so
    every gate has to be flown. The route of a level never changes: a second try is the same flight. All good flying pays in
    seconds. A new level brings an upgrade, and you keep it. What you have reached stays in the browser.
-   g: gates. k: the time, in units of the whole way at normal speed. v: normal speed in m/s. y: lowest and highest gate.
+   job: what else has to be done, as [kind, how much], see JOBS. When the gates are done first, more of them follow until the job is done.
+   g: gates. r: their size. k: the time, in units of the whole way at normal speed; there is none to spare, so boost. v: normal speed in m/s. y: lowest and highest gate.
    far: longest way between two gates, in blocks. ev: something from EVENTS on every street. heli: helicopters on every
    street. race: against Pilot 2, no clock (its way of racing, from RACES). what: the one line that says what to do.
    before, after: a scene. off, crash, up, end: what the radio says at take-off, after a crash, with the upgrade and after
    the level; won and lost take the place of end after a race. who: the voice, Ines if there is none. */
 /* <spoken> every line that is spoken in the game is between these marks: tools/voice makes one sound file for each */
 const LEVELS=[
- {g:8,k:1.75,v:112,y:[95,150],far:5,before:'open',what:'Fly through 8 gates before the time runs out.',
-  off:['Good morning. I’m Ines, the voice on your radio.','See the ring of light? That’s a gate. Eight of those, and we both go home happy.'],
+ {g:8,k:1.15,v:114,y:[95,150],far:5,before:'open',job:[['perfect',3]],what:'Fly through 8 gates before the time runs out.',
+  off:['Good morning. I’m Ines, the voice on your radio.','See the ring of light? That’s a gate. Eight of those, and we both go home happy.','And your job today: hit the middle, three times. The city pays for style.'],
   talk:['You’re doing fine. Most people scream on the first day.','Right through the middle wins you a second. It’s the only free thing in this city.'],
   crash:'You hit a building and you’re fine? You’re tougher than you look.',
   up:'Halden, the robot’s maker, sent you an upgrade. Nobody ever sends me one.',end:'Not bad. The other five pilots watched you: Marco, Jun, Ada, Leo and Rosa.'},
- {g:8,k:1.6,v:113,y:[85,190],far:6,what:'8 gates, with more corners.',
-  off:['Rosa says: brake before the corner, not in it. She has flown here for thirty years.'],
+ {g:8,k:.88,v:118,y:[70,190],far:6,job:[['orb',12]],what:'8 gates, with more corners.',
+  off:['Your job today: catch twelve orbs. Nobody will tell me what they are.','Rosa says: brake before the corner, not in it. She has flown here for thirty years.'],
   talk:['Rosa was the first to fly under the bridge. The city sent her a bill for it.','That’s my street down there. The one with no trees.','You turn very cleanly. Who taught you that?'],
   crash:'Everybody hits that one. Not everybody flies on.',
   up:'Another one from Halden. They like you.',end:'Marco made a bet that you’d stop after two. He owes me a coffee.'},
- {g:9,k:1.5,v:114,y:[62,180],far:6,what:'9 gates, lower between the towers.',
-  off:['See the red signs? Halden builds robots that fly. One of them is called Pilot 2.'],
+ {g:9,k:.87,v:122,y:[50,180],far:6,r:.95,heli:1,job:[['low',10]],what:'9 gates, lower between the towers.',
+  off:['Your job today: ten seconds down in the street. People want to see you.','See the red signs? Halden builds robots that fly. One of them is called Pilot 2.'],
   talk:['Ten years ago, forty jets crossed this city every morning. You could hear us from the sea.','Now it’s so quiet up here that I can hear my own clock.','Jun says the robots have no windows. Why would they? They never look out.'],
   crash:'No scratch at all? Let me see your hands one day.',
   up:'Halden wrote: “For Pilot 1.” That’s you, I think.',end:'Jun asked where you learned to fly. I said I’d ask you.'},
- {g:9,k:1.45,v:115,y:[62,175],far:7,ev:'gold',what:'Gold rings: each one gives you 4 seconds.',
-  off:['Gold rings today. The city pays extra for a good show.'],
+ {g:9,k:.66,v:126,y:[45,175],far:7,r:.95,ev:'gold',job:[['gold',4]],what:'9 gates. Each gold ring gives you 4 seconds.',
+  off:['Four gold rings today. They hang low, right next to the walls. Of course they do.'],
   talk:['Take the gold, leave the wall. That’s all I know about money.','Look up. Somebody on that roof is waving at you.','My mother is listening today. She says: slower. I say: faster.'],
   crash:'The ring is not worth the wall. Or maybe it is.',
   up:'What do you do with all these upgrades? Where do they even go?',end:'People stand on their roofs now when you fly.'},
- {g:10,k:1.35,v:116,y:[45,165],far:7,heli:1,what:'10 gates. Mind the helicopters.',
-  off:['Helicopters today. They film you for Halden.'],
+ {g:10,k:.9,v:130,y:[36,165],far:7,r:.9,heli:2,job:[['shave',3]],what:'10 gates. Mind the helicopters.',
+  off:['Your job today: fly close to the walls. So close that I stop breathing. Three times.','Helicopters today. They film you for Halden.'],
   talk:['Careful with the helicopters. They don’t look where they fly. They look at you.','Halden has a camera on every roof now. Smile. Or don’t.','Leo says you fly too close to the glass. Then he asked me to turn the picture up.'],
   crash:'They filmed that too. Sorry.',
   up:'Halden filmed every turn you made. Every single one.',end:'There will be a race. You against their robot.'},
- {g:10,k:1.4,v:117,y:[34,120],far:7,ev:'low',what:'Every gate is down in the street.',
-  off:['Stay low today. Ada calls it reading the street names.'],
+ {g:10,k:.94,v:130,y:[34,120],far:7,r:.9,heli:1,ev:'low',job:[['streak',3]],what:'10 gates, all of them down in the street.',
+  off:['Hit the middle three times in a row. Miss it once, and you start again.','Stay low today. Ada calls it reading the street names.'],
   talk:['I can see your shadow on the buses.','A boy painted your jet on a wall down there. It’s not bad.','You’re so low that my window shakes. I like it.'],
   crash:'That was a bus stop. Nobody was in it.',
   up:'Ada wants to know if you ever get tired.',end:'Leo says nobody should fly that low. Then he said: again, please.'},
- {g:10,k:1.35,v:118,y:[45,170],far:7,ev:'over',what:'Your jet is much faster today.',
-  off:['Halden made your engine faster. Did they ask you first?'],
+ {g:10,k:.97,v:130,y:[45,170],far:7,r:.9,heli:1,ev:'over',job:[['fast',15]],what:'10 gates, and your jet is much faster.',
+  off:['Halden made your engine faster. Did they ask you first?','Your job today: faster than eight hundred, for fifteen seconds. Press boost and pray.'],
   talk:['That was a red light, by the way. And that one too.','Breathe. You do breathe, don’t you? I never hear it.','Somebody at Halden is writing all of this down.'],
   crash:'At that speed? And you’re still talking to me? Well, listening.',
   up:'You never answer me, do you know that? It’s fine. Most pilots talk too much.',end:'Every seat for the race is sold. The robot doesn’t know that. I hope.'},
- {g:11,k:1.35,v:119,y:[40,165],far:8,ev:'rotor',what:'11 gates in streets full of helicopters.',
-  off:['All of them came to see you. Fly around them, please.'],
+ {g:11,k:.75,v:136,y:[36,160],far:8,r:.85,ev:'rotor',job:[['heli',4]],what:'11 gates in streets full of helicopters.',
+  off:['Fly close past four helicopters today. They asked for it. Really, they did.'],
   talk:['I counted fourteen helicopters. Then I stopped counting.','One of them just asked for your autograph. Keep flying.','Ada says: over them, not under them. Under is where the coffee falls.'],
   crash:'The helicopter is fine as well. Everybody is fine.',
   up:'Rosa sent you a note: “Show them what a robot can’t do.”',end:'Two more days. Rosa can’t sleep. How about you?'},
- {g:12,k:1.25,v:120,y:[34,150],far:8,heli:2,what:'12 gates. The last flight before the race.',
-  off:['Last flight before the race. Take every short cut you know.'],
+ {g:12,k:.82,v:140,y:[30,150],far:8,r:.8,heli:3,job:[['shave',4],['low',12]],what:'12 gates and two jobs. The last flight before the race.',
+  off:['Last flight before the race. Take every short cut you know.','Two jobs today: four times close to a wall, and twelve seconds down in the street.'],
   talk:['Tomorrow the whole city stops, just to watch you.','Jun had a dream that you won. Marco had a dream about soup.','If you win tomorrow, maybe they keep us. All of us.','I’m not nervous. I only cleaned my radio four times today.'],
   crash:'Save some of that for tomorrow.',
   up:'Good luck gift from Halden. For both of you, they said.',end:'Sleep well tonight. The robot doesn’t have to.'},
- {g:10,v:120,y:[50,170],far:7,race:1,after:'s10',what:'Race Pilot 2. The first one through the last gate wins.',
+ {g:10,v:134,y:[40,170],far:7,r:.9,heli:1,race:1,after:'s10',what:'Race Pilot 2. The first one through the last gate wins.',
   off:['That’s Pilot 2 ahead. Same jet as yours, but nobody inside.'],
   talk:['It doesn’t know fear. It doesn’t know fun either. Use that.','The roofs are full of people. They’re all shouting for you!'],
   crash:'Get up, get up! It doesn’t wait!',
@@ -2896,42 +2924,77 @@ const TALKS={
  ahead:['You’re in front! Don’t look back!','It’s right behind you. It doesn’t get angry. It just gets closer.'],
  behind:['It’s getting away! Use the boost!','Come on! It’s only a machine!'],
  again:['Again? Good. I had no other plans today.','Same sky, same gates. Go!','Rosa lost this one four times. Don’t tell her I told you.'],
+ job:['That’s the job done! Now the gates.','Job done. You make my day very short.','You did it! Now bring it home.'],
+ more:['That was the last gate, but the job isn’t done. Keep flying!','All the gates, but not the job. Stay up there!'],
  lost:['It’s only a clock. Try again.','We’ll get it next time. I’m not going anywhere.','I saw that. You were so close.']};
 /* the voice that tells the story, in the scenes */
 const TELL={
- o1:'Once, this sky belonged to people.',
- o2:'They were loud. They were proud. And sometimes, they fell.',
- o3:'Then the machines came.',
- o4:'They never sleep. They never miss. They never fall.',
- o5:'One by one, the pilots came down.',
- o6:'Only five still fly.',
- o7:'And then… there is you.',
- p1:'For one night, the whole city shouted for a human.',
- p2:'Machines do not celebrate. They take the next route. And the next. And the next.'};
-const JOBS='Marco and Jun lost their jobs tonight.';
+ o1:'There was a time when the sky belonged to people.',
+ o2:'Forty pilots. Forty engines. And a whole city, looking up.',
+ o3:'They flew like kings.',
+ o4:'And sometimes, they fell.',
+ o5:'Then the machines came.',
+ o6:'They never sleep. They never miss. They never fall.',
+ o7:'One by one, the kings came down.',
+ o8:'Five are left.',
+ o9:'And then…',
+ o10:'There is you.',
+ p1:'That night, the whole city stood on its roofs and shouted for a human.',
+ p2:'But machines do not celebrate. They take the next route. And the next. And the next.'};
+const FIRED='Marco and Jun lost their jobs tonight.';
 /* </spoken> */
 const LVMAX=50;   // how many there will be
 const LV=load('cog-level',{n:0,p:{},t:0,pend:0,seen:[]});   // n: levels done, p: upgrades, t: tries at the next one, pend: an upgrade still to choose, seen: scenes
 LV.n=Math.max(0,Math.min(LEVELS.length,LV.n|0));if(!Array.isArray(LV.seen))LV.seen=[];if(!LV.p||typeof LV.p!=='object')LV.p={};
 const lvSave=()=>store('cog-level',LV),lvSeed=n=>0x5EED0000+n*7919,lvT=t=>t<10?Math.max(0,t).toFixed(1):Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
 /* every try at the same level gives five seconds more, up to thirty */
+/* the job of a level: what it says, and the unit it counts in. now: the reading that shows how to get there */
+const JOBS={
+ perfect:{t:n=>'Hit the middle of '+n+' gates'},
+ streak:{t:n=>'Hit the middle '+n+' times in a row'},
+ orb:{t:n=>'Catch '+n+' orbs'},
+ gold:{t:n=>'Fly through '+n+' gold rings'},
+ shave:{t:n=>'Fly close past '+n+' walls'},
+ heli:{t:n=>'Fly close past '+n+' helicopters'},
+ low:{t:n=>'Fly below 45 m for '+n+' s',now:()=>pos.y<45?'':Math.round(pos.y)+' m'},
+ fast:{t:n=>'Fly above 800 km/h for '+n+' s',now:()=>S.speed*3.6>=800?'':Math.round(S.speed*3.6)+' km/h'}};
+const jobText=L=>(L.job||[]).map(j=>JOBS[j[0]].t(j[1])),jobsDone=()=>S.jobs.every(j=>j.done);
+function jobAdd(k,v,set){
+  if(S.won||S.lost||S.introFly&&k!=='perfect')return;
+  for(const j of S.jobs){if(j.k!==k||j.done)continue;const was=Math.floor(j.n);j.n=Math.min(j.goal,set?v:j.n+v);
+    if(j.n>=j.goal){j.done=true;S.time+=5;tone(keyRoot()*2,.15,.25,'triangle');tone(keyRoot()*3,.15,.25,'triangle',0,.1);tone(keyRoot()*4,.35,.25,'triangle',0,.2);buzz([20,30,40]);
+      const all=jobsDone();pop('Job done · +5 s','gold big');
+      if(S.gates>=S.lv.g&&all){lvJobs();lvOver(true);return;}
+      if(all){if(S.gates===S.lv.g-1)ringM[1].visible=false;react('job',true);}}
+    else if(Math.floor(j.n)>was&&k!=='low'&&k!=='fast')pop(j.n+' of '+j.goal,'gold');
+    lvJobs();}
+}
+function lvJobs(){
+  const e=$('lvJob');e.hidden=!S.jobs.length;while(e.children.length>S.jobs.length)e.lastChild.remove();
+  S.jobs.forEach((j,i)=>{let r=e.children[i];if(!r){r=document.createElement('div');r.innerHTML='<i>Job</i><span></span><b></b>';e.appendChild(r);}
+    const J=JOBS[j.k],now=!j.done&&J.now?J.now():'',t=j.done?'Done':(now?now+' · ':'')+Math.floor(j.n)+' / '+j.goal,c=j.done?'d':'';
+    if(r.children[1].textContent!==j.t)r.children[1].textContent=j.t;if(r.children[2].textContent!==t)r.children[2].textContent=t;if(r.className!==c)r.className=c;
+    r.style.setProperty('--p',(j.n/j.goal).toFixed(3));});
+}
 const lvBonus=n=>n===LV.n+1?5*Math.min(6,LV.t|0):0;
 function lvRoute(){
   const L=S.lv;let p=S.last,len=0;S.nodes=[];
-  for(let i=0;i<L.g+2;i++){const q=!i&&S.lvN===1?{k:START.k,l:START.l-5,y:105,xFirst:false,ax:1,sg:-1}:genNode(p,i);S.nodes.push(q);if(i<L.g)len+=legLen(legPts(p,q));p=q;}
+  S.jobs=(L.job||[]).map(j=>({k:j[0],goal:j[1],n:0,done:false,t:JOBS[j[0]].t(j[1])}));
+  for(let i=0;i<L.g+2+(L.job?16:0);i++){const q=!i&&S.lvN===1?{k:START.k,l:START.l-5,y:105,xFirst:false,ax:1,sg:-1}:genNode(p,i);S.nodes.push(q);if(i<L.g)len+=legLen(legPts(p,q));p=q;}
   S.len=len;S.time=L.race?1e3:Math.round(len/(L.v*(L.ev==='over'?1.3:1))*L.k/5)*5+lvBonus(S.lvN);
 }
 /* in flight: the level, a mark for every gate and the time */
 const lvEl=$('lvBar'),lvG=$('lvG'),lvTm=$('lvT');
 function lvBar(){
   const L=S.lv;document.body.classList.toggle('lvl',!!L);lvEl.hidden=!L;lvEl.classList.toggle('race',!!(L&&L.race));S.lost=false;if(!L)return;
-  $('lvName').textContent='Level '+S.lvN;lvG.innerHTML='<i></i>'.repeat(L.g);lvTm.textContent='';lvMarks();lvHud();
+  $('lvName').textContent='Level '+S.lvN;lvG.innerHTML='<i></i>'.repeat(L.g);lvTm.textContent='';lvMarks();lvHud();lvJobs();document.body.classList.toggle('jobs',S.jobs.length>0);
 }
 function lvMarks(){[...lvG.children].forEach((e,i)=>{e.className=i<S.gates?'d':i===S.gates?'n':'';});}
 function lvHud(){
   let s,c='';
   if(S.p2){const m=Math.round(Math.abs(S.p2.gap)/10)*10,a=S.p2.gap<0;s=!m?'Side by side':m+' m '+(a?'ahead':'behind');c=m?a?'good':'low':'';if(S.p2.over||S.lost)s=S.won?'You won':'Pilot 2 won';}
   else{s=lvT(S.time);if(S.time<10)c='low';}
+  if(S.jobs.length)lvJobs();
   if(lvTm.textContent!==s)lvTm.textContent=s;if(lvTm.className!==c)lvTm.className=c;
 }
 function lvTick(dt){
@@ -2943,7 +3006,7 @@ function lvTick(dt){
   if(S.time>0)return;
   S.time=0;tone(200,.8,.3,'sawtooth',60);buzz([60,40,60]);
   /* out of time right before the last gate: the engine is out, and one glide is left */
-  if(S.gates===S.lv.g-1){S.ot=5;otBeat=0;banner('Engine out','Reach the last gate!');}else lvOver(false,'Time’s up');
+  if(S.gates===S.lv.g-1&&jobsDone()){S.ot=5;otBeat=0;banner('Engine out','Reach the last gate!');}else lvOver(false,'Time’s up');
 }
 function lvGate(grade){
   if(S.won||S.lost)return;
@@ -2958,9 +3021,11 @@ function lvGate(grade){
     const f=keyRoot()*2*Math.pow(2,MOTIF[S.motif%MOTIF.length]/12);S.motif++;tone(f,.55,.22,'triangle');tone(f*2,.4,.07,'sine',0,.02);buzz([12,30,12]);}
   else{S.streak=0;S.motif=0;const f=keyRoot()*2;tone(f,.18,.3,'triangle');tone(f*1.5,.35,.3,'triangle',0,.09);buzz(22);}
   lvMarks();
-  const left=L.g-S.gates;
+  if(grade===3)jobAdd('perfect',1);jobAdd('streak',S.streak,true);if(S.won)return;
+  const left=Math.max(0,L.g-S.gates);
   pop((grade===3?'Perfect':left===1?'One gate left':left?left+' gates left':'')+(tb&&!R?' · +'+tb+' s':''),grade===3?'ring big':'ring');if(duel)pop(duel,'gold');
-  if(!left){if(R){R.over=true;R.won=!R.first;}lvOver(!R||R.won,'Pilot 2 wins');return;}
+  if(!left&&jobsDone()){if(R){R.over=true;R.won=!R.first;}lvOver(!R||R.won,'Pilot 2 wins');return;}
+  if(S.gates===L.g){banner('Finish the job',S.jobs.filter(j=>!j.done).map(j=>j.t).join('. '));react('more',true);}
   talkAt();
   if(left===1)react('last',true);else if(R&&S.gates%3===0)react(R.gap<0?'ahead':'behind');else if(S.gates===Math.ceil(L.g/2))react('half');else if(grade===3&&S.streak%3===0)react('perfect');
   layoutLeg();
@@ -2975,7 +3040,7 @@ function lvOver(won,why){
   if(!S.lv||S.won||S.lost)return;S[won?'won':'lost']=true;S.slowT=1;
   for(const m of [...ringM,ghost,beam,beamX,perfRing,goldR,chev])m.visible=false;chev.userData.on=false;marker.hidden=true;coachClear();
   radioOff();
-  if(won){fwQueue=9;S.boost=1;fanfare();fanfare(.45);buzz([30,30,60]);banner('Level '+S.lvN+' done',S.p2?'You beat Pilot 2':lvT(S.time)+' left');}
+  if(won){fwQueue=9;S.boost=1;if(!SND.music){fanfare();fanfare(.45);}buzz([30,30,60]);banner('Level '+S.lvN+' done',S.p2?'You beat Pilot 2':lvT(S.time)+' left');}
   else{banner(why,'');tone(440,.5,.25,'triangle',110);}
   const n=S.runId,L=S.lv;if(won&&S.p2&&S.story&&L.end)later(1.2,()=>{if(S.runId===n&&S.won&&S.story)endSay(L.who||'Ines',L.end);});
   const go=()=>{if(S.runId!==n||!S.lv)return;if(S.paused)later(.3,go);else lvEnd(won,why);};later(won?S.p2?5.4:2.6:1.8,go);
@@ -2987,7 +3052,7 @@ function lvEnd(won,why){
   META.runs++;store('cog-meta',META);
   if(neu){LV.n=n;LV.t=0;LV.pend=1;}else if(!won&&!quit&&n===LV.n+1)LV.t=(LV.t|0)+1;
   lvSave();
-  const d={n,won,why,gates:S.gates},go=()=>{
+  const d={n,won,why,gates:S.gates,jobs:S.jobs},go=()=>{
     const L=S.lv||LEVELS[n-1];leaveAir();S.lv=null;S.story=null;lvBar();S.mode='over';S.overAt=performance.now();
     const home=()=>homeShow(quit?'start':won?'won':'lost',d);
     if(won&&L.after&&!LV.seen.includes(L.after))sceneStart(L.after,home);else home();};
@@ -3031,8 +3096,8 @@ function homeShow(kind,d){
     b.setAttribute('aria-label','Level '+i+(i<=LV.n?', done':open?'':', not open yet'));if(open)b.addEventListener('click',()=>homeGo(i));box.appendChild(b);}
   let who='',t='',fact='';
   if(kind==='won'){t=done.end&&STORY.on&&!done.race?done.end:'';who=done.who||'Ines';}
-  else if(kind==='lost'){const D=LEVELS[d.n-1];t=!STORY.on?'':D.race?D.lost:pick('lost');who=D.race&&D.who||'Ines';fact=D.race?'':'You passed '+d.gates+' of '+D.g+' gates.'+(lvBonus(d.n)?' You get '+lvBonus(d.n)+' seconds more now.':'');}
-  else t=all?'':L.what;
+  else if(kind==='lost'){const D=LEVELS[d.n-1];t=!STORY.on?'':D.race?D.lost:pick('lost');who=D.race&&D.who||'Ines';fact=D.race?'':'You passed '+Math.min(d.gates,D.g)+' of '+D.g+' gates.'+(d.jobs||[]).map(j=>j.done?' Job done.':' '+j.t+': '+Math.floor(j.n)+' of '+j.goal+'.').join('')+(lvBonus(d.n)?' You get '+lvBonus(d.n)+' seconds more now.':'');}
+  else t=all?'':L.what+jobText(L).map(j=>' Job: '+j.toLowerCase()+'.').join('');
   $('hmP').textContent=!t?fact:who?who+': “'+t+'”':t;$('hmP').hidden=!t&&!fact;if(t&&who)speak(who,t);else vStop();
   const inv=NET.join&&!NET.nick;
   if(!t)fact='';$('hmNote').hidden=!inv&&!fact&&(!all||kind==='lost');$('hmNote').textContent=fact?fact:inv?'A friend invited you. Open Daily Run to join.':'You finished all the levels of this version. Level '+(LEVELS.length+1)+' is on its way.';
@@ -3055,50 +3120,147 @@ $('backBtn').addEventListener('click',()=>homeShow('start'));
 
 /* ---------- scenes: a short film between two groups of levels, played by the game itself ----------
    at: [seconds, what happens]. cam: where everything is at that moment. cuts: [seconds, how long the picture is dark around it]. */
-const SC={on:null,id:'',t:0,i:0,then:null,pow:1},capEl=$('cap'),BOTS=[];
-/* robots in formation, all the same jet as Pilot 2 */
-function bots(n){
-  while(BOTS.length<n){const g=pilot2.clone();g.children.filter(c=>c.renderOrder===7).forEach(c=>g.remove(c));scene.add(g);BOTS.push(g);}
-  BOTS.forEach((g,i)=>{g.visible=i<n;});}
-function botsAt(x,y,z,h,gap,fire){
-  const fx=-Math.sin(h),fz=-Math.cos(h);
-  BOTS.forEach((g,i)=>{const r=(i+1)>>1,q=(i%2?1:-1)*r*gap,b=r*gap*.75;g.position.set(x-fz*q-fx*b,y-r*1.2,z+fx*q-fz*b);g.rotation.set(0,h,0,'YXZ');g.getObjectByName('burn').scale.set(1,1,fire||1.6);});}
+const SC={on:null,id:'',t:0,i:0,then:null,pow:1},capEl=$('cap');
+/* a fleet: up to 240 jets of one kind, drawn as one. The people's jets are bright and draw coloured smoke; the robots are
+   dark, each with its red light. It is only built when a scene needs it. */
+const FLEET={},fM=new THREE.Matrix4(),fP=new V3(),fQ=new THREE.Quaternion(),fS=new V3(),fE=new THREE.Euler(),FNOSE=new V3(0,0,-1);
+function fleet(kind){
+  if(FLEET[kind])return FLEET[kind];
+  const bot=kind==='bots',NF=bot?240:40,bake=L=>{const v=[],n=[];for(const [o,m] of L){const g=(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(m);v.push(...g.attributes.position.array);n.push(...g.attributes.normal.array);}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));return g;};
+  const own=o=>{o.updateMatrix();return [o,o.matrix];},body=pilot2.children.filter(o=>o.isMesh),fire=new THREE.Matrix4().makeScale(1.15,1.15,2.4).setPosition(0,0,6.6),burnL=pilot2Burn.children.map(o=>{o.updateMatrix();return [o,new THREE.Matrix4().multiplyMatrices(fire,o.matrix)];});
+  const std=(c,m,r)=>new THREE.MeshStandardMaterial({color:c,metalness:m,roughness:r,side:THREE.DoubleSide}),F={n:0,w:1,all:[],mt:null,tr:null,eye:null};
+  const put=(g,mat)=>{const m=new THREE.InstancedMesh(g,mat,NF);if(F.mt)m.instanceMatrix=F.mt;else F.mt=m.instanceMatrix;m.frustumCulled=false;m.count=0;scene.add(m);F.all.push(m);return m;};
+  F.skin=put(bake([own(body[0])]),bot?std(0x2b2f39,.6,.4):std(0xffffff,.15,.4));
+  put(bake([own(body[1])]),bot?std(0x0d0f14,.5,.4):std(0x39424f,.2,.5));put(bake([own(body[2])]),std(0x11151d,.45,.35));put(bake([own(body[3])]),bot?std(0x0a0b0f,.6,.25):std(0x2a5f86,.6,.12));
+  put(bake(burnL.slice(0,1).concat(burnL.slice(2,3))),new THREE.MeshBasicMaterial({color:bot?0xff4a1c:0xff7a24,transparent:true,opacity:.6,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));
+  put(bake(burnL.slice(1,2).concat(burnL.slice(3,4))),new THREE.MeshBasicMaterial({color:0xffe2ad}));
+  if(bot){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(NF*3),3));
+    F.eye=new THREE.Points(g,new THREE.PointsMaterial({map:dotTex,color:0xff2a1c,size:9,sizeAttenuation:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));F.eye.frustumCulled=false;F.eye.visible=false;scene.add(F.eye);}
+  else{/* smoke: two crossed strips behind each jet, as long as it is told, wider and thinner towards the end */
+    const v=[];for(let k=0;k<10;k++)for(const [a,b] of [[1,0],[0,1]]){const p=(q,x)=>{const w=.8+5.2*Math.sqrt(q);return [a*x*w,b*x*w,q];},z0=k/10,z1=(k+1)/10,A0=p(z0,-1),B0=p(z0,1),A1=p(z1,-1),B1=p(z1,1);v.push(...A0,...B0,...A1,...B0,...B1,...A1);}
+    const g=new THREE.BufferGeometry(),sd=[];g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));for(let k=0;k<v.length/18;k++)sd.push(-1,1,-1,1,1,-1);g.setAttribute('sd',new THREE.Float32BufferAttribute(sd,1));
+    F.tr=new THREE.InstancedMesh(g,new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{o:{value:.7}},
+      vertexShader:'attribute float sd;varying float u,w;varying vec3 c;void main(){u=position.z;w=sd;c=instanceColor;gl_Position=projectionMatrix*viewMatrix*instanceMatrix*vec4(position,1.);}',
+      fragmentShader:'uniform float o;varying float u,w;varying vec3 c;void main(){gl_FragColor=vec4(c,o*pow(1.-u,1.4)*smoothstep(0.,.02,u)*(1.-w*w));}'}),NF);
+    F.skin.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(NF*3),3);const pal=[[1,1,1],[1,.5,.16],[1,1,1],[.2,.78,.72]].map(c=>new THREE.Color(...c));for(let k=0;k<NF;k++){F.tr.setColorAt(k,pal[k%4]);F.skin.setColorAt(k,pal[k%4].clone().lerp(new THREE.Color(1,1,1),.55));}
+    F.tr.frustumCulled=false;F.tr.count=0;F.tr.renderOrder=3;scene.add(F.tr);}
+  return FLEET[kind]=F;
+}
+/* n jets, each placed by at(i, position, turn), which gives the length of its smoke, or a size below 0 to leave it out */
+function fleetAt(kind,n,at){
+  const F=fleet(kind);F.n=n;F.w=kind==='people'&&n===1?2.4:1;F.all.forEach(m=>{m.count=n;});
+  for(let i=0;i<n;i++){fQ.set(0,0,0,1);const l=at(i,fP,fQ)||0,k=l<0?0:1;fS.setScalar(k);fM.compose(fP,fQ,fS);fM.toArray(F.mt.array,i*16);
+    if(F.eye){tmp.set(0,1.5,-3.4).applyQuaternion(fQ).add(fP);F.eye.geometry.attributes.position.setXYZ(i,k?tmp.x:0,k?tmp.y:-9999,k?tmp.z:0);}
+    else{tmp.set(0,0,7).applyQuaternion(fQ).add(fP);fM.compose(tmp,fQ,fS.set(k*F.w,k*F.w,Math.max(.01,l)));F.tr.setMatrixAt(i,fM);}}
+  F.mt.needsUpdate=true;if(F.eye){F.eye.visible=n>0;F.eye.geometry.setDrawRange(0,n);F.eye.geometry.attributes.position.needsUpdate=true;}else{F.tr.count=n;F.tr.instanceMatrix.needsUpdate=true;}
+}
+function fleetsOff(){for(const k in FLEET)fleetAt(k,0);}
+/* a wedge of 40 jets: every row one jet wider than the one in front */
+const WEDGE=[];for(let r=0;WEDGE.length<40;r++)for(let c=0;c<=r&&WEDGE.length<40;c++)WEDGE.push([(c-(r===8?1.5:r/2))*27,r*2.6,r*21]);
+/* a light in the lens: a glow with a long thin streak through it */
+const lens=[0,1].map(i=>{const e=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:i?0xffb27a:0xffd9b0,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,depthTest:false}));e.visible=false;e.renderOrder=8;scene.add(e);return e;});
+function flare(x,y,z,k,o,hot){lens.forEach((e,i)=>{e.material.color.setHex(hot?i?0xff7a2a:0xffa04a:i?0xffb27a:0xffd9b0);e.visible=o>.01;e.position.set(x,y,z);e.scale.set(i?k*7:k,i?k*.13:k,1);e.material.opacity=Math.min(1,o)*(i?.8:.75);});}
+/* the sun in the lens */
+function sunFlare(o){const c=camera.position,d=envC.sun,l=Math.hypot(d[0],d[1],d[2]);flare(c.x+d[0]/l*3000,c.y+d[1]/l*3000,c.z+d[2]/l*3000,900,o);}
+/* smoke of a jet that falls */
+const sootG=new THREE.BufferGeometry();sootG.setAttribute('position',new THREE.BufferAttribute(new Float32Array(270),3));
+const soot=new THREE.Points(sootG,new THREE.PointsMaterial({map:dotTex,color:0x0b0a0c,size:30,sizeAttenuation:true,transparent:true,opacity:.5,depthWrite:false}));soot.frustumCulled=false;soot.visible=false;scene.add(soot);
+/* searchlights on the roofs */
+const beams=[];
+function beamsOn(n,t){
+  if(n&&!beams.length){const g=new THREE.ConeGeometry(34,1,18,1,true);g.rotateX(Math.PI);g.translate(0,.5,0);
+    const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,uniforms:{},vertexShader:'varying float u;varying vec3 n,e;void main(){u=position.y;vec4 p=modelViewMatrix*vec4(position,1.);n=normalize(normalMatrix*normal);e=normalize(-p.xyz);gl_Position=projectionMatrix*p;}',
+      fragmentShader:'varying float u;varying vec3 n,e;void main(){float a=abs(dot(normalize(n),normalize(e)));gl_FragColor=vec4(vec3(.75,.85,1.)*.34*pow(1.-u,1.6)*a*a,1.);}'});
+    [[-820,-120],[-560,120],[-420,-900],[40,60],[210,-520],[430,-160],[-1040,-620],[620,-820],[-1500,-1080],[-1150,-560]].forEach(([x,z],i)=>{const m=new THREE.Mesh(g,mat);m.position.set(x,30,z);m.scale.set(1,1150,1);m.frustumCulled=false;m.renderOrder=3;m.userData.i=i;scene.add(m);beams.push(m);});}
+  beams.forEach((m,i)=>{m.visible=i<n;m.rotation.set(.42*Math.sin(t*.55+i*1.7),0,.46*Math.cos(t*.43+i*2.3));});
+}
 /* the words of the storyteller, big, one sentence at a time; | is where a long one may break */
-function cap(t,low){capEl.classList.remove('on');if(!t)return;capEl.classList.toggle('low',!!low);capEl.innerHTML='';const p=document.createElement('p');t.split('|').forEach((x,i)=>{if(i)p.append(' ',document.createElement('wbr'));const q=document.createElement('span');q.textContent=x;p.appendChild(q);});capEl.appendChild(p);void capEl.offsetWidth;capEl.classList.add('on');}
+function cap(t,low){capEl.classList.remove('on');if(!t)return;capEl.classList.toggle('low',low===1);capEl.classList.toggle('title',low===2);capEl.innerHTML='';const p=document.createElement('p');t.split('|').forEach((x,i)=>{if(i)p.append(' ',document.createElement('wbr'));const q=document.createElement('span');q.textContent=x;p.appendChild(q);});capEl.appendChild(p);void capEl.offsetWidth;capEl.classList.add('on');}
 function tell(k,t,low){speak('Story',TELL[k]);cap(t,low);}
 function jetAt(x,y,z,p,h,r,fire){plane.position.set(x,y,z);plane.rotation.set(p,h,-r,'YXZ');pos.copy(plane.position);S.heading=h;fwd.set(0,0,-1).applyQuaternion(plane.quaternion);burn.visible=fire>0;burn.scale.set(.9,.9,Math.max(.01,fire));}
 function bigSign(on,n){eTowers.visible=eBoards[0].visible=on;if(on){eBoards[0].scale.set(2.75,2.75,1);eBoards[0].position.set(-1278,172,-886);if(n!==undefined)eCount(n);}}
 const DEEP=Object.assign({},ENVS[2],{sunCol:[.035,.045,.07],amb:[.010,.013,.022],hor:[.052,.026,.024],mid:[.010,.010,.018],zen:[.002,.003,.008],lamp:.55,stars:.35,cloud:.42,discI:0,fogK:.00026,hemi:.12,sunLI:.3});
 const SCENES={
  /* before the first level: the night belongs to the robots, and then a light goes on */
- open:{len:35,music:'open',cuts:[[0,2],[11.2,.4],[20.6,.4],[29.5,1.3],[30.6,.25]],
-  start(){envGo(DEEP,true);setSigns(1);bots(7);plane.visible=false;SC.pow=1;['o1','o2','o3','o4','o5','o6','o7'].forEach(k=>vLoad('Story',TELL[k]));},
-  at:[[1.2,()=>tell('o1','Once, this sky|belonged to people.')],[4.5,()=>cap('')],[5,()=>tell('o2','They were loud.')],[6.75,()=>cap('They were proud.')],[8.6,()=>cap('And sometimes,|they fell.')],[10.9,()=>cap('')],
-   [11.4,()=>{burst(900,120,3.2,.3);}],[11.8,()=>tell('o3','Then the machines came.',1)],[14.2,()=>cap('')],[14.7,()=>tell('o4','They never sleep.',1)],[16.85,()=>cap('They never miss.',1)],[18.9,()=>cap('They never fall.',1)],[20.4,()=>cap('')],
-   [20.6,()=>{bots(0);bigSign(true,31);SC.pow=.75;}],[21,()=>tell('o5','One by one,|the pilots came down.',1)],[22,()=>{eCount(24);SC.pow=.6;}],[23,()=>{eCount(17);SC.pow=.45;}],[23.9,()=>{eCount(11);SC.pow=.3;}],[24.7,()=>{eCount(5);SC.pow=.14;cap('');}],
-   [25.3,()=>tell('o6','Only five still fly.',1)],[27.9,()=>cap('')],[28.7,()=>tell('o7','And then…')],[30.3,()=>cap('')],
-   [30.75,()=>{bigSign(false);envGo(LOOKS.hope,true);plane.visible=true;SC.pow=.5;}],[30.95,()=>cap('there is you.')],
-   [31.8,()=>{burst(500,1600,2.4,.3);SC.pow=1;envGo(ENVS[0]);}],[34,()=>cap('')]],
+ open:{len:59.6,music:'open',vol:[[1.5,6,1.2],[13.2,17.8,1.45],[50.3,60,1.6]],cuts:[[0,1.7],[6,.3],[13.4,.3],[18,.25],[22.9,.35,.45],[28.6,.4],[36.4,.4],[45.5,.4,1.35],[50.6,.12],[56,.25]],
+  start(){envGo(GLORY,true);setSigns(1);bigSign(false);plane.visible=false;SC.pow=1;SC.fell=false;['o1','o2','o3','o4','o5','o6','o7','o8','o9','o10'].forEach(k=>vLoad('Story',TELL[k]));fleet('people');fleet('bots');},
+  at:[[1.5,()=>tell('o1','There was a time|when the sky belonged to people.',1)],[2,()=>burst(700,90,3.4,.5)],[5.7,()=>cap('')],
+   [6.5,()=>tell('o2','Forty pilots.',1)],[8.6,()=>cap('Forty engines.',1)],[10.7,()=>cap('And a whole city, looking up.',1)],[13.1,()=>cap('')],
+   [14,()=>burst(1400,160,2.6,.4)],[14.3,()=>tell('o3','They flew like kings.',1)],[17.5,()=>cap('')],
+   [18.05,()=>envGo(DUSTY,true)],[18.7,()=>tell('o4','And sometimes,|they fell.',1)],[21.3,()=>cap('')],[21.7,()=>{SC.fell=true;boom();}],
+   [22.9,()=>{envGo(DEEP,true);fleetsOff();soot.visible=false;flare(0,0,0,1,0);}],[25.8,()=>tell('o5','Then the machines came.',1)],[28.3,()=>cap('')],
+   [28.9,()=>burst(420,60,7,.5)],[29.2,()=>tell('o6','They never sleep.',1)],[31.05,()=>cap('They never miss.',1)],[32.8,()=>cap('They never fall.',1)],[35.6,()=>cap('')],
+   [36.4,()=>{fleetsOff();bigSign(true,40);SC.pow=.75;}],[36.9,()=>tell('o7','One by one,|the kings came down.',1)],[37.7,()=>{eCount(31);SC.pow=.6;}],[38.8,()=>{eCount(22);SC.pow=.45;}],[39.8,()=>{eCount(13);SC.pow=.3;}],[40.7,()=>{eCount(5);SC.pow=.14;}],[41,()=>cap('')],
+   [41.5,()=>tell('o8','Five are left.',1)],[43.9,()=>cap('')],[44.9,()=>tell('o9','And then…')],[46.5,()=>cap('')],
+   [45.6,()=>{bigSign(false);envGo(LOOKS.dark,true);plane.visible=true;SC.pow=.12;}],[47,()=>burst(300,2600,1.6,.6)],[47.9,()=>{envGo(LOOKS.hope);SC.pow=1;}],[47.7,()=>tell('o10','There is you.',1)],[48.9,()=>envGo(ENVS[0])],[50.2,()=>cap('')],
+   [50.6,()=>{envGo(ENVS[0],true);burst(1700,140,3.6,.5);}],[51,()=>cap('Canyon|of Glass',2)],[55.7,()=>cap('')],[56,()=>fleetsOff()]],
   cam(t,dt){
    const c=camera.position,L=look;
-   if(t<11.2){c.set(-200,345-8*t,1560-19*t);L.set(-230,170,-700);camera.fov=fovFor(56);}
-   else if(t<20.6){const u=t-11.2;botsAt(-200,262-1.1*u,880-350+43*u,Math.PI,21,1.4);c.set(-206,232,880+5*u);L.set(-200,300+Math.pow(Math.max(0,u-5),2)*3,-300);camera.fov=fovFor(44+2.2*u);}
-   else if(t<29.5){const u=t-20.6;c.set(-1664+15*u,150+2*u,-905);L.set(-1278,172,-886);camera.fov=fovFor(44-1.1*u);}
-   else{const u=Math.max(0,t-30.8),f=eS(1,2.2,u),d=eS(3,4.2,u),p=-.42*d;jetAt(-200,362-3*d,452-50*u,p,0,0,f*2.4);if(dt)envStep(dt*2.4);
+   if(t<6){/* forty jets, low over the camera, into the sun */
+    const z=2560-150*t;fleetAt('people',40,(i,p)=>{const w=WEDGE[i];p.set(-200+w[0],122+5*t+w[1]+Math.sin(t*2+i)*.5,z+w[2]);return 300;});
+    sunFlare(.3);c.set(-238+9*t,66+7*t,2300-5*t);L.set(-200,205-6*t,1100);camera.fov=fovFor(62-2*t);}
+   else if(t<13.4){/* round the leader, from the front to the side */
+    flare(0,0,0,1,0);const u=t-6,x=-200,y=166+Math.sin(u*.5)*3,z=1900-126*u,a=.3+1.42*eS(0,7.4,u),r=(58-13*eS(0,7.4,u))*(UPRIGHT.matches?1.5:1);
+    fleetAt('people',40,(i,p,q)=>{const w=WEDGE[i];p.set(x+w[0],y+w[1]+Math.sin(t*1.7+i*2.1)*.7,z+w[2]);q.setFromEuler(fE.set(0,0,.05*Math.sin(t*1.3+i)));return 260;});
+    c.set(x-Math.sin(a)*r,y+7-9*eS(0,6,u),z-Math.cos(a)*r);L.set(x+4,y+6,z+34-18*eS(2,7,u));camera.fov=fovFor(50);}
+   else if(t<18){/* all of them out of one point, like a fan */
+    const u=t-13.4,d=165*Math.max(0,u-.45),k=u<.45?-1:1;
+    fleetAt('people',40,(i,p,q)=>{const o=i%3!==0,n=o?i-1-Math.floor((i-1)/3):i/3,a=(o?n/25-.5:n/13-.5)*(o?2.5:1.9),b=o?.3:-.5;tmp.set(Math.sin(a)*Math.cos(b),Math.cos(a)*Math.cos(b),-Math.sin(b));p.set(-200,185,640).addScaledVector(tmp,d);q.setFromUnitVectors(FNOSE,tmp);return k*Math.max(1,d-7);});
+    c.set(-200,96+5*u,1560-9*u);L.set(-200,300+16*u,500);camera.fov=fovFor(63+2*u);}
+   else if(t<22.9){/* one does not come home */
+    const u=t-18,fx=v=>-520+128*v,fy=v=>405-26*v*v,fz=640,hit=3.7,v=Math.min(u,hit),a=sootG.attributes.position;
+    fleetAt('people',1,(i,p,q)=>{p.set(fx(v),fy(v),fz);q.setFromEuler(fE.set(Math.atan2(-52*v,128),-Math.PI/2,2.2*v*v*.3,'YXZ'));return u<hit?.01:-1;});
+    for(let i=0;i<90;i++){const w=v*i/89;a.setXYZ(i,fx(w)+Math.sin(i*2.4)*3,fy(w)+(v-w)*4+Math.cos(i*3.1)*3,fz+Math.sin(i*1.7)*4);}a.needsUpdate=true;soot.visible=true;
+    flare(fx(hit),fy(hit)+8,fz,60+420*Math.max(0,u-hit),u<hit?0:1.3*Math.exp(-(u-hit)*2.6),true);
+    c.set(-200,128,1500);L.set(fx(v)*.8-40,fy(v)*.75+45,fz);camera.fov=fovFor(37-1.4*u);}
+   else if(t<28.6){/* red lights go on in the dark, row after row */
+    const u=t-22.9,F=fleet('bots');F.eye.material.size=24;
+    fleetAt('bots',60,(i,p)=>{const r=Math.floor(i/12),k=i%12;p.set(-200+(k-5.5)*26,98+r*25,1420-14*u);return u>.6+.55*r?0:-1;});
+    c.set(-200,112+3*u,1130);L.set(-200,146+1.5*u,1420);camera.fov=fovFor(56-1.6*u);}
+   else if(t<36.4){/* and then over the camera, more and more of them */
+    const u=t-28.6;fleet('bots').eye.material.size=9;
+    fleetAt('bots',96,(i,p)=>{const k=i%12,y=Math.floor(i/12)%2,z=Math.floor(i/24);p.set(-200+(k-5.5)*29,134+y*30,1452-78*u+z*52);return 0;});
+    c.set(-207,86,1452-24*u);L.set(-200,212-9*u,900);camera.fov=fovFor(66-1.5*u);}
+   else if(t<45.6){const u=t-36.4;c.set(-1670+13*u,146+2*u,-908);L.set(-1278,172,-886);camera.fov=fovFor(45-1.2*u);}
+   else if(t<50.6){/* one engine starts in the dark; round it, and the sun comes up */
+    const u=Math.max(0,t-47),f=eS(0,.35,u),z=700-46*u,a=2.45*eS(.6,3.6,u),r=17+12*eS(.4,3.2,u);jetAt(-200,330,z,.05,0,.1*Math.sin(u),f*(2+.4*Math.sin(t*40)));if(dt)envStep(dt*3.2);
+    c.set(-200+2*Math.cos(a)+Math.sin(a)*r,331+1.2*u,z+Math.cos(a)*r+(a<.5?1:0));L.set(-200,331,z-2*(1-eS(0,2,u)));camera.fov=fovFor(42+8*eS(.5,3,u));
+    flare(-200,330,z+8,6+9*Math.exp(-u*1.4),u>0?f*(.2+.6*Math.exp(-u*1.6))*Math.max(0,Math.cos(a)):0);}
+   else if(t<56){/* straight up, and the name */
+    const u=t-50.6,y=110+205*u;jetAt(-200,y,840,1.5,0,.5*u,3.4);if(dt)envStep(dt);
+    fleetAt('people',1,(i,p,q)=>{p.set(-200,y,840);q.setFromEuler(fE.set(1.5,0,0));return y-60;});fleet('people').all.forEach(m=>{m.count=0;});
+    c.set(-200+10*u,74,1500-14*u);L.set(-200,235+74*u,500);camera.fov=fovFor(64);sunFlare(.5);}
+   else{flare(0,0,0,1,0);const u=t-55.4,d=eS(3,4.2,u),p=-.42*d;jetAt(-200,362-3*d,452-50*u,p,0,0,2.4);if(dt)envStep(dt*2.4);
     const k=eS(0,3.6,u),side=26*(1-k),back=30;c.set(plane.position.x+side,plane.position.y+3+6*k-Math.sin(p)*back*k,plane.position.z+back*(.45+.55*k));L.set(plane.position.x,plane.position.y+2+Math.sin(p)*26*k,plane.position.z-26*k);camera.fov=fovFor(58+8*k);}}},
- /* after level 10: a party at sunset, and the price of it */
- s10:{len:21.8,music:'party',cuts:[[0,1],[6.2,.4],[12.2,.4],[21.8,1.4]],
-  start(){vLoad('Story',TELL.p1);vLoad('Story',TELL.p2);vLoad('Ines',JOBS);envGo(DUSK,true);setSigns(1);bots(0);plane.visible=true;SC.pow=1;eCount(5);},
-  at:[[.2,()=>{crowd(true);fwQueue=18;}],[.8,()=>tell('p1','For one night, the whole city|shouted for a human.')],[5.6,()=>cap('')],
-   [6.2,()=>{crowd(false);fwQueue=0;plane.visible=false;envGo(AFTER,true);bigSign(true,5);}],
-   [7.4,()=>endSay('Ines',JOBS,4.4)],[8.2,()=>{eCount(4);SC.pow=.6;}],[9.4,()=>{eCount(3);SC.pow=.3;}],
-   [12.2,()=>{RADIO.cur=null;radioEl.style.opacity=0;bigSign(false);bots(7);SC.pow=.8;}],[12.5,()=>burst(900,120,3.4,.3)],[12.9,()=>tell('p2','Machines do not celebrate.',1)],[15.95,()=>cap('They take the next route.',1)],[18.4,()=>cap('And the next.',1)],[20.3,()=>cap('And the next.',1)],[21.5,()=>cap('')]],
+ /* after level 10: the human wins, and the city goes mad; then the show is over */
+ s10:{len:37.4,music:'party',vol:[[0,15.3,1.45],[31,37.4,1.25]],cuts:[[0,.5],[5,.2],[11.6,.2],[15.4,.12,.25],[22.2,.4],[29.2,.3],[37.4,1.8]],
+  start(){vLoad('Story',TELL.p1);vLoad('Story',TELL.p2);vLoad('Ines',FIRED);envGo(DUSK,true);setSigns(1);plane.visible=true;SC.pow=1;fleet('bots');},
+  at:[[.1,()=>{crowd(true);fwQueue=50;burst(900,120,2.6,.5);}],[5.4,()=>tell('p1','That night, the whole city|stood on its roofs',1)],[8.3,()=>cap('and shouted for a human.',1)],[11.3,()=>cap('')],
+   [11.6,()=>{bigSign(true);eScore();}],...[0,1].flatMap(b=>CHAT.map((d,k)=>[11.9+b*CHBAR+d,()=>chant(k)])),
+   [15.4,()=>{crowd(false);fwQueue=0;fLife.fill(0);plane.visible=false;envGo(AFTER,true);eCount(5);SC.pow=.8;}],
+   [16.9,()=>endSay('Ines',FIRED,4.4)],[17.9,()=>{eCount(4);SC.pow=.55;}],[19.2,()=>{eCount(3);SC.pow=.3;}],
+   [22.2,()=>{RADIO.cur=null;radioEl.style.opacity=0;bigSign(false);SC.pow=.8;}],[22.5,()=>burst(600,90,6,.4)],[22.8,()=>tell('p2','But machines do not celebrate.',1)],[26.1,()=>cap('They take the next route.',1)],[29.2,()=>envGo(ALONE,true)],[28.55,()=>cap('And the next.',1)],[30.4,()=>cap('And the next.',1)],[32.6,()=>cap('')]],
   cam(t){
-   const c=camera.position,L=look;
-   if(t<6.2){jetAt(-200,250+4*t,900-70*t,.03,0,.12*Math.sin(t*.8),1.5);c.set(plane.position.x+20-3*t,plane.position.y+5,plane.position.z+30-1.5*t);L.set(plane.position.x-6,plane.position.y+7,plane.position.z-60);camera.fov=fovFor(60);}
-   else if(t<12.2){const u=t-6.2;c.set(-1640-10*u,140+3*u,-925+3*u);L.set(-1278,170,-886);camera.fov=fovFor(40+1.2*u);}
-   else{const u=t-12.2;botsAt(-200,246+3*u,1010-175*u,0,20,2.8);c.set(-190+4*u,228+2*u,900-128*u);L.set(-200,250+3*u,300-175*u);camera.fov=fovFor(64-2*u);}}}};
-const DUSK=Object.assign({},ENVS[1],{sunCol:[1.25,.62,.36],amb:[.05,.05,.08],hor:[.62,.27,.14],mid:[.15,.10,.17],zen:[.018,.026,.075],night:.85,lamp:1,stars:.35,discI:6,hemi:.4,sunLI:.9,shadowK:.4}),
+   const c=camera.position,L=look;beamsOn(t<15.4?beamsN:0,t);
+   if(t<5){jetAt(-200,107+3.4*t,500-56*t,.06,0,.22*Math.sin(t*1.3),3.2);c.set(-194,92+3*t,402-12*t);L.set(-200,176-5*t,-160);camera.fov=fovFor(70-2.6*t);
+    flare(plane.position.x,plane.position.y,plane.position.z+8,16,t>1.5?.55:0);}
+   else if(t<11.6){const u=t-5,a=1.75-2.2*eS(0,6.6,u),r=(24+7*eS(0,6,u))*(UPRIGHT.matches?1.5:1);jetAt(-200,300+3*u,1080-40*u,.04,0,.18*Math.sin(u*.7),2.6);flare(-200,300+3*u,1088-40*u,12,.5*Math.max(0,Math.cos(a)));
+    c.set(-200+Math.sin(a)*r,plane.position.y-5+8*eS(1.5,6.4,u),plane.position.z+Math.cos(a)*r);L.set(-200,plane.position.y+3.5,plane.position.z-7);camera.fov=fovFor(58);}
+   else if(t<22.2){const u=t-11.6,q=t<15.4?u:3.8;flare(0,0,0,1,0);jetAt(-1278,420,-700,0,Math.PI/2,0,1);plane.visible=false;c.set(-1650+4*u,t<15.4?92+14*u:146+1.5*(u-3.8),-925+3*u);L.set(-1278,176,-886);camera.fov=fovFor(t<15.4?56-3*u:44-1.1*(u-3.8));}
+   else{/* in the street between the towers: three beside each other, always the same distance apart, without an end */
+    const u=t-22.2,F=fleet('bots');
+    if(t<29.2){F.eye.material.size=8;fleetAt('bots',96,(i,p)=>{const k=i%3,y=Math.floor(i/3)%2,z=Math.floor(i/6),d=(74*u+z*60)%960;p.set(-200+(k-1)*19,132+y*27,640-d);return d<14||d>945?-1:0;});
+     c.set(-196,93+1.2*u,330);L.set(-200,182-4*u,-140);camera.fov=fovFor(68-2*u);}
+    else{/* and the next street, and the next */
+     const w=t-29.2,k=eS(.6,8.2,w);F.eye.material.size=11+7*k;fleetAt('bots',240,(i,p)=>{const a=i%5,z=Math.floor(i/10),d=(74*u+z*40)%960;p.set(-200+STREETS[a]+(Math.floor(i/5)%2?11:-11),140,640-d);return d<14||d>945?-1:0;});
+     c.set(-200,178+330*k,700-20*k);L.set(-200,128-40*k,200-130*k);camera.fov=fovFor(54+6*k);}}}}};
+const STREETS=[0,-200,200,-400,400];
+const beamsN=10;
+const ALONE=Object.assign({},ENVS[2],{sunCol:[.10,.10,.15],amb:[.026,.028,.042],hor:[.15,.07,.07],mid:[.04,.03,.05],zen:[.008,.010,.022],lamp:.16,night:.8,stars:.4,discI:0,hemi:.5,sunLI:.8}),
+ GLORY=Object.assign({},ENVS[1],{sunCol:[3.7,1.75,.72],amb:[.13,.125,.2],hor:[1.02,.44,.16],mid:[.44,.28,.34],zen:[.07,.09,.27],fogK:.00014,cloud:.44,discI:60,sunLI:2.4,hemi:.9}),
+ DUSTY=Object.assign({},ENVS[1],{sunCol:[1.6,.8,.42],amb:[.1,.1,.14],hor:[.5,.25,.15],mid:[.2,.16,.2],zen:[.05,.06,.13],fogK:.00022,cloud:.3,lamp:.6,night:.35,discI:14,sunLI:1.1,hemi:.6}),
+ DUSK=Object.assign({},ENVS[1],{sunCol:[1.25,.62,.36],amb:[.05,.05,.08],hor:[.62,.27,.14],mid:[.15,.10,.17],zen:[.018,.026,.075],night:.85,lamp:1,stars:.35,discI:6,hemi:.4,sunLI:.9,shadowK:.4}),
  AFTER=Object.assign({},ENVS[2],{sunCol:[.12,.12,.16],amb:[.030,.032,.046],hor:[.13,.085,.085],mid:[.040,.038,.058],zen:[.010,.012,.024],lamp:.7,stars:.25,discI:0,hemi:.2,sunLI:.4});
 function sceneStart(id,then){
   const C=SCENES[id];SC.on=C;SC.id=id;SC.t=SC.i=0;SC.run=(SC.run|0)+1;SC.then=then;leaveAir();S.lv=null;lvBar();S.mode='scene';intro.hidden=home.hidden=true;$('pops').textContent='';coachClear();radioOff();
@@ -3109,12 +3271,14 @@ function sceneFrame(raw){
   while(SC.i<C.at.length&&C.at[SC.i][0]<=t)C.at[SC.i++][1]();
   C.cam(t,dt);camera.up.set(0,1,0);camera.lookAt(look);camera.updateProjectionMatrix();
   const pw=bMat.uniforms.power;pw.value+=(SC.pow-pw.value)*Math.min(1,dt*9);
-  let b=0;for(const [c,w] of C.cuts)b=Math.max(b,1-Math.max(0,Math.abs(t-c)-.06)/w);eBlack.style.opacity=b.toFixed(3);
+  let b=0;for(const [c,w,h] of C.cuts)b=Math.max(b,1-Math.max(0,Math.abs(t-c)-(h||.06))/w);eBlack.style.opacity=b.toFixed(3);
   if(t>=C.len)sceneStop();
 }
+/* the board: what it says after the race */
+const eScore=()=>eWrite(0,'#ffc93c',[['HUMANS 1',172,190,'#14181f'],['ROBOTS 0',356,190,'#14181f']]);
 function sceneStop(){
   if(S.mode!=='scene')return;const f=SC.then;
-  padStop();vStop();crowd(false);cap('');bots(0);bigSign(false);bMat.uniforms.power.value=1;fwQueue=0;fLife.fill(0);radioEl.style.opacity=0;RADIO.cur=null;plane.visible=false;eSkip.hidden=true;document.body.classList.remove('end');eBlack.style.opacity=0;
+  padStop();vStop();crowd(false);cap('');fleetsOff();soot.visible=false;flare(0,0,0,1,0);beamsOn(0,0);bigSign(false);bMat.uniforms.power.value=1;fwQueue=0;fLife.fill(0);radioEl.style.opacity=0;RADIO.cur=null;plane.visible=false;eSkip.hidden=true;document.body.classList.remove('end');eBlack.style.opacity=0;
   if(!LV.seen.includes(SC.id)){LV.seen.push(SC.id);lvSave();}
   const m=SC.on.music;later(4,()=>{if(MUS.name!==m)delete MUS.buf[m];});SC.on=null;S.mode='intro';if(TILT.on)TILT.needCal=true;f();
 }
@@ -3284,14 +3448,14 @@ function frame(now){
       if(close>0){S.score+=dt*90*S.mult*fx*close*(S.speed/120)*skimK;S.boost=Math.min(1,S.boost+dt*.22*close);if(close>.1)missionAdd('skim',dt);
         if(lv('slip')&&close>.2&&S.ot<=0)S.time=Math.min(TCAP,S.time+dt*.4*lv('slip')*close);}
       if(pos.y<45)missionAdd('low',dt);
-      if(S.speed*3.6>=700)missionAdd('fast',dt);
+      if(S.speed*3.6>=(S.lv?800:700))missionAdd('fast',dt);
       /* close shaves come in three grades; a razor shave bends time while you are in it */
       const armR=13+2*lv('razor');
       if(near<armR){if(!S.armed){S.armed=true;S.armHeli=false;}if(near<S.minNear){S.minNear=near;S.minT=S.ft;}if(nearHeli)S.armHeli=true;
         if(near<6&&!S.razorFired){S.razorFired=true;S.razorT=.45;S.punch=Math.max(S.punch,.8);buzz(25);tone(95,.45,.25,'sine',45);}}
       else if(S.armed&&near>armR+11){S.armed=false;const m=S.minNear,tier=m<6?2:m<9?1:0;
         const pts=Math.round((300-m*15)*S.mult*fx*[1,1.6,2.6][tier]*(1+.6*lv('razor'))*(S.ev==='rotor'&&S.armHeli?2:1)/10)*10;
-        S.score+=pts;S.focus=Math.min(1,S.focus+.3);S.fever=Math.min(1,S.fever+.15*feverK());bump();S.shaves++;if(S.shaves%4===2)react('close');missionAdd('shave',1);
+        S.score+=pts;S.focus=Math.min(1,S.focus+.3);S.fever=Math.min(1,S.fever+.15*feverK());bump();S.shaves++;if(S.shaves%4===2)react('close');missionAdd('shave',1);if(S.armHeli)missionAdd('heli',1);
         moment(['close','tight','razor'][tier],S.minT||S.ft,[20,45+S.speed*.1,100+(6-m)*25+S.speed*.2][tier],['Close shave','Tight shave','Razor shave'][tier],m.toFixed(1)+' m from the glass \u00b7 '+Math.round(S.speed*3.6)+' km/h');
         if(tier===2){S.razors++;if(m<S.bestRazor){S.bestRazor=m;S.bestRazorV=S.speed;}}
         buzz(tier?20:10);const sec=S.lv?[.5,1,2][tier]*(1+.5*lv('razor')):0;S.time+=sec;pop(['Close shave','Tight shave','Razor '+m.toFixed(1)+' m'][tier]+(sec?' · +'+sec+' s':' +'+fmt(pts)),tier===2?'shave big':'shave');tone(180+tier*60,.25,.3,'sawtooth',520+tier*200);
@@ -3305,7 +3469,7 @@ function frame(now){
         else if(d2<m2){const k=Math.min(1,dt*7);spPos[i*3]-=dx*k;spPos[i*3+1]-=dy*k;spPos[i*3+2]-=dz*k;moved=true;}}
       if(got||moved)spGeo.attributes.position.needsUpdate=true;
       if(got){S.chain+=got;S.chainT=2.6;S.maxChain=Math.max(S.maxChain,S.chain);
-        S.score+=got*40*S.mult*fx;S.fever=Math.min(1,S.fever+got*.028*feverK());S.combo=Math.min(1,S.combo+.12);S.time=Math.min(TCAP,S.time+got*.06);
+        S.score+=got*40*S.mult*fx;S.fever=Math.min(1,S.fever+got*.028*feverK());S.combo=Math.min(1,S.combo+.12);if(!S.lv)S.time=Math.min(TCAP,S.time+got*.06);
         tone(587.33*Math.pow(2,NOTE[Math.min(12,Math.floor(S.chain/3))]/12),.12,.16,'triangle');missionAdd('chain',S.chain,true);
         if(S.chain%10===0){bump();if(!S.lv)pop('Chain '+S.chain,'ring');}}
       if(S.chainT>0){S.chainT-=dt;if(S.chainT<=0){S.chain=0;missionAdd('chain',0,true);}}
@@ -3336,10 +3500,10 @@ function frame(now){
         else{const f=Math.max(0,Math.min(1,(S.ft-T[i])/((T[i+1]-T[i])||1))),L=k=>R[k][i]+(R[k][i+1]-R[k][i])*f;
           rival.position.set(L('x'),L('y'),L('z'));rival.rotation.set(L('p'),L('h'),-L('r'),'YXZ');rival.visible=true;}}
       /* the gate: graded by how close to the centre you cross its plane */
-      const r0=ringM[0];r0.scale.setScalar(1+.05*Math.sin(T*6));ghost.scale.copy(r0.scale);
+      const r0=ringM[0];const gr=S.lv&&S.lv.r||1;r0.scale.setScalar(gr*(1+.05*Math.sin(T*6)));ringM[1].scale.setScalar(gr);ghost.scale.copy(r0.scale);
       if(r0.visible){
         rel.copy(pos).sub(G);const sd=rel.dot(gN),dist=rel.length();
-        const catchR=24*(1+.2*lv('wide'))*(ASSIST?1.15:1),perfR=perfRadius();let grade=-1;
+        const catchR=24*gr*(1+.2*lv('wide'))*(ASSIST?1.15:1),perfR=perfRadius();let grade=-1;
         /* graded only where you actually cross the gate's plane, from either side (a wrong-side pass never counts as a miss) */
         const fwdX=S.gSd<0&&sd>=0,backX=S.gSd>0&&sd<=0;
         if(fwdX||backX){const lat=Math.sqrt(Math.max(0,dist*dist-sd*sd));grade=lat<=perfR?3:lat<=catchR?2:lat<=catchR+22?1:(fwdX&&lat<=95)?0:-1;}
@@ -3443,7 +3607,7 @@ mirrorInit();envGo(ENVS[0],true);applyPaint();renderMenu();homeShow('start');
 if(window.parent!==window)window.focus();   // inside a portal's page the keyboard should work without a click
 document.documentElement.classList.remove('first');
 initNet();
-if(!QS.has('film'))later(.8,()=>{if(!LV.seen.includes('open')&&!LV.n)musicFetch('open');musicFetch('far').then(()=>musicFetch('punk'));});
+if(!QS.has('film'))later(.8,()=>{if(!LV.seen.includes('open')&&!LV.n)musicFetch('open');musicFetch('far').then(()=>musicFetch(songFirst(LV.n+1))).then(()=>Promise.all(['win',...AIR].map(musicFetch)));});
 /* ---------- film mode (?film): the content factory flies today's Daily Run on autopilot and films it ----------
    The factory steps time one video frame at a time, so the clip is smooth however slowly the machine renders.
    Three formats take turns by day: the route (today's Daily Run: a chase camera, a head-on shot through each gate, a
@@ -4045,6 +4209,6 @@ function dbgFrame(now,raw){
 }
 
 requestAnimationFrame(frame);
-window.__game={MUS,VOX,RADIO,TALKS,GD,REEL,keys,TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
+window.__game={jobAdd,boxDist,FLEET,SC,SCENES,plane,camera,MUS,A,orbs,VOX,RADIO,TALKS,GD,REEL,keys,TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
   META,LV,LEVELS,homeShow,sceneStart,sceneStop,lvEnd,get P(){return P;},setP:o=>{P=o;},openDraft,pickPerk,passGate,rollCache,crash,endRun,H,REELQ,goldR,caches,layoutLeg,rankOf,gN,boxDist,helis,RNG,seedRun,course:()=>course,rec:{REC,encode:recEncode,decode:recDecode},CLIP,clipStart,bestMoment,STAT,track};
 })();

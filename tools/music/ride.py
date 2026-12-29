@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """The music of the game: Richard Wagner, Ride of the Valkyries (1856, free of rights), arranged and played by this script.
 
-usage: python3 tools/music/ride.py [far] [open] [punk] [party]      (all of them without a name; needs numpy, scipy, timidity
-with the FluidR3 sound set, and ffmpeg). It writes music/<name>.mp3:
-  far    the first screen: the tune is slow and far away (a loop)
-  open   the scene before level 1, on the scene's own clock; it runs into the first bar of punk
-  punk   in flight, levels 1 to 20 (a loop)
-  party  the scene after level 10, on the scene's own clock
+usage: python3 tools/music/ride.py [name ...]      (all of them without a name; needs numpy, scipy, timidity with the
+FluidR3 sound set, and ffmpeg). It writes music/<name>.mp3:
+  far     the first screen and the menus: the tune is slow, quiet and far away (a loop)
+  fly1    in flight, four steps: each one faster, louder and with more instruments than the one before (loops).
+  fly2    The game starts a level low or high on these steps and climbs them towards the last gate; it changes from one
+  fly3    to the next on a bar line, so every loop is a whole number of bars. fly4 is one tone higher
+  fly4
+  race1   against another pilot: heavy, with drums of war; race2 for the last gates of a race
+  race2
+  win     a level is done
+  open    the scene before level 1, on the scene's own clock
+  party   the scene after level 10, on the scene's own clock
 """
 import sys
 from syn import *
@@ -37,7 +43,7 @@ def gtr(M,t,root,sec,mute=False,g=1,oct=True,one=False):   # a power chord, play
     for side in(-1,1):
         n=int((sec+.05)*SR); x=np.zeros(n)
         for k,q in enumerate([m(root)] if one else [m(root),m(root)+7]+([m(root)+12] if oct else [])):
-            s=ks(q+side*.03+rng.normal()*.02,n/SR,.965 if mute else .9985,.25 if mute else .7); st=int((k*.003+(.004+rng.random()*.006 if side>0 else 0))*SR); x[st:]+=s[:n-st]
+            s=ks(q+side*.03+rng.normal()*.02,n/SR,.965 if mute else .9985,.25 if mute else .7); st=int((k*.003+(.004+rng.random()*.006 if side>0 else 0))*SR); s=s[:n-st]; x[st:st+len(s)]+=s
         e=np.exp(-np.arange(n)/SR/.055) if mute else 1
         M.add('gL' if side<0 else 'gR',t,x*e*env(n,.001,9,1,.02)*g*(1.5 if one else 1),1,side*.85)
 def guitars(M):
@@ -57,7 +63,11 @@ def lead(M,bus,notes,cut=2300,g=.09):
 def B(M,k): return M.b.get(k,np.zeros((M.n,2)))
 def street(x): return bp(x,170,2600,1)   # old loudspeakers, a few streets away
 # ---- the punk band
-DQ=60/128; E=DQ/3; BAR=4*DQ
+DQ=E=BAR=0
+def tempo(bpm):   # big beats a minute; four of them, each of three short notes, make a bar
+    global DQ,E,BAR
+    DQ=60/bpm; E=DQ/3; BAR=4*DQ
+tempo(128)
 UP=[['F#4','G4','A4','B4','C#5','D5'],['A4','B4','C#5','D5','E5','F#5'],['F#4','G4','A4','B4','C#5','D5']]
 class Band:
     def __init__(s,sec): s.M=Mix(sec); s.tpt=[];s.brs=[];s.tbn=[];s.cho=[];s.str=[];s.timp=[];s.kick=[]
@@ -70,6 +80,17 @@ class Band:
                 if q==2: M.add('sn',tb,snare(1.1))
                 if q==3: M.add('dr',tb+2*E,kick(.8))
                 M.add('dr',tb,hat(.5,.06))
+            elif kind=='soft':   # somebody drums with two fingers
+                M.add('dr',tb,kick(.55 if q%2==0 else .3)); M.add('dr',tb+2*E,hat(.4,.03)); M.add('dr',tb,hat(.55,.04))
+                if q==3: M.add('sn',tb,snare(.28))
+            elif kind=='double':   # both feet
+                for z in range(3): M.add('dr',tb+z*E,kick(1 if z==0 else .62)); M.add('dr',tb+z*E,hat(.9 if z==0 else .5,.05))
+                s.kick.append(tb)
+                if q%2: M.add('sn',tb,snare(1.15)); M.add('sn',tb+2*E,snare(.45))
+            elif kind=='war':   # drums of war: all of them on the beat
+                M.add('dr',tb,kick(1)); s.kick.append(tb); M.add('dr',tb,tom('B1',.95)); M.add('dr',tb+E,tom('E2',.5)); M.add('dr',tb+2*E,tom('A2' if q<3 else 'D3',.75))
+                if q%2: M.add('sn',tb,snare(1.1))
+                if q==3: M.add('sn',tb+E,snare(.6)); M.add('sn',tb+2*E,snare(.8))
             elif kind=='toms':
                 for z in range(3): M.add('dr',tb+z*E,tom(['A2','A2','E2','B1'][q],.55+.15*(z==0)))
                 if q%2==0: M.add('dr',tb,kick(1)); s.kick.append(tb)
@@ -99,41 +120,49 @@ class Band:
         y=gt*.235*D+verb(gt,1.1)*.03+B(M,'bass')*1.1*D+B(M,'dr')*.62+B(M,'sn')*1.25+verb(B(M,'sn'),1.3)*.35+B(M,'cy')*1.5
         y+=br+verb(br,2.6)*.35+B(M,'lead')+verb(B(M,'lead'),2)*.2+co*2.4+verb(co,3.5)+st*2.4+verb(st,2.5)*.6+ti*2+verb(ti,3)*.6+B(M,'hit')*.6+verb(B(M,'hit'),4)*.35+B(M,'fx')+verb(B(M,'fx'),3)*.4
         return y+extra
-def punk():
-    n=44; b=Band(n*BAR+6); M=b.M; L=n*BAR
-    def tune(t0,r,shift=0,high=False,strong=100,last=5.6):
-        a=row_notes(RIDE[r],t0,E,shift,116,last); b.tpt+=a; b.brs+=[(t,d,q+12,112 if high else 90) for t,d,q,v in a]; b.tbn+=[(t,d,q-12,96) for t,d,q,v in a]; lead(M,'lead',a)
-    def runs(t0,r,shift=0):
-        if r<3: b.str+=[(t0+3*DQ+z*E/2,E*.55,m(q)+shift+o,96+3*z-o) for o in(0,12) for z,q in enumerate(UP[r])]
+def flight(name,bpm,plan,key=0,lufs=-14,rate='112k'):
+    """One loop. plan: a word for every four bars, each letter an instrument:
+    q bass and damped guitars, g guitars, o guitars wide open, h soft horns, t the tune on trumpets, u the same a fourth higher, x trombones low,
+    s guitars sing the tune, r running strings, c choir holds, C choir sings, m timpani, w sirens; then the drums, and * for a crash"""
+    tempo(bpm); n=4*len(plan); L=n*BAR; b=Band(L+6); M=b.M
     for k in range(n):
-        t0=k*BAR; r=k%4; ch=CHORDS[r]
-        if k<4: b.gallop(t0,ch); b.drums(t0,'punk',k)                                            # the band alone
-        elif k<12: b.gallop(t0,ch); b.drums(t0,'punk',k); tune(t0,r); runs(t0,r)                    # the tune
-        elif k<16: c=[m(x)+5 for x in ch]; b.gallop(t0,c); b.drums(t0,'ride',k); tune(t0,r,5,True); runs(t0,r,5)   # higher
-        elif k<20:                                                                               # bass and drums, sirens in the streets
-            b.gallop(t0,ch,gtrs=k>=18,quiet=True); b.drums(t0,'toms' if k<18 else 'punk',k)
-            if r==0:
-                x=np.arange(int(4*BAR*SR))/SR; f=520+170*np.sin(2*np.pi*x/(2*DQ*2)); s=lp(np.tanh(np.sin(2*np.pi*np.cumsum(f)/SR)*3),1600); M.add('fx',t0,s*env(len(x),1.5,9,1,1.5)*.035,1,-.4)
-        elif k<28:                                                                               # the guitars sing it, with a choir behind
-            b.gallop(t0,ch,gtrs=False); b.drums(t0,'punk',k)
-            for t,d,q,v in row_notes(RIDE[r],t0,E,-12,100,5.6): gtr(M,t,q,d,one=True); gtr(M,t,q+12,d,one=True,g=.7)
-            for q in ((m(ch[0])+24,m(ch[0])+31),(m(ch[1])+24,m(ch[1])+31)) if k>=24 else (): pass
-            if k>=24:
-                for h in range(2): b.cho+=[(t0+h*2*DQ,2*DQ*.98,m(ch[h])+o,84) for o in(24,31,36)]
-        elif k<32:                                                                               # half as fast, and heavy
-            b.ring(t0,ch); b.drums(t0,'half',k); b.tbn+=[(t,d,q-12,116) for t,d,q,v in row_notes(RIDE[r],t0,E,0,116,5.6)]; lead(M,'lead',row_notes(RIDE[r],t0,E,-12,100,5.6),1500,.12)
-            b.timp+=[(t0,.5,m(ch[0])+12,110),(t0+2*DQ,.5,m(ch[1])+12,104)]
-        elif k<40: b.gallop(t0,ch); b.drums(t0,'ride',k); tune(t0,r,0,True); runs(t0,r); b.cho+=[(t,d,q+o,92) for t,d,q,v in row_notes(RIDE[r],t0,E,0,1,5.6) for o in(0,12)]   # everybody
-        else:                                                                                    # and round again
-            c=[['B1','B1'],['G1','G1'],['E2','E2'],['F#1','F#1']][r]; b.gallop(t0,c,openall=r==3); b.drums(t0,'punk',k)
-            if r==0: b.tpt.append((t0,4*DQ,'B4',110)); b.brs.append((t0,4*DQ,'F#4',110))
-        if k in(3,11,15,19,27,39,43): b.fill(t0,1 if k in(19,43) else 2)
-        if k%4==0 and k not in(16,): M.add('cy',t0,crash(1))
-        if k in(28,32): M.add('hit',t0,boomhit(.8))
-    M.add('fx',27*BAR-1.0,riser(BAR+1.0,.2)); M.add('fx',31*BAR,riser(BAR,.2))
-    y=loop(b.mix(),L,OUT+'punk.mp3',-13); print('punk: loop',L); return y
+        w,dr=plan[k//4].split(':'); t0=k*BAR; r=k%4; up=5 if 'u' in w else 0; ch=[m(x)+key+up for x in CHORDS[r]]; tune=row_notes(RIDE[r],t0,E,key+up,116,5.6)
+        if 'q' in w: b.gallop(t0,ch,gtrs='g' in w,quiet=True)
+        elif 'o' in w or 'g' in w: b.gallop(t0,ch,openall='o' in w)
+        else: b.gallop(t0,ch,gtrs=False)
+        if dr!='-': b.drums(t0,dr.strip('*'),k)
+        if '*' in dr and r==0: M.add('cy',t0,crash(1)); M.add('hit',t0,boomhit(.5))
+        if 'h' in w: b.brs+=[(t,d,q,62) for t,d,q,v in tune]; b.tbn+=[(t,d,q-12,46) for t,d,q,v in tune]
+        if 't' in w or 'u' in w:
+            b.tpt+=tune; b.brs+=[(t,d,q+12,108 if up else 92) for t,d,q,v in tune]; b.tbn+=[(t,d,q-12,98) for t,d,q,v in tune]; lead(M,'lead',tune)
+        if 'x' in w: b.tbn+=[(t,d,q-12,118) for t,d,q,v in tune]; b.brs+=[(t,d,q-12,104) for t,d,q,v in tune]; lead(M,'lead',[(t,d,q-12,v) for t,d,q,v in tune],1700,.11)
+        if 's' in w:
+            for t,d,q,v in tune: gtr(M,t,q-12,d,one=True); gtr(M,t,q,d,one=True,g=.7)
+        if 'r' in w and r<3: b.str+=[(t0+3*DQ+z*E/2,E*.55,m(q)+key+up+o,96+3*z-o) for o in(0,12) for z,q in enumerate(UP[r])]
+        if 'r' in w and r==3: b.str+=[(t0+2*DQ+z*E/2,E*.55,m('B3')+key+up+q,88+2*z) for z,q in enumerate([0,2,3,5,7,8,11,12,14,15,17,19])]
+        if 'c' in w: b.cho+=[(t0+h*2*DQ,2*DQ*.98,ch[h]+o,84) for h in range(2) for o in(24,31,36)]
+        if 'C' in w: b.cho+=[(t,d,q+o,98) for t,d,q,v in tune for o in(0,12)]
+        if 'm' in w: b.timp+=[(t0,.5,ch[0]+12,112),(t0+2*DQ,.5,ch[1]+12,104),(t0+3*DQ+E,.2,ch[1]+12,84),(t0+3*DQ+2*E,.2,ch[1]+12,96)]
+        if 'w' in w and r==0:
+            x=np.arange(int(4*BAR*SR))/SR; f=520+170*np.sin(2*np.pi*x/(4*DQ)); M.add('fx',t0,lp(np.tanh(np.sin(2*np.pi*np.cumsum(f)/SR)*3),1600)*env(len(x),1.2,9,1,1.2)*.035,1,-.4)
+        if r==3 and dr.strip('*') not in('-','soft'): b.fill(t0,3 if k%8==3 else 2)
+    y=loop(b.mix(),L,OUT+name+'.mp3',lufs,rate); print(name+': loop',L,'bars',n,'key',key); return y
+FLY={'fly1':(100,['q:soft*','qh:soft','qgh:soft','qghr:toms'],0,-17.5),
+ 'fly2':(116,['g:punk*','tg:punk*','tgr:punk','ugr:ride*'],0,-15),
+ 'fly3':(131,['sc:ride*','tgrm:punk*','scm:ride','ugrcm:ride*'],0,-13.5),
+ 'fly4':(146,['tgrCm:double*','ugrCm:double*','tgrCmw:double*','uorCm:double*'],2,-12),
+ 'race1':(136,['oxm:war*','gxcm:punk*','oxcm:war','ugrm:ride*'],0,-13.5),
+ 'race2':(152,['tgrCm:double*','oxCmw:war*','ugrCm:double*','uorCm:double*'],2,-12)}
+def win():   # the last bar of the opera, and the hall stands up
+    tempo(138); b=Band(9); M=b.M; k0=2
+    for k,r in enumerate(MAJOR[:2]):
+        t0=k*BAR; c=[['B1','B1'],['E2','F#1']][k]; b.gallop(t0,[m(x)+k0 for x in c]); b.drums(t0,'ride',k); a=row_notes(r,t0,E,k0,116,3); b.tpt+=a; b.brs+=[(t,d,q+12,112) for t,d,q,v in a]; b.tbn+=[(t,d,q-12,100) for t,d,q,v in a]; b.cho+=[(t,d,q,96) for t,d,q,v in a]; lead(M,'lead',a)
+        b.str+=[(t0+3*DQ+z*E/2,E*.55,m(q)+k0+o,100) for o in(0,12) for z,q in enumerate([['F#4','G#4','A#4','B4','C#5','D#5'],['B4','C#5','D#5','E5','F#5','G#5']][k])]
+    b.fill(BAR,2); t=2*BAR; b.tpt+=[(t,2.6,m(q)+k0,118) for q in('B3','D#4','F#4','B4')]; b.brs+=[(t,2.6,m(q)+k0,112) for q in('B2','F#3','D#4','F#4')]; b.tbn+=[(t,2.6,m(q)+k0,112) for q in('B1','F#2','B2')]; b.cho+=[(t,3,m(q)+k0,104) for q in('B3','D#4','F#4','B4')]; b.str+=[(t+i*.06,.4,m(q)+k0,104) for i,q in enumerate(['B4','D#5','F#5','B5','D#6','F#6'])]
+    gtr(M,t,m('B1')+k0,2.6); M.add('bass',t,bass(m('B0')+k0,2.4,700,.6),.8); M.add('cy',0,crash(1)); M.add('cy',t,crash(1.2)); M.add('hit',t,boomhit(1)); b.timp+=[(t+i*.06,.07,m('B1')+k0,int(118-2*i)) for i in range(26)]; M.add('dr',t,kick(1))
+    y=b.mix()[:int((t+4.6)*SR)]; print('win:',t+4.6); return once(y,OUT+'win.mp3',-13,2.0)
 def far():
-    dq=60/66; e=dq/3; bar=9*e; n=16; L=n*bar; T=L+14; M=Mix(T); horn=[];tbn=[];tpt=[];trem=[];cho=[];bells=[]
+    dq=60/50; e=dq/3; bar=9*e; n=16; L=n*bar; T=L+14; M=Mix(T); horn=[];tbn=[];tpt=[];trem=[];cho=[];bells=[]
     for r in range(4):
         horn+=row_notes(RIDE[r],r*bar,e,0,88,3.6); tbn+=row_notes(RIDE[r],r*bar,e,-12,74,3.6)
         tpt+=row_notes(RIDE[r],(8+r)*bar,e,0,84,3.6); cho+=[(t,d,q-12,60) for t,d,q,v in row_notes(RIDE[r],(8+r)*bar,e,0,82,3.6)]
@@ -144,52 +173,94 @@ def far():
     for k,q in ((4,'F#5'),(5,'D5'),(6,'A5'),(7,'F#5'),(12,'F#5'),(13,'D5'),(14,'B4'),(15,'C#5')): bells+=[(k*bar+3*e,3,q,80),(k*bar+6*e,3,m(q)-5,66)]
     F=street(gm(60,horn,T)*1.7+gm(57,tbn,T)*1.0+gm(56,tpt,T)*2.0); C=gm(52,cho,T)*1.8; ST=lp(gm(44,trem,T),2200); P=lp(gm(0,bells,T),3000)
     for t in (0,8*bar): M.add('hit',t,boomhit(.55))
-    M.add('fx',13*bar,howl(3*bar-.2)*.5)
+    M.add('fx',13*bar,howl(3*bar-.2)*.25)
     w=wind(T,.05); w[int(L*SR):]=0; f=int(3*SR); w[:f]*=np.linspace(0,1,f)[:,None]; i=int(L*SR); w[i-f:i]*=np.linspace(1,0,f)[:,None]
     y=w+F*.6+verb(F,6.5,2600)*1.25+delay(F,.42,.35,1500,4)*.35+C*.9+verb(C,6,2600)*1.6+ST*1.0+verb(ST,4)*.7+P*2.2+verb(P,5)*2+delay(P,dq,.5,1800)*1+B(M,'pad')*.55+verb(B(M,'pad'),4)*.4+B(M,'hit')*.5+verb(B(M,'hit'),4)*.35+B(M,'fx')*.5+verb(B(M,'fx'),5)*.5
-    r=loop(y,L,OUT+'far.mp3',-18,'112k'); print('far: loop',L); return r
+    r=loop(y,L,OUT+'far.mp3',-20,'96k'); print('far: loop',L); return r
+def tutti(b,t0,r,shift=0,major=True,choir=True,band=False,last=3,k=0):   # everybody at once
+    a=row_notes((MAJOR if major else RIDE)[r],t0,E,shift,118,last); b.tpt+=a; b.brs+=[(t,d,q+12,114) for t,d,q,v in a]; b.tbn+=[(t,d,q-12,108) for t,d,q,v in a]
+    if choir: b.cho+=[(t,d,q+o,100) for t,d,q,v in a for o in(0,12)]
+    c=[[['B1','B1'],['B1','E2'],['F#1','B1']],CHORDS][0 if major else 1][r]; c=[m(x)+shift for x in c]
+    b.timp+=[(t0,.6,c[0]+12,118),(t0+2*DQ,.5,c[1]+12,110)]+[(t0+3*DQ+z*E/2,.1,c[1]+12,90+4*z) for z in range(6)]
+    b.str+=[(t0+z*E/2,E*.5,m(q)+shift+12,82+(10 if z%6==0 else 0)) for z,q in enumerate((['B3','D#4','F#4','B4','F#4','D#4'] if major else ['B3','D4','F#4','B4','F#4','D4'])*4)]
+    if band: b.gallop(t0,c); b.drums(t0,'ride',k); lead(b.M,'lead',a)
+    else:
+        for h in range(2): b.M.add('bass',t0+h*2*DQ,bass(c[h]-(12 if c[h]>=35 else 0),2*DQ*.95,500,.7),.6)
 def opening():   # the times are those of SCENES.open in game.js
-    T=35.0; X=T+2; M=Mix(X); horn=[];tbn=[];trem=[];timp=[];cho=[];st=[]
-    for r,t in enumerate((1.0,4.4,7.8)): horn+=row_notes(RIDE[r],t,.36,0,84-3*r,2.8)
-    M.add('pad',0,pad(['B0','B1','F#2'],10.4,380,1.8,1),.9); M.add('hit',.1,boomhit(.6))
-    t=11.2; k=0   # the robots: the same tune, low and exact, over an engine that never changes
-    M.add('hit',t,boomhit(.8))
-    for r in range(4): a=row_notes(RIDE[r],t+.15+r*9*.26,.26,-12,96+4*r,3); tbn+=a; lead(M,'lead',a,700+150*r,.1+.01*r)
-    while t<20.55: M.add('bass',t,bass('B0' if k%6<4 else 'F#1',E*.8,380+12*k,.07),.6); (k%3==0 and M.add('dr',t,kick(.7))); (k%6==3 and k>24 and M.add('dr',t,hat(.4,.05))); k+=1; t+=E
-    trem+=[(11.2+i*.1,.1,q,int(24+i*.7)) for i in range(94) for q in('B2','F#3','B3')]; M.add('fx',17.6,riser(3,.18))
-    M.add('pad',20.6,pad(['B0','F#1','C2'],7.4,330,.2,.4),.9)   # the counter: every number is a blow
-    for i,t in enumerate((20.6,22.0,23.0,23.9,24.7)): M.add('hit',t,boomhit(.55+.1*i)); timp.append((t,1.2,'B1' if i<4 else 'F#1',int(84+8*i)))
-    horn+=[(25.6,1.0,'F#3',72),(26.6,1.4,'D3',62)]
-    for t in(28.5,28.85,29.75,30.1): M.add('hb',t,lp(kick(.6),110)*1.6)   # a heart, and nothing else
-    M.add('fx',29.6,riser(1.2,.16)); t=30.8   # daylight
-    cho+=[(t,4.2,q,70) for q in('D3','A3','D4','F#4')]; M.add('pad',t,pad(['D2','A2','F#3','A3'],4,1500,.5,.3),.9); M.add('hit',t,boomhit(.7)); M.add('cy',t,crash(.7))
-    st+=[(t+.4+i*.15,.15*.95,q,60+3*i) for i,q in enumerate(['D3','F#3','A3','D4','F#4','A4','D5','F#4','A4','D5','F#5','A5','D6'])]; horn+=[(t+1.0,.39,'D3',90),(t+1.39,.13,'A2',84),(t+1.52,.26,'D3',94),(t+1.78,1.0,'F#3',104),(t+2.78,1.3,'A3',110)]
-    M.add('fx',T-3,howl(3)*1.5); M.add('fx',T-2.7,riser(2.7,.22)); timp+=[(T-1.9+i*.07,.08,'F#2',int(40+70*i/27)) for i in range(27)]
-    b0=T-BAR
-    for q in range(4):
-        M.add('dr',b0+q*DQ,kick(.8))
-        for z in range(6 if q>1 else 3): M.add('sn',b0+q*DQ+z*(E/2 if q>1 else E),snare(.35+.12*q+.04*z))
-    f=street(gm(60,horn,X)*2.2); lo=gm(57,tbn,X); s2=lp(gm(44,trem,X),2600); ti=gm(47,timp,X); c=gm(52,cho,X); v=gm(48,st,X); w=wind(X,.045); a,b=int(28.1*SR),int(30.8*SR); w[a:b]*=.35
-    dry=B(M,'pad')*.8+B(M,'hit')*.7+B(M,'lead')*.8+B(M,'bass')*.7
-    y=w+f*.6+verb(f,6,2600)*1.2+lo*1.7+verb(lo,3)*.7+s2*1.6+verb(s2,3)*.7+ti*1.8+verb(ti,4)*.8+c*1.6+verb(c,5)*1.3+v*1.8+verb(v,3)*.9
-    y+=dry+verb(B(M,'pad'),4)*.4+verb(B(M,'hit'),4.5)*.5+verb(B(M,'lead'),2)*.3+B(M,'dr')*.6+B(M,'cy')*.8+B(M,'sn')*.9+verb(B(M,'sn'),1.6)*.3+B(M,'fx')*.8+verb(B(M,'fx'),3)*.4+B(M,'hb')*.8
-    r=once(y[:int((T+.12)*SR)],OUT+'open.mp3',-15,.1); print('open:',T); return r
+    T=59.6; X=T+3; tempo(60/(3*.225)); b=Band(X); M=b.M; trem=[];horn=[];low=[];cho=[];st=[]
+    # the forty: the opera as it was meant to sound
+    b.timp+=[(i*.055,.06,'B1',int(26+88*i/30)) for i in range(31)]; trem+=[(i*.1,.1,q,int(30+60*i/17)) for i in range(17) for q in('B2','F#3','B3','D#4')]; M.add('fx',.1,riser(1.6,.3))
+    for k,(r,sh) in enumerate([(0,0),(1,0),(2,0),(0,5),(1,5)]): tutti(b,1.7+k*BAR,r,sh)
+    t=1.7+5*BAR; b.tbn+=[(t,2,q,110) for q in('F#1','F#2','C#3')]; b.brs+=[(t,2,q,104) for q in('A#2','C#3','F#3')]; b.tpt+=[(t+z*DQ,DQ*.9,q,100+4*z) for z,q in enumerate(['F#4','A#4','C#5'])]; b.timp+=[(t+i*.055,.06,'F#1',int(60+58*i/36)) for i in range(37)]; b.str+=[(t+z*E/2,E*.5,q,84+z) for z,q in enumerate([m('C#4')+x for x in(0,2,3,5,7,9,10,12,14,15,17,19,21,22,24,26,27,29)])]; b.cho+=[(t,2,q,96) for q in('F#3','A#3','C#4','F#4')]; M.add('fx',t,riser(2,.3))
+    t=1.7+6*BAR   # the fan opens
+    for q in('B3','D#4','F#4','B4','D#5'): b.tpt.append((t,3.3,q,116)); b.cho.append((t,3.5,m(q)-0,108))
+    for q in('B1','F#2','B2','D#3','F#3'): b.tbn.append((t,3.3,q,114)); b.brs.append((t,3.3,m(q)+12,108))
+    b.str+=[(t+z*.075,.1,q,104-z//3) for z,q in enumerate([m(x)+12*o for o in range(3) for x in('B3','D#4','F#4','G#4')]+[m('B6')-x for x in(0,3,5,8,12,15,17,20,24,27,29,32)])]; b.timp+=[(t+i*.06,.07,'B1',int(118-1.4*i)) for i in range(50)]
+    for x in(1.7,1.7+3*BAR,t): M.add('cy',x,crash(1.3)); M.add('hit',x,boomhit(1))
+    # one falls
+    horn+=[(18.1,.7,'F#4',92),(18.8,.7,'D4',86),(19.5,.7,'C#4',80),(20.2,1.3,'B3',74)]; trem+=[(18+i*.1,.1,q,int(66-i*.6)) for i in range(37) for q in('B2','D3','F#3')]
+    n=int(3.4*SR); x=np.arange(n)/SR; M.add('fx',18.3,lp(np.sin(2*np.pi*np.cumsum(900*2**(-x*.75))/SR)+.4*np.sin(2*np.pi*np.cumsum(1810*2**(-x*.75))/SR),2600)*np.minimum(1,x/1.5)*.05); M.add('hit',21.7,boomhit(1.4)); M.add('hit',21.75,lp(crash(1.5),2500))
+    # the machines: five blows, a red row for each
+    t=22.9+.6; step=.55
+    for k,q in enumerate(['B0','C1','D1','E1','F1']):
+        a=t+k*step; M.add('hit',a,boomhit(.9+.12*k)); low+=[(a,.5 if k<4 else 2.4,m(q)+o,112+2*k) for o in(12,24,31)]; b.timp.append((a,.9,m(q)+12,114)); cho+=[(a,28.6-a,m('B2')+o,66+6*k) for o in([0],[1],[3],[5],[6])[k]]
+    M.add('fx',26.2,riser(2.3,.25))
+    q5=7.6/40; t=28.65   # and they march, every note exactly as long as it should be
+    for k in range(40):
+        a=t+k*q5; M.add('bass',a,bass('B0' if k%12<9 else 'C1',q5*.75,420+14*k,.06),.8)
+        if k%3==0: M.add('dr',a,kick(1)); M.add('dr',a,tom('B1',.7)); M.add('sn',a,snare(.3+.012*k))
+        if k%3==2: M.add('sn',a,snare(.16+.01*k)); M.add('dr',a,hat(.5,.02))
+    for r in range(4): z=row_notes(RIDE[r],t+r*9*q5+.02,q5,-12,104+5*r,3,.86); low+=z; low+=[(a,d,q-12,v) for a,d,q,v in z]; lead(M,'lead',z,900+260*r,.12); cho+=[(a,d,q+12,70+9*r) for a,d,q,v in z]
+    trem+=[(28.65+i*.1,.1,q,int(34+i*.8)) for i in range(76) for q in('B2','F#3','C4')]
+    # the counter: every number is a blow
+    M.add('pad',36.3,pad(['B0','F#1','C2'],7.6,330,.2,.6),1.1)
+    for i,a in enumerate((36.4,37.7,38.8,39.8,40.7)): M.add('hit',a,boomhit(.8+.12*i)); b.timp.append((a,1.4,'B1' if i<4 else 'F#1',int(96+5*i))); low+=[(a,.9,m('B1')-i,96),(a,.9,m('F#2')-i,90)]
+    horn+=[(41.6,.9,'F#3',78),(42.5,1.7,'D3',66)]
+    for a in(44.55,44.9,45.75,46.1): M.add('hb',a,lp(kick(.7),110)*1.7)   # a heart, and nothing else
+    # one engine, and the sun
+    M.add('fx',46.6,riser(4.0,.42)); M.add('hit',47,boomhit(.8)); b.timp+=[(48.6+i*.055,.06,'F#1',int(40+76*i/36)) for i in range(37)]
+    M.add('pad',47.4,pad(['B1','F#2','B2','D#3'],3.1,1300,1.6,.3),1); trem+=[(47.4+i*.1,.1,q,int(30+2.4*i)) for i in range(32) for q in('F#3','B3','D#4','F#4')]; cho+=[(47.8,2.8,q,74) for q in('B2','F#3','B3','D#4')]
+    horn+=[(48.0,.34,'B3',88),(48.34,.11,'F#3',82),(48.45,.22,'B3',92),(48.67,.9,'D#4',102),(49.57,1.0,'F#4',112)]; st+=[(48.9+z*.07,.09,q,70+z) for z,q in enumerate([m('F#4')+x for x in(0,2,4,5,7,9,10,12,14,16,17,19,21,22,24,26,28,29,31,33,34,36,38,40)])]
+    # the name, with guitars
+    for k,(r,sh) in enumerate([(0,0),(1,0),(2,0)]): tutti(b,50.6+k*BAR,r,sh,band=True,k=k)
+    for a in(50.6,50.6+2*BAR): M.add('cy',a,crash(1.4)); M.add('hit',a,boomhit(1.1))
+    # and down
+    a=50.6+3*BAR; b.tpt+=[(a,1.5,q,112) for q in('B3','D#4','F#4','B4')]; b.tbn+=[(a,2.8,q,110) for q in('B1','F#2')]; b.cho+=[(a,2.8,q,100) for q in('B3','D#4','F#4')]; M.add('cy',a,crash(1.2)); gtr(M,a,'B1',2.8); M.add('bass',a,bass('B0',2.8,600,.8),.8)
+    M.add('fx',T-2.8,riser(2.8,.4)); M.add('fx',T-2.8,howl(2.8)*1.3)
+    for z in range(24): M.add('sn',T-2.4+z*.1,snare(.18+.036*z)); (z%4==0 and M.add('dr',T-2.4+z*.1,kick(.9)))
+    y=b.mix(); lo=gm(57,low,X)+gm(58,low,X)*.8; s2=lp(gm(44,trem,X),3400); c=gm(52,cho,X); h=street(gm(60,horn,X)*2.0)+gm(60,horn,X)*.8; v=gm(48,st,X); w=wind(X,.04); w[:int(17.8*SR)]=0; w[int(47*SR):]=0
+    y+=w+h*.9+verb(h,5,3000)*1.2+lo*1.7+verb(lo,3)*.7+s2*1.7+verb(s2,3)*.7+c*1.9+verb(c,5)*1.3+v*2+verb(v,3)*.8+B(M,'pad')*.8+verb(B(M,'pad'),4)*.4+B(M,'hb')*.9
+    g=np.ones(len(y)); f=lambda a,d,p,q: g.__setitem__(slice(int(a*SR),int(d*SR)),np.linspace(p,q,int(d*SR)-int(a*SR)))   # cuts are cuts in the music too
+    f(17.75,18.0,1,.25); g[int(18.0*SR):int(18.1*SR)]=.25; f(18.1,18.4,.25,1); f(22.7,22.9,1,0); g[int(22.9*SR):int(23.45*SR)]=0; f(36.15,36.38,1,.15); f(43.9,44.4,1,0.0); g[int(44.4*SR):int(44.5*SR)]=0
+    y*=g[:,None]
+    r=once(y[:int((T+.12)*SR)],OUT+'open.mp3',-14,.1); print('open:',T); return r
 def party():   # the times are those of SCENES.s10 in game.js
-    T=21.8; b=Band(7.2); M=b.M; X=T+.6
-    for k,r in enumerate(MAJOR):
-        t0=.25+k*BAR; c=[['B1','B1'],['B1','E2'],['F#1','B1']][k]; b.gallop(t0,c); b.drums(t0,'ride',k); a=row_notes(r,t0,E,0,116,5.6); b.tpt+=a; b.brs+=[(t,d,q+12,112) for t,d,q,v in a]; b.tbn+=[(t,d,q-12,96) for t,d,q,v in a]; lead(M,'lead',a); b.cho+=[(t,d,q,92) for t,d,q,v in a]
-        if k<2: b.str+=[(t0+3*DQ+z*E/2,E*.55,m(q)+o,100) for o in(0,12) for z,q in enumerate([['F#4','G#4','A#4','B4','C#5','D#5'],['B4','C#5','D#5','E5','F#5','G#5']][k])]
-    M.add('cy',.25,crash(1)); M.add('cy',.25+2*BAR,crash(1)); y0=b.mix(); i=int(6.2*SR); y0=y0[:i]; f=int(.12*SR); y0[-f:]*=np.linspace(1,0,f)[:,None]
-    N=Mix(X); e=.3; horn=row_notes(RIDE[0],7.3,e,0,74,3.4)+[(10.1,1.6,'C#3',60)]; timp=[(8.2,1.4,'F#1',96),(9.4,1.6,'B1',108)]
-    N.add('pad',6.2,pad(['B0','B1','D3','F#3'],6,420,.5,.4),1); N.add('hit',6.2,boomhit(.5)); N.add('hit',8.2,boomhit(.8)); N.add('hit',9.4,boomhit(1))
-    t=12.3; k=0; q5=.17   # the machines have it now: every note exactly as long as it should be
-    while t<21.2: N.add('bass',t,bass('B0',q5*.7,480,.06),.55); (k%3==0 and N.add('dr',t,kick(.75))); (k%3==2 and N.add('dr',t,hat(.4,.02))); k+=1; t+=q5
-    for r in range(5):
-        for tt,d,q,v in row_notes(RIDE[r%4],12.3+q5*(3+9*r),q5,0,100,2.4,.8): N.add('arp',tt,pluck(q+12,d+.05,2600,.12),.9,-.25); N.add('arp',tt,pluck(q,d+.05,1800,.12),.7,.25)
-    h=street(gm(60,horn,X)*2.2); ti=gm(47,timp,X); A=B(N,'arp')
-    y=np.zeros((N.n,2)); y[:i]+=y0*.8
-    w=wind(X,.045); w[:i]=0
-    y+=w+h*.7+verb(h,6,2600)*1.4+ti*1.8+verb(ti,4)*.9+B(N,'pad')*.7+verb(B(N,'pad'),4)*.4+B(N,'hit')*.7+verb(B(N,'hit'),4)*.5+A*.8+delay(A,q5*3,.35)*.4+verb(A,2.5)*.3+B(N,'bass')*.8+B(N,'dr')*.6
-    r=once(y[:int(T*SR)],OUT+'party.mp3',-14.5,.9); print('party:',T); return r
+    T=37.4; X=T+1; tempo(60/(11.6/6/4)); b=Band(X); M=b.M; low=[];cho=[];horn=[]
+    for k,(r,sh) in enumerate([(0,0),(1,0),(2,0),(0,5),(1,5),(2,0)]): tutti(b,k*BAR,r,sh,band=True,k=k)
+    for k in(0,3): M.add('cy',k*BAR,crash(1.3)); M.add('hit',k*BAR,boomhit(1))
+    b.fill(5*BAR,1)
+    for bar in(11.9,13.4):   # Pi-lot One: the whole city stamps its feet
+        for d,g in((0,.8),(.3,.6),(.62,.8),(.82,1.2)): M.add('dr',bar+d,kick(g)); M.add('sn',bar+d,snare(g*.9)); M.add('hit',bar+d,boomhit(.35*g))
+    b.tpt+=[(11.6,3.7,q,96) for q in('F#4','B4','D#5')]; b.tbn+=[(11.6,3.7,q,100) for q in('B1','F#2','B2')]; b.cho+=[(11.6,3.7,q,104) for q in('B3','D#4','F#4','B4')]; b.timp+=[(13.2+i*.055,.06,'B1',int(60+58*i/39)) for i in range(39)]; M.add('fx',13,riser(2.35,.35)); M.add('cy',11.6,crash(1.2))
+    y0=b.mix(); i=int(15.36*SR); f=int(.06*SR); y0[i-f:i]*=np.linspace(1,0,f)[:,None]; y0[i:]=0   # somebody pulls the plug
+    N=Mix(X); horn+=row_notes(RIDE[0],16.3,.34,0,78,3.4)+[(20.4,1.6,'C#3',60)]; ti=[(17.9,1.6,'F#1',104),(19.2,1.9,'B1',116)]
+    N.add('pad',15.5,pad(['B0','B1','D3','F#3'],6.6,420,.5,.4),1); N.add('hit',17.9,boomhit(.9)); N.add('hit',19.2,boomhit(1.1))
+    t=22.2; k=0; q5=.17; end=36.6   # the machines have it now: every note exactly as long as it should be
+    while t<end:
+        g=min(1,(t-22.2)/9); N.add('bass',t,bass('B0' if k%36<27 else 'C1',q5*.7,440+700*g,.06),.6+.25*g)
+        if k%3==0: N.add('dr',t,kick(.75+.25*g)); N.add('dr',t,tom('B1',.75*g))
+        if k%3==2: N.add('dr',t,hat(.5,.02)); N.add('sn',t,snare(.08+.24*g))
+        k+=1; t+=q5
+    for r in range(9):
+        for tt,d,q,v in row_notes(RIDE[r%4],22.2+q5*9*r,q5,0,100,2.4,.8):
+            if tt>end: continue
+            N.add('arp',tt,pluck(q+12,d+.05,2600,.12),.9,-.25); N.add('arp',tt,pluck(q,d+.05,1800,.12),.7,.25)
+            if r>=3: low+=[(tt,d,q-12,min(118,78+9*r)),(tt,d,q-24,min(112,70+9*r))]
+            if r>=5: cho+=[(tt,d,q+o,60+8*r) for o in(0,12)]
+    h=street(gm(60,horn,X)*2.2); z=gm(47,ti,X); A=B(N,'arp'); lo=gm(57,low,X)+gm(58,low,X)*.7; c=gm(52,cho,X); w=wind(X,.045); w[:i]=0
+    y=y0*.85+w+h*.8+verb(h,6,2600)*1.5+z*1.9+verb(z,4)*.9+B(N,'pad')*.7+verb(B(N,'pad'),4)*.4+B(N,'hit')*.7+verb(B(N,'hit'),4)*.5+A*.8+delay(A,q5*3,.35)*.4+verb(A,2.5)*.3+B(N,'bass')*.85+B(N,'dr')*.65+B(N,'sn')*.9+verb(B(N,'sn'),1.4)*.3+lo*1.5+verb(lo,3)*.7+c*1.8+verb(c,5)*1.2
+    r=once(y[:int(T*SR)],OUT+'party.mp3',-14,1.2); print('party:',T); return r
 if __name__=='__main__':
-    for n in sys.argv[1:] or ['far','open','punk','party']: {'far':far,'open':opening,'punk':punk,'party':party}[n]()
+    for n in sys.argv[1:] or ['far',*FLY,'win','open','party']:
+        if n in FLY: a=FLY[n]; flight(n,a[0],a[1],a[2],a[3])
+        else: {'far':far,'open':opening,'win':win,'party':party}[n]()
