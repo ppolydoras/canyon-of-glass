@@ -50,6 +50,7 @@
     <div class="chips" id="chips"></div>
     <div class="mission" id="mission"><span>Mission</span><b><i id="mText"></i><i id="mNow"></i></b><div class="bar"><i id="bMission"></i></div></div>
   </div>
+  <div class="lvbar" id="lvBar" hidden><b id="lvName">Level 1</b><span class="g" id="lvG" aria-hidden="true"></span><em id="lvT"></em></div>
   <div class="hint" id="hint">
     <span class="keys"><kbd>S</kbd> pull up &nbsp; <kbd>W</kbd> push down &nbsp; <kbd>A</kbd><kbd>D</kbd> bank &nbsp; <kbd>Shift</kbd> afterburner &nbsp; <kbd>Space</kbd> airbrake, tighter turns &nbsp; <kbd>F</kbd> focus &nbsp; <kbd>P</kbd> pause</span>
     <span class="touch" id="hintTouch">Drag to steer: sideways turns, down climbs. Let go and the plane straightens up. BRAKE turns tighter.</span>
@@ -62,7 +63,7 @@
 <div id="paused" hidden>
   <b>Paused</b>
   <p id="pNote">The clock is stopped.</p>
-  <div class="row"><button id="resumeBtn" type="button">Resume</button><button id="quitBtn" class="ghost" type="button">End run</button></div>
+  <div class="row"><button id="resumeBtn" type="button">Resume</button><button id="againBtn" class="ghost" type="button" hidden>Start again</button><button id="quitBtn" class="ghost" type="button">End run</button></div>
 </div>
 <div id="pops"></div>
 <div id="coach" aria-live="polite"></div>
@@ -73,6 +74,7 @@
 <button id="brakeBtn" type="button" hidden>BRAKE</button>
 <button id="boost" type="button" hidden>BOOST</button>
 <div id="flash"></div>
+<div id="cap" aria-live="polite"></div>
 <div id="rw" hidden><b>◀◀ Rewind</b></div>
 <div id="draft" hidden>
   <div class="dh"><span id="dSub">Sector cleared</span><b>Choose an upgrade</b></div>
@@ -81,8 +83,22 @@
   <small id="dNote"></small>
 </div>
 
-<div id="intro">
+<div id="home" hidden>
+  <div class="hm">
+    <h1 id="hmT">Canyon <br>of Glass</h1>
+    <div class="lvs" id="hmL"></div>
+    <p id="hmP"></p>
+    <p id="hmNote" hidden></p>
+    <div class="row"><button id="start" type="button">Play</button><button id="hmDaily" class="sm" type="button">Daily Run</button><button id="hmMore" class="sm" type="button">More</button></div>
+    <div class="consent" id="statBox" hidden>
+      <p id="statText">Help improve the game? Share anonymous play statistics: how long people play and where they stop. No names, no ads. <a href="privacy.html" target="_blank" rel="noopener">Details</a></p>
+      <div class="row"><button id="statYes" type="button">Yes, share</button><button id="statNo" type="button">No thanks</button></div>
+    </div>
+  </div>
+</div>
+<div id="intro" hidden>
   <div class="box">
+    <h2 id="pnT">More</h2>
     <div id="dbf" hidden>
       <span class="kick" id="dKick">Out of time</span>
       <b class="big" id="dScore">0</b>
@@ -90,16 +106,6 @@
       <button class="clipbtn" id="clipBtn" type="button" hidden>Replay your best moment</button>
       <ul class="stats" id="dStats"></ul>
     </div>
-    <div id="welcome">
-      <h1 id="iTitle">Canyon of Glass</h1>
-      <p id="iText">One city, one endless run. Thread the gates (dead centre is a Perfect), shave past the glass, dive for gold rings and crack open loot caches. Pick upgrades as you go; every sector peaks in a rush event. Crash and time rewinds. Run out of clock and you get one last gasp.</p>
-    </div>
-    <div class="story" id="stBox">
-      <span id="stName"></span><p id="stNext"></p><button id="stRadio" type="button" aria-pressed="true">Radio on</button>
-      <p class="says" id="stLine" hidden><b></b><span></span></p>
-    </div>
-    <div class="story pilot" id="plBox" aria-live="polite" hidden></div>
-    <div class="rank" id="rankBox"><div class="rk"><b id="rName">Rank 1 · Cadet</b><em id="rGain"></em><span id="rXP"></span></div><div class="xbar"><i id="rBar"></i></div><small id="rNext"></small></div>
     <div class="dailyrun" id="drBox">
       <div class="dt"><span id="drName">Daily Run</span><span id="drMeta"></span></div>
       <p id="drText"></p>
@@ -110,17 +116,6 @@
         <div id="frBody"></div>
       </div>
     </div>
-    <div class="consent" id="statBox" hidden>
-      <p id="statText">Help improve the game? Share anonymous play statistics: how long runs last and where people stop. No names, no ads. <a href="privacy.html" target="_blank" rel="noopener">Details</a></p>
-      <div class="row"><button id="statYes" type="button">Yes, share</button><button id="statNo" type="button">No thanks</button></div>
-    </div>
-    <div class="daily"><div class="dt"><span>Today’s contracts</span><span id="streak"></span></div><ul id="cList"></ul></div>
-    <details id="hangar"><summary>Hangar · start sector, paint, trail</summary>
-      <div class="levels" id="levels"></div>
-      <span class="olbl">Paint</span><div class="sw" id="paints"></div>
-      <span class="olbl">Wingtip trail</span><div class="sw" id="trails"></div>
-      <span class="olbl">Play statistics</span><div class="sw"><button class="swb" id="statToggle" type="button"></button></div>
-    </details>
     <div class="opts" id="opts" hidden>
       <span class="olbl">Steering</span>
       <div class="seg"><button type="button" id="optTilt" aria-pressed="false">Tilt phone</button><button type="button" id="optTouch" aria-pressed="true">Touch stick</button></div>
@@ -131,20 +126,27 @@
       <div class="seg"><button type="button" id="helpOn" aria-pressed="true">On</button><button type="button" id="helpOff" aria-pressed="false">Off</button></div>
       <small id="helpNote"></small>
     </div>
-    <details id="ctrl"><summary>Controls</summary>
+    <section id="sound"><span class="olbl">Story on the radio</span><button id="stRadio" class="swb" type="button" aria-pressed="true">Radio on</button></section>
+    <div class="story pilot" id="plBox" aria-live="polite" hidden></div>
+    <section id="hangar">
+      <span class="olbl">Paint</span><div class="sw" id="paints"></div>
+      <span class="olbl">Wingtip trail</span><div class="sw" id="trails"></div>
+      <span class="olbl">Play statistics</span><div class="sw"><button class="swb" id="statToggle" type="button"></button></div>
+    </section>
+    <section id="ctrl"><span class="olbl">Controls</span>
     <dl id="iKeys">
       <dt>S / ↓ · W / ↑</dt><dd>pull up · push down</dd>
       <dt>A D / ← →</dt><dd>bank and turn</dd>
       <dt>Shift</dt><dd>afterburner</dd>
       <dt>Space</dt><dd>airbrake: slower, much tighter turns</dd>
-      <dt>F</dt><dd>focus: slow time while the blue meter lasts</dd>
+      <dt>F</dt><dd>focus: slows time while the blue bar lasts</dd>
       <dt>1 2 3</dt><dd>pick an upgrade</dd>
       <dt>H</dt><dd>flight help on or off</dd>
       <dt>I · M · P</dt><dd>swap pitch · mute · pause</dd>
-      <dt>Stunts</dt><dd>under a skybridge, between two towers, low along a street</dd>
+      <dt>Brave flying</dt><dd>under a bridge, between two towers: 2 seconds each</dd>
     </dl>
-    </details>
-    <div class="go"><button id="start" type="button">Fly</button><button id="freeBtn" type="button" title="The whole city with no clock">Free flight</button><span id="goInfo"></span><button id="installBtn" type="button" hidden>Install</button></div>
+    </section>
+    <div class="go"><button id="backBtn" type="button">Back</button><button id="freeBtn" type="button" title="The whole city with no clock">Free flight</button><button id="installBtn" type="button" hidden>Install</button></div>
   </div>
 </div>
 <div id="clipUI" hidden>

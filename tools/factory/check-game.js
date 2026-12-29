@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Opens the game the way a player does and checks that it starts: a first-time visitor (nothing saved) must land in the
-// opening flight, a returning player must get the menu and be able to press Fly; each on a computer and on a phone screen.
+// opening scene and, after it, in level 1; a returning player must get the first screen and be able to press Play; each on a computer and on a phone screen.
 // It fails on any script error, any missing file of the game, a flight that does not move, or a visit that is not counted.
 //
 // usage: node tools/factory/check-game.js [--root folder] [--out out-check] [--wait 60] [--three path/to/three.min.js]
@@ -50,7 +50,7 @@ async function visit(browser, base, who, screen) {
     if (u.includes('supabase')) { if ((r.request().postData() || '').includes('"visit"')) counted = true; return r.abort(); }
     return u.includes('fonts.g') && !arg.three ? r.continue() : r.abort();
   });
-  if (who === 'returning') await page.addInitScript(() => { if (!localStorage.getItem('cog-meta')) localStorage.setItem('cog-meta', JSON.stringify({ xp: 150, paint: 'arctic', trail: 'vapor', runs: 4, seen: [] })); });
+  if (who === 'returning') await page.addInitScript(() => { if (!localStorage.getItem('cog-meta')) { localStorage.setItem('cog-meta', JSON.stringify({ xp: 150, paint: 'arctic', trail: 'vapor', runs: 4, seen: [] })); localStorage.setItem('cog-level', JSON.stringify({ n: 2, p: { wide: 1, magnet: 1 }, t: 0, pend: 0, seen: ['open'] })); } });
   const shown = (id) => page.waitForFunction((i) => { const e = document.getElementById(i); return e && !e.hidden && !document.documentElement.classList.contains('first'); }, id, { timeout: WAIT });
   // waits for a step; once something has gone wrong it gets 20 s more, enough to see whether the game starts all the same
   const step = async (name, p) => {
@@ -63,10 +63,12 @@ async function visit(browser, base, who, screen) {
   try {
     await step('the page did not load', page.goto(base + '/', { waitUntil: 'load', timeout: WAIT }));
     if (who === 'returning') {
-      await step('the menu did not appear', shown('intro'));
-      await step('the Fly button did not work', page.click('#start', { timeout: WAIT }));
+      await step('the first screen did not appear', shown('home'));
+      await step('the Play button did not work', page.click('#start', { timeout: WAIT }));
     }
-    await step(who === 'first' ? 'the opening flight did not start' : 'the flight did not start', shown('hud'));
+    // the scene plays in real time, so a slow machine skips it like a player can
+    else await step('the opening scene did not start or could not be skipped', page.click('#eSkip', { timeout: WAIT }));
+    await step(who === 'first' ? 'level 1 did not start' : 'the flight did not start', shown('hud'));
     // flying: the readings keep changing
     await step('the plane did not move', page.evaluate((ms) => new Promise((ok, no) => {
       const seen = new Set(), t0 = Date.now(), read = () => ['gAlt', 'gSpd', 'gTime', 'mDist'].map((i) => (document.getElementById(i) || {}).textContent).join();

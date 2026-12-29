@@ -680,7 +680,7 @@ const pilot2Tag=nameTag(pilot2,'#ff8a7a'),pilot2Burn=pilot2.getObjectByName('bur
 /* a soft glow at each burner of the player's jet (after the ghosts were copied from it) */
 for(const q of [1,-1]){const g=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,color:0xff8a3c,transparent:true,opacity:.5,blending:THREE.AdditiveBlending,depthWrite:false}));g.scale.set(4.6,4.6,1);g.position.set(q*.8,0,.7);burn.add(g);}
 
-/* ---------- hangar: paints and wingtip trails, unlocked by rank ---------- */
+/* ---------- paints and wingtip trails: r opens at level (r-1)*5 ---------- */
 const PAINTS={arctic:{n:'Arctic',r:1,c:0xd3d9e2,m:.72,ro:.24},ember:{n:'Ember',r:2,c:0xff6a3a,m:.2,ro:.38},midnight:{n:'Midnight',r:5,c:0x243152,m:.45,ro:.3},
   racing:{n:'Racing Red',r:7,c:0xd0242c,m:.3,ro:.3},gold:{n:'Gold Leaf',r:8,c:0xe0b04a,m:.6,ro:.28},chrome:{n:'Chrome',r:9,c:0xe8edf2,m:.55,ro:.12},metal:{n:'Bare Metal',story:true,c:0x9aa1aa,m:.62,ro:.3}};
 const TRAILS={vapor:{n:'Vapour',r:1,c:[[.85,.9,1]]},aurora:{n:'Aurora',r:3,c:[[.3,1,.8],[.55,.35,1]]},neon:{n:'Neon',r:6,c:[[1,.25,.85],[.3,.6,1]]},
@@ -769,19 +769,17 @@ function envStep(dt){
   if(ch)envApply();
 }
 
-/* ---------- what you keep between runs: best scores, rank, hangar, daily contracts ---------- */
+/* ---------- what you keep between flights ---------- */
 function load(k,d){try{const v=JSON.parse(localStorage.getItem(k)||'null');if(v&&typeof v==='object')Object.assign(d,v);}catch(_){}return d;}
 function store(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}}
 const PROG=load('cog-run',{best:0,sector:0,gates:0});
 PROG.best=PROG.best|0;PROG.sector=Math.max(0,Math.min(ENVS.length-1,PROG.sector|0));PROG.gates=PROG.gates|0;
 function saveProg(){store('cog-run',PROG);}
-/* a new pilot starts with a little XP already banked, so the first bar is never empty */
+/* xp: from before the game had levels. It still opens the paints and trails it had opened by then */
 const META=load('cog-meta',{xp:150,paint:'arctic',trail:'vapor',runs:0,seen:[]});
 if(!Array.isArray(META.seen))META.seen=[];META.xp=Math.max(0,+META.xp||0);
-const RANKS=['Cadet','Courier','Night Runner','Skyline Scout','Canyon Racer','Glass Dancer','Spire Ace','Storm Rider','Neon Ghost','Legend'];
 const rankXP=n=>n<=1?0:Math.round(600*Math.pow(n-1,1.6));
 function rankOf(xp){let n=1;while(n<99&&xp>=rankXP(n+1))n++;return n;}
-function rankName(n){return n<=10?RANKS[n-1]:'Legend '+(n-9);}
 
 /* upgrades you draft after a run's fourth gate and between sectors; each stacks to level 3 and lasts for the run */
 const PERKS={
@@ -817,38 +815,7 @@ const LOOT=[[{id:'time',n:'+5 seconds'},{id:'pts',n:'Score pack'},{id:'fill',n:'
  [{id:'magnet',n:'Magnet · 15 s'},{id:'x2',n:'Double score · 15 s'},{id:'time2',n:'+9 seconds'}],
  [{id:'fever',n:'Instant fever'},{id:'shield',n:'Crash shield'},{id:'mult',n:'Multiplier +3'}],
  [{id:'jackpot',n:'Jackpot'}]];
-const LOOTN=LOOT.flat().map(x=>x.n);
-function unlocksAt(n){const o=[];
-  for(const id in PERKS)if(PERKS[id].r===n)o.push(PERKS[id].n+' upgrade');
-  for(const id in PAINTS)if(PAINTS[id].r===n)o.push(PAINTS[id].n+' paint');
-  for(const id in TRAILS)if(TRAILS[id].r===n)o.push(TRAILS[id].n+' trail');
-  return o;}
-
-/* daily contracts: three a day, the same for the whole day, worth XP */
-const CXP=300,CBONUS=500;
-const CPOOL={perfect:{t:n=>'Thread '+n+' perfect gates',n:10},sector:{t:n=>'Reach sector '+n+' in one run',n:3},cache:{t:n=>'Open '+n+' loot caches',n:5},
-  gold:{t:n=>'Fly through '+n+' gold rings',n:4},shave:{t:n=>'Pull off '+n+' close shaves',n:20},score:{t:n=>'Score '+n.toLocaleString('en-US')+' in one run',n:60000},
-  razor:{t:n=>'Pull off '+n+' razor shaves, under 6 m',n:3},fly:{t:n=>'Fly '+n+' minutes in total',n:8}};
-function dayKey(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
-const DAILY=load('cog-daily',{day:'',c:[],streak:0,lastDone:'',bonus:false});
-function dailyRoll(){
-  const k=dayKey();if(DAILY.day===k&&Array.isArray(DAILY.c)&&DAILY.c.length===3&&DAILY.c.every(c=>CPOOL[c.id]))return;
-  let seed=7;for(const ch of k)seed=seed*31+ch.charCodeAt(0)|0;const rr=mulberry(seed),ids=Object.keys(CPOOL),pick=[];
-  while(pick.length<3){const id=ids[Math.floor(rr()*ids.length)];if(!pick.includes(id))pick.push(id);}
-  DAILY.day=k;DAILY.c=pick.map(id=>({id,goal:CPOOL[id].n,prog:0,done:false}));DAILY.bonus=false;store('cog-daily',DAILY);
-}
-function yesterday(){const y=new Date();y.setDate(y.getDate()-1);return dayKey(y);}
-function cAdd(id,v,isMax){
-  if(S.free)return;   // free flight counts for nothing
-  if(DAILY.day!==dayKey())return;
-  const c=DAILY.c.find(q=>q.id===id);if(!c||c.done)return;
-  c.prog=isMax?Math.max(c.prog,v):c.prog+v;
-  if(c.prog>=c.goal){c.prog=c.goal;c.done=true;S.cDone++;S.xpB+=CXP;
-    const k=dayKey();if(DAILY.lastDone!==k){DAILY.streak=DAILY.lastDone===yesterday()?DAILY.streak+1:1;DAILY.lastDone=k;}
-    if(S.mode==='fly'){pop('Contract complete · +'+CXP+' XP','gold');fanfare(.1);}
-    if(!DAILY.bonus&&DAILY.c.every(q=>q.done)){DAILY.bonus=true;S.xpB+=CBONUS;if(S.mode==='fly')banner('All contracts done','+'+CBONUS+' XP bonus');}
-    store('cog-daily',DAILY);}
-}
+const LOOTN=LOOT.flat().map(x=>x.n),lootLv=x=>!['pts','x2','mult'].includes(x.id);   // points mean nothing in a level
 
 /* ---------- gates, route and pickups ---------- */
 const RC=0x5fffd7,GC=0xffc94a;
@@ -889,10 +856,10 @@ function startNode(){
   return Object.assign({},best);
 }
 function genNode(p,idx){
-  const ahead=S.rules>=2&&idx<STRAIGHT;
-  const sec=Math.floor(idx/GPS),gi=idx%GPS,mMin=4,mMax=Math.min(9,5+Math.floor(idx/5));
-  const ev=(gi>=4&&sec===S.sector)?S.evNext||S.ev:null;
-  const yLo=Math.max(30,74-sec*8)+(S.daily?0:Math.max(0,-S.skill)*45),yHi=Math.max(140,230-sec*12);
+  const Q=S.lv,gn=Q?Q.g:GPS,ahead=S.rules>=2&&idx<STRAIGHT;
+  const sec=Q?0:Math.floor(idx/GPS),gi=Q?idx:idx%GPS,mMin=4,mMax=Q?Q.far:Math.min(9,5+Math.floor(idx/5));
+  const ev=Q?Q.ev:(gi>=4&&sec===S.sector)?S.evNext||S.ev:null;
+  const yLo=Q?Q.y[0]:Math.max(30,74-sec*8)+(S.daily?0:Math.max(0,-S.skill)*45),yHi=Q?Q.y[1]:Math.max(140,230-sec*12);
   let best=null,bs=-1e9;
   if(ahead){const m=4+Math.floor(RNG.course()*2),dk=p.ax===0?p.sg*m:0,dl=p.ax===1?p.sg*m:0;best={k:p.k+dk,l:p.l+dl,dk,dl};}
   else for(let t=0;t<40;t++){
@@ -917,14 +884,14 @@ function genNode(p,idx){
   /* the director: a sector starts above the roofs and each gate sits a little lower,
      down into the canyons; the sector gate itself climbs back out into open sky */
   let y;
-  if(gi===GPS-1)y=Math.max(yHi,200)+RNG.course()*50;
-  else{const f=Math.pow(gi/(GPS-2),.85);y=yHi+(yLo-yHi)*f+(RNG.course()-.5)*(yHi-yLo)*.4;}
-  if(ev==='low'&&gi<GPS-1)y=24+RNG.course()*16;
+  if(gi===gn-1)y=Math.max(yHi,200)+RNG.course()*50;
+  else{const f=Math.min(1,Math.pow(gi/(gn-2),.85));y=yHi+(yLo-yHi)*f+(RNG.course()-.5)*(yHi-yLo)*.4;}
+  if(ev==='low'&&gi<gn-1)y=24+RNG.course()*16;
   y=Math.max(24,Math.min(330,y));
   return {k:best.k,l:best.l,y,xFirst,ax:last,sg:Math.sign(last===0?best.dk:best.dl)};
 }
 /* the last race has a route of its own */
-const nextNode=(p,idx)=>lastRace()&&LAST.nodes[idx+1]?Object.assign({},LAST.nodes[idx+1]):genNode(p,idx);
+const nextNode=(p,idx)=>S.lv?S.nodes[idx]:lastRace()&&LAST.nodes[idx+1]?Object.assign({},LAST.nodes[idx+1]):genNode(p,idx);
 function legPts(a,b){
   const A=nodePos(a,new V3()),B=nodePos(b,new V3()),p=[A];
   if(Math.abs(a.k-b.k)>.5&&Math.abs(a.l-b.l)>.5)p.push(b.xFirst?new V3(B.x,0,A.z):new V3(A.x,0,B.z));
@@ -1056,7 +1023,7 @@ function layoutLeg(){
       goldR.position.set(x,y,z);goldR.rotation.set(0,ry,0);goldR.visible=true;break;}
   }
   /* helicopters */
-  const rotor=S.ev==='rotor',nh=rotor?3:Math.min(3,sec>=1?1+Math.floor((sec-1)/2)+(sec>=5?1:0):0);
+  const rotor=S.ev==='rotor',nh=S.lv?S.lv.heli||(rotor?3:0):rotor?3:Math.min(3,sec>=1?1+Math.floor((sec-1)/2)+(sec>=5?1:0):0);
   helis.forEach((h,i)=>{h.visible=false;if(i>=nh)return;
     const s=routeLen*(.3+.55*(i+LEG()*.7)/nh);routeAt(s);const side=LEG()<.5?-1:1,off=rotor?LEG()*8:7+LEG()*10;
     const x=rp.x-rt.z*side*off,z=rp.z+rt.x*side*off,y=Math.max(30,rp.y+(LEG()-.5)*20),u=h.userData;
@@ -1068,6 +1035,7 @@ function layoutLeg(){
   else{S.duel=null;pacer.visible=false;}
   if(S.introFly){caches.forEach(c=>{c.visible=false;});goldR.visible=false;}
   if(gapLeg){for(const m of [...orbs,...caches,...helis,goldR,ringM[1]])m.visible=false;}
+  if(S.lv&&S.gates===S.lv.g-1)ringM[1].visible=false;   // the last gate of a level
   S.gSd=rel.copy(pos).sub(ringM[0].position).dot(gN);
 }
 
@@ -1094,7 +1062,7 @@ function launch(cx,cy,cz,v0){dbgTag('fireworks');
   tone(140,.5,.3,'sine',45);tone(900+Math.random()*600,.25,.07,'square',200,.02);
 }
 function fwFrame(dt){
-  if(fwQueue>0&&(S.mode==='fly'||S.mode==='end')){fwNext-=dt;if(fwNext<=0){fwQueue--;fwNext=.3;
+  if(fwQueue>0&&(S.mode==='fly'||S.mode==='end'||S.mode==='scene')){fwNext-=dt;if(fwNext<=0){fwQueue--;fwNext=.3;
     const d=450+Math.random()*250,a=(Math.random()-.5)*.9;launch(pos.x+(fwd.x*Math.cos(a)-fwd.z*Math.sin(a))*d,pos.y+90+Math.random()*120,pos.z+(fwd.z*Math.cos(a)+fwd.x*Math.sin(a))*d,85);}}
   let any=false;
   for(let s=0;s<FS;s++){
@@ -1190,16 +1158,15 @@ function musicFrame(){
 }
 
 /* ---------- state & input ---------- */
-const S={mode:'intro',startSector:0,sector:0,gates:0,heading:0,pitch:0,roll:0,speed:120,time:60,score:0,mult:1,maxMult:1,combo:0,boost:1,focus:.5,focusLock:false,last:null,armed:false,minNear:99,razorFired:false,lock:false,beep:99,invert:false,
+const S={mode:'intro',sector:0,gates:0,heading:0,pitch:0,roll:0,speed:120,time:60,score:0,mult:1,maxMult:1,combo:0,boost:1,focus:.5,focusLock:false,last:null,armed:false,minNear:99,razorFired:false,lock:false,beep:99,invert:false,
   chain:0,chainT:0,maxChain:0,fever:0,feverOn:false,feverT:0,feverDur:10,flown:0,ft:0,hAcc:0,paused:false,draft:false,mission:null,missionN:0,missionWait:0,missionKind:'',
   ot:0,shield:false,bMag:0,bX2:0,ev:null,evNext:null,evDeck:[],lastEv:null,perf:0,streak:0,maxStreak:0,motif:0,golds:0,caches:0,razors:0,shaves:0,skill:0,parK:1.08,duel:null,
-  inv:0,slowT:0,reflexT:0,razorT:0,punch:0,rwStack:0,lastGateFT:0,lastRwFT:-99,gSd:-1,xpB:0,cDone:0,rankShown:1,bestRazor:99,bestRazorV:0,crashes:0,duelW:0,lastNear:99,overAt:0,crashFT:0};
+  inv:0,slowT:0,reflexT:0,razorT:0,punch:0,rwStack:0,lastGateFT:0,lastRwFT:-99,gSd:-1,bestRazor:99,bestRazorV:0,crashes:0,duelW:0,lastNear:99,overAt:0,crashFT:0};
 let P={};const lv=id=>P[id]|0;
 const pos=new V3();
 const fwd=new V3(),tmp=new V3(),up=new V3(),look=new V3(),rel=new V3();
 const hud=$('hud'),intro=$('intro'),marker=$('marker'),mDist=$('mDist'),hint=$('hint'),pops=$('pops'),vig=$('vig'),tint=$('tint'),bb=$('boost'),mapEl=$('map'),mctx=mapEl.getContext('2d');
 const gSpd=$('gSpd'),gAlt=$('gAlt'),gMult=$('gMult'),gScore=$('gScore'),gTime=$('gTime'),gRings=$('gRings'),gLvl=$('gLvl'),gGate=$('gGate'),mNow=$('mNow'),bBoost=$('bBoost'),bFocus=$('bFocus'),bFever=$('bFever'),bCombo=$('bCombo'),clock=$('clock'),mText=$('mText'),bMission=$('bMission'),chipsEl=$('chips'),otEl=$('ot');
-const runXP=()=>Math.round(S.score/60)+S.xpB;
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 function fxNow(){return (S.feverOn?2:1)*(S.bX2>0?2:1)*(S.ev==='gold'?2:1)*(S.ev==='crunch'?1.5:1)*(1+.4*lv('dare'));}
 const feverK=()=>1+.4*lv('fever');
@@ -1240,16 +1207,6 @@ function drawMap(){
   c.strokeStyle='rgba(244,239,228,.4)';c.lineWidth=3;c.beginPath();c.arc(cx,cx,cx-3,0,6.3);c.stroke();
 }
 
-function buildLevels(){
-  const box=$('levels');box.textContent='';
-  ENVS.forEach((L,i)=>{const b=document.createElement('button');b.type='button';b.className='lv';b.id='lv'+i;
-    const open=i<=PROG.sector;b.disabled=!open;b.setAttribute('aria-pressed',i===S.startSector?'true':'false');
-    const s=document.createElement('small'),n=document.createElement('b'),t=document.createElement('small');
-    s.textContent='Start at sector '+(i+1);n.textContent=i||storySky()===L?L.name:'Chapter '+STEPS[STORY.n].no;t.textContent=open?'Gate '+(i*GPS+1)+' onward':'Reach it to unlock';
-    b.appendChild(s);b.appendChild(n);b.appendChild(t);
-    b.addEventListener('click',()=>{S.startSector=i;envGo(i?ENVS[i]:storySky(),true);buildLevels();renderStory();});
-    box.appendChild(b);});
-}
 const START={k:27,l:31,y:220,ax:1,sg:-1};
 const H=[];   // flight recorder for the rewind: 15 samples a second, the last ten seconds
 /* the run recorder: the whole flight, 10 samples a second, for ghosts and replays.
@@ -1295,7 +1252,7 @@ function spawn(){
   camSnap();
   H.length=0;S.gSd=rel.copy(pos).sub(ringM[0].position).dot(gN);trailReset();
 }
-const TCAP=85;   // the clock never banks more than this, so the pressure never fully lifts
+let TCAP=85;   // the clock never banks more than this, so the pressure never fully lifts. A level has a clock without a limit
 function placePlane(x,y,z,h,p,v){
   pos.set(x,y,z);S.heading=h;S.pitch=p;S.roll=0;S.speed=v;plane.position.copy(pos);plane.rotation.set(p,h,0,'YXZ');fwd.set(0,0,-1).applyQuaternion(plane.quaternion);
   camSnap();H.length=0;S.gSd=rel.copy(pos).sub(ringM[0].position).dot(gN);trailReset();
@@ -1305,7 +1262,7 @@ function introEnd(){
   coach('steer',COARSE?'Your turn: drag anywhere to steer. Let go to fly straight.':'Your turn: A and D turn, S climbs, W dives.'+(HELP?' Let go and the plane levels out.':''));
   coach('sparks','Follow the diamond: it leads you along the streets to the next gate.');
 }
-function baseSpeed(){return Math.min(190,112+S.sector*6+Math.min(S.gates,80)*.45);}
+function baseSpeed(){return S.lv?S.lv.v:Math.min(190,112+S.sector*6+Math.min(S.gates,80)*.45);}
 const MISS=[
  {k:'skim',t:n=>'Skim within 30 m of walls for '+n+' s',n:l=>Math.min(12,4+l)},
  {k:'chain',t:n=>'Chain '+n+' sparks without a gap',n:l=>Math.min(40,10+4*l)},
@@ -1321,7 +1278,7 @@ function newMission(){
 }
 function missionAdd(k,v,set){
   const m=S.mission;if(!m||m.k!==k)return;m.prog=set?v:m.prog+v;
-  if(m.prog>=m.goal){const pts=Math.round(1000*(S.sector+1)*fxNow());S.score+=pts;S.time=Math.min(TCAP,S.time+4);S.fever=Math.min(1,S.fever+.2*feverK());S.missionN++;S.mission=null;S.missionWait=1.6;S.xpB+=25;
+  if(m.prog>=m.goal){const pts=Math.round(1000*(S.sector+1)*fxNow());S.score+=pts;S.time=Math.min(TCAP,S.time+4);S.fever=Math.min(1,S.fever+.2*feverK());S.missionN++;S.mission=null;S.missionWait=1.6;
     mText.textContent='Complete';pop('Mission +'+fmt(pts)+' · +4 s','gold');tone(660,.15,.25,'triangle');tone(880,.15,.25,'triangle',0,.1);tone(1320,.3,.25,'triangle',0,.2);}
 }
 function nextEvent(){
@@ -1335,7 +1292,7 @@ const FREESKY=120,EDGE=HALF-250;
 function startFree(){
   course=[];route=[];routeLen=0;S.last=null;S.mission=null;S.evNext=null;S.sky=S.sector;S.skyT=0;S.edge=false;S.mode='fly';
   clearLeg();rt.set(0,0,-1);gN.set(0,0,-1);
-  intro.hidden=true;hud.hidden=false;marker.hidden=true;bb.hidden=false;kb.hidden=false;mapEl.hidden=false;$('paused').hidden=true;$('draft').hidden=true;$('rw').hidden=true;
+  intro.hidden=home.hidden=true;hud.hidden=false;marker.hidden=true;bb.hidden=false;kb.hidden=false;mapEl.hidden=false;$('paused').hidden=true;$('draft').hidden=true;$('rw').hidden=true;
   $('pauseBtn').hidden=false;$('levelBtn').hidden=false;$('levelBtn').classList.toggle('on',TILT.on);setHint();track('run_start',{mode:runMode(),sector:S.sector});
   placePlane(START.k*CELL-HALF,START.y,START.l*CELL-HALF,0,0,baseSpeed());plane.visible=true;S.inv=.5;boltNext=4+Math.random()*4;fwQueue=0;coachClear();
   banner('Free flight','No clock, no gates. Pause to leave.');
@@ -1360,51 +1317,53 @@ function freeFrame(dt){
 }
 function endFree(){
   if(!S.free)return;S.free=false;S.paused=false;document.body.classList.remove('free');S.mode='intro';leaveAir();
-  $('dbf').hidden=true;$('welcome').hidden=false;$('rGain').textContent='';renderMenu();intro.hidden=false;try{intro.querySelector('.box').scrollTop=0;}catch(_){}
+  renderMenu();homeShow('start');
 }
 function startRun(opts){
-  opts=opts||{};const daily=opts.daily||0;S.free=!!opts.free;document.body.classList.toggle('free',S.free);
-  seedRun(opts.seed!=null?opts.seed:daily?dailySeed(daily):Math.floor(Math.random()*4294967296));
-  const s0=daily?0:S.startSector;S.look=0;envGo(ENVS[s0%ENVS.length],true);
-  Object.assign(S,{sector:s0,gates:s0*GPS,time:60,score:0,mult:1,maxMult:1,combo:0,boost:1,focus:.6,focusLock:false,armed:false,minNear:99,razorFired:false,lock:false,beep:99,chain:0,chainT:0,maxChain:0,fever:0,feverOn:false,feverT:0,feverDur:10,flown:0,ft:0,hAcc:0,missionN:0,missionWait:0,missionKind:'',
+  S.runId=(S.runId||0)+1;opts=opts||{};const daily=opts.daily||0;S.free=!!opts.free;document.body.classList.toggle('free',S.free);
+  S.lvN=opts.level||0;S.lv=S.lvN?LEVELS[S.lvN-1]:null;S.won=false;TCAP=S.lv?1e9:85;
+  seedRun(opts.seed!=null?opts.seed:daily?dailySeed(daily):S.lv?lvSeed(S.lvN):Math.floor(Math.random()*4294967296));
+  const s0=S.lv?Math.floor((S.lvN-1)/10):0;S.look=0;envGo(ENVS[s0%ENVS.length],true);
+  Object.assign(S,{sector:s0,gates:0,time:60,score:0,mult:1,maxMult:1,combo:0,boost:1,focus:.6,focusLock:false,armed:false,minNear:99,razorFired:false,lock:false,beep:99,chain:0,chainT:0,maxChain:0,fever:0,feverOn:false,feverT:0,feverDur:10,flown:0,ft:0,hAcc:0,missionN:0,missionWait:0,missionKind:'',
     ot:0,shield:false,bMag:0,bX2:0,ev:null,evDeck:[],lastEv:null,perf:0,streak:0,maxStreak:0,motif:0,golds:0,caches:0,razors:0,shaves:0,skill:0,parK:1.08,duel:null,inv:0,slowT:0,reflexT:0,razorT:0,punch:0,rwStack:0,lastGateFT:0,lastRwFT:-99,
-    xpB:0,cDone:0,bestRazor:99,bestRazorV:0,crashes:0,duelW:0,draft:false,lastNear:99,paused:false});
+    bestRazor:99,bestRazorV:0,crashes:0,duelW:0,draft:false,lastNear:99,paused:false});
   S.moments=[];S.gateLog=[];S.stunts={b:0,g:0,s:0};stuntReset(true);$('clipUI').hidden=true;if(CLIP.cv)CLIP.cv.hidden=true;
   S.daily=daily;S.dailyOfficial=!!daily&&!opts.film&&!(DR.day===daily&&DR.started);S.grades=[];
   S.rival=opts.rival?Object.assign({i:0,over:false},opts.rival):null;rival.visible=false;if(S.rival)setRivalName(S.rival.nick);
   /* the first runs are gentler: more time on the clock, some time even for a missed gate, a slower clock. It fades out over
      the first three finished runs. Daily Runs and ghost races are always the same for everyone, so scores stay comparable. */
-  S.rk=daily||S.rival||FILM_Q?0:Math.max(0,1-META.runs/3);S.time+=15*S.rk;S.g0=S.gates;
+  S.rk=daily||S.rival||FILM_Q||S.lv?0:Math.max(0,1-META.runs/3);S.time+=15*S.rk;S.g0=S.gates;
   if(S.dailyOfficial){DR.day=daily;DR.started=true;DR.done=false;DR.res=null;store('cog-dr',DR);}
   S.rules=daily&&daily<DAILY2?1:2;S.pick='';S.rushSay=false;unlater(passGate.t);
   HELP=helpWanted();S.hits=0;storyStart(opts);
-  S.seed=RNG.seed;S.rAcc=0;S.rankShown=rankOf(META.xp);P={};H.length=0;recReset();REELQ.length=0;REEL.on=false;REEL.show=0;reelEl.hidden=true;chipStr='';chipsEl.textContent='';
+  S.seed=RNG.seed;S.rAcc=0;P=S.lv?Object.assign({},LV.p):{};H.length=0;recReset();REELQ.length=0;REEL.on=false;REEL.show=0;reelEl.hidden=true;chipStr='';chipsEl.textContent='';
   /* the first rush of a run is always a friendly one */
-  S.evNext=['gold','storm','over'][Math.floor(RNG.course()*3)];S.lastEv=S.evNext;const last=lastRace();if(last)S.evNext=null;
-  dailyRoll();applyPaint();
+  S.evNext=['gold','storm','over'][Math.floor(RNG.course()*3)];S.lastEv=S.evNext;const last=lastRace();if(last||S.lv)S.evNext=null;if(S.lv)S.ev=S.lv.ev||null;
+  applyPaint();
   /* the opening dive keeps its own street; every other run opens on one of its own (Daily Runs from DAILY2 on) */
-  S.last=last?Object.assign({},LAST.nodes[0]):S.rules>=2&&!opts.intro?startNode():Object.assign({},START);
+  S.last=last?Object.assign({},LAST.nodes[0]):S.rules>=2&&!opts.intro&&S.lvN!==1?startNode():Object.assign({},START);
   /* a first visit opens on a dive: the first gate sits low in the canyon, straight down the start street */
   S.introFly=opts.intro?{t:0,h:0}:null;
   if(S.free){startFree();return;}
-  course=[S.introFly?{k:START.k,l:START.l-5,y:105,xFirst:false,ax:1,sg:-1}:nextNode(S.last,S.gates)];course.push(nextNode(course[0],S.gates+1));
-  intro.hidden=true;hud.hidden=false;marker.hidden=false;bb.hidden=false;kb.hidden=false;mapEl.hidden=false;
+  if(S.lv)lvRoute();
+  course=[S.introFly&&!S.lv?{k:START.k,l:START.l-5,y:105,xFirst:false,ax:1,sg:-1}:nextNode(S.last,S.gates)];course.push(nextNode(course[0],S.gates+1));
+  intro.hidden=home.hidden=true;hud.hidden=false;marker.hidden=false;bb.hidden=false;kb.hidden=false;mapEl.hidden=false;
   $('paused').hidden=true;$('draft').hidden=true;$('rw').hidden=true;$('pauseBtn').hidden=false;$('levelBtn').hidden=false;$('levelBtn').classList.toggle('on',TILT.on);setHint();
   track('run_start',{mode:runMode(),sector:S.sector});
   /* a film skips the straight opening: it starts one gate before the first corner, on the day's own route */
   if(opts.film&&S.rules>=2){S.evNext=null;for(let i=1;i<STRAIGHT;i++){layoutLeg();S.last=course.shift();S.gates++;course.push(genNode(course[0],S.gates+1));}S.g0=S.gates;}
-  layoutLeg();spawn();S.inv=.5;newMission();if(last){S.mission=null;S.missionWait=1e9;mText.textContent='Beat Pilot 2';}boltNext=4+Math.random()*4;fwQueue=0;coachClear();
+  layoutLeg();spawn();S.inv=.5;if(!S.lv)newMission();if(last){S.mission=null;S.missionWait=1e9;mText.textContent='Beat Pilot 2';}boltNext=4+Math.random()*4;fwQueue=0;coachClear();
+  lvBar();
   if(S.introFly){const G=ringM[0].position;S.introFly.h=Math.atan2(-gN.x,-gN.z);placePlane(G.x-gN.x*640,360,G.z-gN.z*640,S.introFly.h,-.42,150);S.inv=6;
-    banner('Canyon of Glass',S.story?chapterName():'');coach('perfect','Fly through the glowing centre of a gate for a Perfect.');hint.style.opacity=0;return;}
-  if(S.rival)banner('Racing '+S.rival.nick,'Daily Run #'+S.daily+' · their score '+fmt(S.rival.score)+(S.dailyOfficial?' · your official attempt':' · practice'));
+    banner(S.lv?'Level '+S.lvN:'Canyon of Glass',S.lv?S.lv.what:'');coach('perfect','Fly through the middle of the gate. Dead centre gives you a second.');hint.style.opacity=0;return;}
+  if(S.lv)banner('Level '+S.lvN,S.lv.what);
+  else if(S.rival)banner('Racing '+S.rival.nick,'Daily Run #'+S.daily+' · their score '+fmt(S.rival.score)+(S.dailyOfficial?' · your official attempt':' · practice'));
   else if(S.daily)banner('Daily Run #'+S.daily,S.dailyOfficial?'Your first attempt today counts. Same route for everyone.':'Practice run. Your official score stays.');
-  else if(S.p2)banner(S.story.r.title||'Race Pilot 2',S.story.r.sub||'First through gate '+P2GATES+' wins.');
-  else banner(S.story?chapterName():'Sector '+(S.sector+1)+' · '+ENVS[S.sector%ENVS.length].name,META.runs<2?'Follow the sparks. Dead centre of a gate is a Perfect.':'Rush event after gate 4: '+EVENTS[S.evNext].n);
   showHint();
 }
 /* a phone screen has no room to spare: its steering hint shows once for each way of steering */
 function showHint(){
-  const hk=TILT.on?'hint-tilt':'hint-touch';if(COARSE&&META.tips.includes(hk)){hint.style.opacity=0;return;}
+  const hk=TILT.on?'hint-tilt':'hint-touch';if(COARSE&&META.tips.includes(hk)||S.lvN>3&&S.lv){hint.style.opacity=0;return;}
   if(COARSE){META.tips.push(hk);store('cog-meta',META);}
   hint.style.opacity=1;clearTimeout(startRun.t);startRun.t=setTimeout(()=>{hint.style.opacity=0;},10000);
 }
@@ -1519,11 +1478,12 @@ function goFull(){
 
 /* pause: a button on phones, P or Esc on a keyboard, and automatically when the page is hidden */
 function pause(){if(S.mode!=='fly'||S.paused||S.draft)return;S.paused=true;$('paused').hidden=false;stickEnd();touchBoost=touchFocus=touchBrake=false;bb.classList.remove('held');kb.classList.remove('held');
-  $('pNote').textContent=pauseNote();$('quitBtn').textContent=S.free?'Back to menu':'End run';}
+  $('pNote').textContent=pauseNote();$('againBtn').hidden=!S.lv;$('quitBtn').textContent=S.free||S.lv?'Back to menu':'End run';}
 function resume(){if(!S.paused)return;S.paused=false;$('paused').hidden=true;if(TILT.on)TILT.needCal=true;S.slowT=Math.max(S.slowT,.6);}
 $('pauseBtn').addEventListener('click',pause);
 $('resumeBtn').addEventListener('click',resume);
 $('quitBtn').addEventListener('click',()=>{S.paused=false;$('paused').hidden=true;if(S.free)endFree();else endRun('Run ended');});
+$('againBtn').addEventListener('click',()=>{const n=S.lvN;S.paused=false;$('paused').hidden=true;startRun({level:n});if(TILT.on)TILT.needCal=true;});
 $('freeBtn').addEventListener('click',()=>begin({free:true}));
 $('levelBtn').addEventListener('click',()=>{TILT.needCal=true;pop('Level set','foc');});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
@@ -1532,12 +1492,11 @@ document.addEventListener('gesturestart',e=>e.preventDefault());
 function begin(opts){
   if(S.mode==='fly'||S.mode==='crash'||S.mode==='rewind')return;
   if(S.mode==='over'&&performance.now()-S.overAt<700)return;
-  initAudio();if(A.ctx&&A.ctx.state==='suspended')A.ctx.resume();
-  TILT.on=false;if(COARSE){goFull();if(steerMode()==='tilt')tiltStart();}
-  startRun(opts);
+  ready();startRun(opts);
 }
-$('start').addEventListener('click',()=>begin());
-window.addEventListener('keydown',e=>{if(typing(e))return;if(e.code==='Enter'&&!intro.hidden&&(S.mode==='intro'||S.mode==='over')&&!(e.target&&e.target.closest&&e.target.closest('button,summary'))){e.preventDefault();begin();}});
+/* what has to happen at the touch itself: sound, full screen and the motion sensor */
+function ready(){initAudio();if(A.ctx&&A.ctx.state==='suspended')A.ctx.resume();TILT.on=false;if(COARSE){goFull();if(steerMode()==='tilt')tiltStart();}}
+window.addEventListener('keydown',e=>{if(typing(e))return;if(e.code==='Enter'&&!home.hidden&&!S.draft&&(S.mode==='intro'||S.mode==='over')&&!(e.target&&e.target.closest&&e.target.closest('button,summary'))){e.preventDefault();homeGo();}});
 
 /* ---------- feedback: pops, banners, the loot reel ---------- */
 let popN=0;
@@ -1614,19 +1573,15 @@ const CHAPTERS=[
    lost:'Pilot 2 wins. Would you like to race again?'}]}];
 const STEPS=[];CHAPTERS.forEach((c,i)=>c.runs.forEach(r=>STEPS.push({no:i+1,name:c.n,look:c.look||0,who:r.who||'Ines',r})));
 const STORY=load('cog-story',{n:0,on:true,t:0,done:0});   // n: finished steps, t: how often the last race was lost, done: how often the ending was seen
-/* the sky a run from sector 1 starts under */
-const storySky=()=>ENVS[STORY.on&&STEPS[STORY.n]?STEPS[STORY.n].look:0];
-const chapterName=()=>'Chapter '+S.story.no+' · '+S.story.name;
 function storyStart(opts){
   radioOff();S.p2=null;pilot2.visible=false;S.knife=0;S.lastWon=false;wallSet(false);
-  S.story=STORY.on&&!opts.film&&!FILM_Q&&!S.daily&&!S.rival&&!S.free&&!S.startSector?STEPS[STORY.n]||null:null;
-  boardsOff();setSigns(S.story?S.story.no:STORY.done&&!opts.film&&!FILM_Q&&!S.daily&&!S.rival&&!S.free?7:0);if(!S.story)return;
-  S.look=S.story.look;if(S.look)envGo(skyOf(0),true);
+  const L=S.lv;S.story=L&&STORY.on?{no:Math.floor((S.lvN-1)/10)+1,who:L.who||'Ines',r:L}:null;
+  boardsOff();setSigns(S.story?S.story.no:0);if(!L)return;
   pilot2Tag.userData.say('Pilot 2');
-  RADIO.said={};S.story.r.off.forEach(t=>RADIO.q.push({t}));
-  if(S.story.r.last){seedRun(LAST.seed);wallSet(true);envGo(LASTSKY,true);}
-  if(S.story.r.race)S.p2={c:RACES[S.story.r.race-1],v:0,tm:0,tape:[],told:false,fin:false,L:[],i:-1,d:0,end:1e9,gap:0,h:0,b:0,p:0,off:0,up:0,side:8,first:false,over:false,won:false,cut:false,in:false,slow:false,log:[],pa:0,pv:112,fresh:true,back:0};
-  if(S.p2){const q=S.p2;q.d=q.gap=q.lead=q.c.lead||P2LEAD;q.gates=q.c.gates||P2GATES;}
+  RADIO.said={};if(S.story)(L.off||[]).forEach(t=>RADIO.q.push({t}));
+  if(L.last){seedRun(LAST.seed);wallSet(true);envGo(LASTSKY,true);}
+  if(L.race)S.p2={c:RACES[L.race-1],v:0,tm:0,tape:[],told:false,fin:false,L:[],i:-1,d:0,end:1e9,gap:0,h:0,b:0,p:0,off:0,up:0,side:8,first:false,over:false,won:false,cut:false,in:false,slow:false,log:[],pa:0,pv:112,fresh:true,back:0};
+  if(S.p2){const q=S.p2;q.d=q.gap=q.lead=q.c.lead||P2LEAD;q.gates=L.g;}
 }
 /* the radio: one line at a time, and only in a quiet moment: no tip or banner on screen, no corner close by, time on the
    clock. A line with a limit (ttl, in seconds) is dropped when no such moment comes in time. */
@@ -1656,27 +1611,9 @@ function radioFrame(rdt){
   const w=voice(q.k);saysWho(radioEl,w);saysText(radioEl.lastElementChild,q.t);radioEl.style.opacity=1;R.t=1.7+q.t.length*.058;
   if(w==='Ines 2'){tone(990,.09,.08,'square');tone(990,.09,.08,'square',0,.16);}else if(w==='Rosa'){burst(3200,700,.35,.16);tone(620,.07,.08,'square',0,.2);}else{tone(1250,.05,.09,'square');tone(1650,.06,.07,'square',0,.07);}
 }
-/* the upgrade screen has a line of its own. After a race it says how the race went, and the advice follows in the air. */
-function storyDraft(early){
-  if(RADIO.cur)radioCut();
-  const e=$('dRadio'),r=S.story&&early?S.story.r:null,k=S.p2?(S.p2.won?'won':'lost'):'up',t=!r||k==='up'&&r.air?'':r[k];
-  e.hidden=!t;if(!t)return;saysWho(e,voice(k));e.lastElementChild.textContent=t;
-}
-function storyEnd(){
-  if(!S.story){renderStory('');return false;}
-  const s=S.story,again=!!s.r.last&&!S.lastWon;S.story=null;
-  if(again)STORY.t=(STORY.t||0)+1;else{STORY.n++;STORY.t=0;}
-  store('cog-story',STORY);renderStory((again?s.r.lost:s.r.end)||'',s.who);return again;
-}
-/* the story's box in the menu and on the end screen: the chapter, what comes next, and the switch of the radio */
-function renderStory(line,who){
-  const s=STEPS[STORY.n],e=$('stLine');
-  $('stName').textContent=s?'Chapter '+s.no+' · '+s.name:'Chapter '+STEPS[STEPS.length-1].no+' complete';
-  if(line!==undefined){e.hidden=!line;if(line){saysWho(e,who);e.lastElementChild.textContent=line;}}
-  $('stNext').textContent=!s?'You can fly the story again. New paint in the hangar: Bare Metal.':!STORY.on?'The radio is off, so the story waits for you.':S.startSector?'The story waits while you start from a later sector.':s.r.next;
-  const b=$('stRadio');b.textContent=!s?'Fly it again':STORY.on?'Radio on':'Radio off';b.setAttribute('aria-pressed',!s||STORY.on?'true':'false');renderPilot();
-}
-$('stRadio').addEventListener('click',()=>{if(STORY.n>=STEPS.length){STORY.n=0;STORY.t=0;STORY.on=true;}else STORY.on=!STORY.on;store('cog-story',STORY);if(!S.startSector)envGo(storySky(),true);buildLevels();renderStory('');});
+/* the switch of the radio */
+function renderStory(){const b=$('stRadio');b.textContent=STORY.on?'Radio on':'Radio off';b.setAttribute('aria-pressed',STORY.on?'true':'false');renderPilot();}
+$('stRadio').addEventListener('click',()=>{STORY.on=!STORY.on;store('cog-story',STORY);renderStory();});
 
 /* rooftop signs along the way, in story runs: they face you, so the words can be read, and they are as solid as a wall.
    Each leg gets up to three, one leg before you reach it, on roofs beside the street and in plain sight from it. */
@@ -1735,7 +1672,7 @@ const LAST={seed:20261225,slow:.42,w:[18,19.5,21,22.5,24],
  z:-1012,s:900,dep:22,wide:110,turn:800,back:1000,row:24};   // z: the middle of the gap, a little to the left of gate 4, so nobody gets there by just flying on. Metres from gate 4: the towers' middle, where Pilot 2 turns off and where it is back; row: the street it takes
 LAST.x0=LAST.nodes[4].k*CELL-HALF;LAST.len=(LAST.nodes[5].k-LAST.nodes[4].k)*CELL;
 const LASTSKY=Object.assign({},ENVS[4],{sun:[.985,.115,0]});
-const lastRace=()=>!!(S.story&&S.story.r.last),onGapLeg=()=>!!S.p2&&!!S.p2.c.last&&S.p2.i===S.p2.gates-1;
+const lastRace=()=>!!(S.lv&&S.lv.last),onGapLeg=()=>!!S.p2&&!!S.p2.c.last&&S.p2.i===S.p2.gates-1;
 /* the bank you see: the jet's own, or wings upright in the gap */
 const bankSeen=()=>S.knife>.001?S.roll+(Math.PI/2-S.roll)*S.knife:S.roll;
 /* the two towers: a block on legs over the street, and a narrower one on top of it, either side of the gap */
@@ -1826,7 +1763,7 @@ function p2Frame(rdt,dt){
   /* time runs back for it too when you rewind */
   if(S.mode==='rewind'&&C.last)lastRewind();else if(S.mode==='rewind')R.d=Math.max(R.lead,R.d-baseSpeed()*1.5*rdt);else R.d=Math.min(last.s0+last.len-50,R.d+v*dt-(S.mode==='fly'&&S.wx?S.wx*Math.sin(R.h)+S.wz*Math.cos(R.h):0));   // the wind pushes it as it pushes you
   if(fin&&!R.fin&&S.mode==='fly'){R.fin=true;pop('Pilot 2 boosts for the finish','shave');}
-  if(!R.over&&!R.first&&R.d>=R.end){R.first=true;pop('Pilot 2 is through gate '+R.gates,'shave');if(C.last)lastOver(false);}
+  if(!R.over&&!R.first&&R.d>=R.end){R.first=true;pop('Pilot 2 is through gate '+R.gates,'shave');if(C.last)lastOver(false);else if(S.lv)lvOver(false,'Pilot 2 wins');}
   if(R.over||R.first)R.up+=dt;
   /* it keeps to one side of the street, more so close to you, and wide of the camera where there is room, so it never hides the way */
   const near=Math.max(0,1-Math.abs(R.gap)/70),h0=R.h,p0=pilot2.position;
@@ -1941,7 +1878,7 @@ function pad(L,dur,vol){if(!A.ctx)return;const c=A.ctx,t=c.currentTime;for(const
 function endSay(who,t,sec){RADIO.cur={t};RADIO.t=sec||2.2+t.length*.06;saysWho(radioEl,who);saysText(radioEl.lastElementChild,t);radioEl.style.opacity=1;
   if(who==='Ines 2'){tone(990,.09,.08,'square');tone(990,.09,.08,'square',0,.16);}else if(who!=='The crowd')burst(3200,700,.35,.12);}
 const eBlack=document.createElement('div'),eSkip=document.createElement('button');eBlack.id='eBlack';eSkip.id='eSkip';eSkip.type='button';eSkip.textContent='Skip';eSkip.hidden=true;document.body.append(eBlack,eSkip);
-eSkip.addEventListener('click',()=>endStop());
+eSkip.addEventListener('click',()=>S.mode==='scene'?sceneStop():endStop());
 const ENDT=[
  [.5,()=>{tone(150,2.6,.3,'sawtooth',24);burst(900,60,2.4,.35);}],
  [1.2,()=>{crashSigns(true);tone(180,.09,.35,'square',90);envGo(LOOKS.dark);pad([55,82.4],11,.05);}],
@@ -2022,9 +1959,9 @@ function endClear(){padStop();
 function endStop(){
   if(S.mode!=='end')return;
   STORY.done=(STORY.done||0)+1;endClear();boardsOff();wallSet(false);endRun('You beat Pilot 2');pilot1Show(true);setSigns(7);envGo(ENVS[0],true);
-  $('dbf').hidden=true;$('welcome').hidden=false;$('start').textContent='Fly';renderStory('Good morning. I’m Ines, the voice on your radio. Today you race a robot. It doesn’t need coffee. You do.','Ines');tone(1250,.05,.09,'square');tone(1650,.06,.07,'square',0,.07);
+  homeShow('start');tone(1250,.05,.09,'square');tone(1650,.06,.07,'square',0,.07);
 }
-document.addEventListener('visibilitychange',()=>{if(S.mode==='end'&&A.ctx)document.hidden?A.ctx.suspend():A.ctx.resume();});
+document.addEventListener('visibilitychange',()=>{if((S.mode==='end'||S.mode==='scene')&&A.ctx)document.hidden?A.ctx.suspend():A.ctx.resume();});
 if(STORY.done&&!FILM_Q)pilot1Show(true);
 
 const REEL={on:false,t:0,next:0,cur:null,show:0},REELQ=[];
@@ -2033,7 +1970,7 @@ function rollTier(minT,boost){
   const p=[.58,.30,.10,.02];let r=RNG.loot(),t=0;for(;t<3;t++){r-=p[t];if(r<0)break;}
   if(RNG.loot()<.25*lv('lucky')+(boost||0))t=Math.min(3,t+1);return Math.max(minT,t);
 }
-function rollCache(minT,boost){dbgTag('loot');const t=rollTier(minT,boost),list=LOOT[t];REELQ.push({t,it:list[Math.floor(RNG.loot()*list.length)]});}
+function rollCache(minT,boost){dbgTag('loot');const t=rollTier(minT,boost),list=S.lv?LOOT[t].filter(lootLv):LOOT[t];REELQ.push({t,it:list[Math.floor(RNG.loot()*list.length)]});}
 /* the reel ticks fast, then slower and slower: the wait is half the fun */
 function reelFrame(rdt){
   if(!REEL.on){
@@ -2043,7 +1980,7 @@ function reelFrame(rdt){
   if(S.paused||S.draft)return;
   REEL.t+=rdt;if(REEL.t<REEL.next)return;
   const D=1.35,u=Math.min(1,REEL.t/D);REEL.next=REEL.t+.045+.2*u*u;
-  if(REEL.t<D){const k=Math.floor(Math.random()*LOOTN.length);reelTxt.textContent=LOOTN[k];reelEl.style.borderColor=TIER[Math.floor(Math.random()*4)].c;tone(1500+Math.random()*500,.03,.05,'square');return;}
+  if(REEL.t<D){const k=Math.floor(Math.random()*LOOTN.length);reelTxt.textContent=S.lv&&/core|ultipl/.test(LOOTN[k])?'+5 seconds':LOOTN[k];reelEl.style.borderColor=TIER[Math.floor(Math.random()*4)].c;tone(1500+Math.random()*500,.03,.05,'square');return;}
   REEL.on=false;REEL.show=2.4;const {t,it}=REEL.cur;reelTxt.textContent=it.n;reelTier.textContent=TIER[t].n;reelEl.className='won t'+t;reelEl.style.borderColor=TIER[t].c;
   applyLoot(t,it);
 }
@@ -2059,9 +1996,9 @@ function applyLoot(t,it){
     case 'fever':feverStart();break;
     case 'shield':S.shield=true;break;
     case 'mult':S.mult=Math.min(maxMult(),S.mult+3);S.maxMult=Math.max(S.maxMult,S.mult);S.combo=1;break;
-    case 'jackpot':moment('jackpot',S.ft,120,'Jackpot','legendary loot from a cache');S.score+=Math.round(10000*(S.sector+1)*fx);S.time=Math.min(TCAP,S.time+12);fwQueue+=6;banner('Jackpot','+'+fmt(10000*(S.sector+1)*fx)+' · +12 s');break;
+    case 'jackpot':moment('jackpot',S.ft,120,'Jackpot','legendary loot from a cache');S.score+=Math.round(10000*(S.sector+1)*fx);S.time=Math.min(TCAP,S.time+12);fwQueue+=6;banner('Jackpot',(S.lv?'':'+'+fmt(10000*(S.sector+1)*fx)+' · ')+'+12 s');break;
   }
-  S.caches++;cAdd('cache',1);S.xpB+=10+t*10;
+  S.caches++;
   [()=>tone(660,.15,.2,'triangle'),()=>{tone(660,.12,.2,'triangle');tone(990,.25,.2,'triangle',0,.08);},()=>fanfare(),()=>{[0,4,7,12,16,19,24].forEach((s,i)=>tone(523*Math.pow(2,s/12),.4,.2,'square',0,i*.06));}][t]();
   buzz([15,[25],[20,30,20],[40,40,40,40,80]][t]);
 }
@@ -2074,7 +2011,7 @@ function nearDist(){
   for(const h of helis){if(!h.visible)continue;const d=h.position.distanceTo(pos)-8;if(d<best){best=d;nearHeli=true;}}
   return best;
 }
-function feverStart(){if(S.feverOn)return;S.feverOn=true;S.feverDur=10+4*lv('fever');S.feverT=S.feverDur;S.fever=1;pop('Fever ×2','gold big');tone(440,.5,.3,'sawtooth',1760);}
+function feverStart(){if(S.feverOn)return;S.feverOn=true;S.feverDur=10+4*lv('fever');S.feverT=S.feverDur;S.fever=1;pop(S.lv?'Fever · top speed':'Fever ×2','gold big');tone(440,.5,.3,'sawtooth',1760);}
 /* the guardian looks ahead along the flight path; returns where an impact would be and which way is out */
 const pq=new V3();
 /* walls, the ground and helicopters all count */
@@ -2115,7 +2052,7 @@ function flashScreen(o){const f=$('flash');f.style.transition='none';f.style.opa
 function crash(){
   S.crashFT=S.ft;
   if(S.shield){S.shield=false;banner('Shield','The hit bounced off. Rewinding…');buzz(40);tone(300,.4,.3,'triangle',900);flashScreen(.4);startRewind(1.6);return;}
-  if(!S.free)coach('crash','Crashes rewind time, but cost seconds off the clock.');
+  if(!S.free)coach('crash','A crash turns time back, but it costs you seconds.');
   if(S.story||adSet===7){crashSigns(true);RADIO.err=6;say('crash',15);}
   if(++S.hits===3&&!HELP&&PREF.help===null)coach('help','Hitting walls? Press H for flight help: let go of the keys and the plane levels out.');
   S.mode='crash';S.crashes++;plane.visible=false;trailsOff();explode();boom();buzz([70,40,140]);stickEnd();flashScreen(.9);
@@ -2124,7 +2061,8 @@ function crash(){
   if(S.ot>0){S.ot=0;setTimeout(()=>{if(S.mode==='crash')endRun('Out of time');},1300);return;}
   S.focus=Math.max(S.focus,.5);
   if(S.free)pop('Impact','shave');
-  else{const pen=Math.max(1,5-1.5*lv('second')+3*lv('dare'));S.time=Math.max(0,S.time-pen);pop('Impact −'+pen+' s','shave');}
+  else if(S.lv&&S.p2)pop('Impact','shave');
+  else{const pen=S.lv?4-lv('second'):Math.max(1,5-1.5*lv('second')+3*lv('dare'));S.time=Math.max(0,S.time-pen);pop('Impact −'+pen+' s','shave');}
   setTimeout(()=>{if(S.mode==='crash')startRewind(2.6+.8*lv('second'));},650);
 }
 const RWD={u:0,from:0,to:0},HS={};
@@ -2181,9 +2119,10 @@ function wallAt(dx,dz,max){
 }
 function stunt(k,title,base,big,ms,sub){
   const pts=Math.round(base*S.mult*fxNow()/10)*10;S.score+=pts;S.stunts[k]++;S.fever=Math.min(1,S.fever+(big?.15:.06)*feverK());S.boost=Math.min(1,S.boost+(big?.2:.1));
-  if(big){bump();S.xpB+=8;S.punch=Math.max(S.punch,.6);}
+  if(big){bump();S.punch=Math.max(S.punch,.6);}
   moment('stunt',S.ft,ms,title,sub+' \u00b7 '+Math.round(S.speed*3.6)+' km/h');
-  pop(title+' +'+fmt(pts),big?'stunt big':'stunt');buzz(big?[15,25,15]:12);
+  if(S.lv&&big)S.time+=2;
+  pop(title+(S.lv?big?' · +2 s':'':' +'+fmt(pts)),big?'stunt big':'stunt');buzz(big?[15,25,15]:12);
   const f=keyRoot()*2;tone(f,.16,.2,'triangle');tone(f*1.5,.2,.2,'triangle',0,.08);if(big)tone(f*2,.4,.22,'triangle',0,.16);
 }
 function stuntFrame(dt,near){
@@ -2218,26 +2157,27 @@ function bridgeAhead(max){for(const b of BR){const dx=b.x-pos.x,dz=b.z-pos.z,d=M
 /* ---------- gates ---------- */
 function passGate(grade){
   dbgTag('gate');
+  if(S.lv){lvGate(grade);return;}
   introEnd();
   const fx=fxNow(),G=ringM[0];
   ringBurst(G,grade===3?0xffffff:(S.ev==='gold'?GC:RC));
   const tb0=Math.min(22,routeLen/baseSpeed()*Math.max(.6,1.25-S.gates*.018)+Math.max(.3,2-Math.floor(S.gates/GPS)*.4))*(S.ev==='over'?1.3:1)*(S.ev==='crunch'?1.6:1)+1.5*lv('chrono');
   let tb=tb0*[.4*S.rk,.5+.25*S.rk,1,1][grade]+(grade===3?1:0);
-  const clutch=S.ot>0&&grade>=1;if(clutch){tb+=3;S.ot=0;S.xpB+=40;}
+  const clutch=S.ot>0&&grade>=1;if(clutch){tb+=3;S.ot=0;}
   let duelTxt='',duelWon=false;
   if(S.duel){
-    if(!S.duel.done){duelWon=true;tb+=2;const p=Math.round(2000*S.mult*fx/10)*10;S.score+=p;S.duelW++;S.xpB+=12;S.parK=Math.min(1.7,S.parK+.05);duelTxt='Beat the pacer +'+fmt(p)+' · +2 s';}
+    if(!S.duel.done){duelWon=true;tb+=2;const p=Math.round(2000*S.mult*fx/10)*10;S.score+=p;S.duelW++;S.parK=Math.min(1.7,S.parK+.05);duelTxt='Beat the pacer +'+fmt(p)+' · +2 s';}
     else{S.parK=Math.max(.85,S.parK-.04);duelTxt='The pacer won by '+(S.ft-S.duel.doneT).toFixed(1)+' s';}}
   const race=S.p2&&!S.p2.over&&S.gates+1-S.g0===S.p2.gates;
-  if(race){S.p2.over=true;S.p2.by=S.p2.gap/Math.max(60,S.p2.gap<0?S.p2.v:S.speed);S.p2.won=(S.p2.c.last?S.p2.cut:grade>0)&&!S.p2.first;if(S.p2.won){tb+=2;S.xpB+=25;const p=Math.round(2000*S.mult*fx/10)*10;S.score+=p;duelTxt='You beat Pilot 2 +'+fmt(p)+' · +2 s';duelWon=true;}else duelTxt='Pilot 2 wins the race';}
+  if(race){S.p2.over=true;S.p2.by=S.p2.gap/Math.max(60,S.p2.gap<0?S.p2.v:S.speed);S.p2.won=(S.p2.c.last?S.p2.cut:grade>0)&&!S.p2.first;if(S.p2.won){tb+=2;const p=Math.round(2000*S.mult*fx/10)*10;S.score+=p;duelTxt='You beat Pilot 2 +'+fmt(p)+' · +2 s';duelWon=true;}else duelTxt='Pilot 2 wins the race';}
   S.gateLog.push({t:S.ft,x:G.position.x,y:G.position.y,z:G.position.z,ry:G.rotation.y});
   if(clutch)moment('clutch',S.ft,160,'Clutch save','through the gate on the last gasp');
   S.grades.push(grade);S.last=course.shift();S.gates++;S.lastGateFT=S.ft;course.push(nextNode(course[course.length-1],S.gates+1));
   const pts=Math.round([0,150,500,1000][grade]*S.mult*fx);
   S.score+=pts;S.time=Math.min(TCAP,S.time+tb);
-  if(grade>=1){S.boost=Math.min(1,S.boost+.3);S.focus=Math.min(1,S.focus+.15);S.fever=Math.min(1,S.fever+.1*feverK());S.xpB+=10;}
+  if(grade>=1){S.boost=Math.min(1,S.boost+.3);S.focus=Math.min(1,S.focus+.15);S.fever=Math.min(1,S.fever+.1*feverK());}
   if(grade>=2)bump();
-  if(grade===3){S.perf++;S.streak++;S.maxStreak=Math.max(S.maxStreak,S.streak);moment('perfect',S.ft,40+S.streak*15,S.streak>1?'Perfect \u00d7'+S.streak:'Perfect gate','dead centre at '+Math.round(S.speed*3.6)+' km/h');S.skill=Math.min(1,S.skill+.08);S.xpB+=6;S.punch=1;cAdd('perfect',1);missionAdd('perfect',1);
+  if(grade===3){S.perf++;S.streak++;S.maxStreak=Math.max(S.maxStreak,S.streak);moment('perfect',S.ft,40+S.streak*15,S.streak>1?'Perfect \u00d7'+S.streak:'Perfect gate','dead centre at '+Math.round(S.speed*3.6)+' km/h');S.skill=Math.min(1,S.skill+.08);S.punch=1;missionAdd('perfect',1);
     /* every perfect gate in a row plays the next note of the run's melody */
     const f=keyRoot()*2*Math.pow(2,MOTIF[S.motif%MOTIF.length]/12);S.motif++;tone(f,.55,.22,'triangle');tone(f*2,.4,.07,'sine',0,.02);buzz([12,30,12]);}
   else{S.streak=0;S.motif=0;}
@@ -2250,7 +2190,7 @@ function passGate(grade){
   if(clutch)banner('Clutch save','Back in the air with '+tb.toFixed(1)+' s');
   const sec=Math.floor(S.gates/GPS),gi=S.gates%GPS;
   if(sec!==S.sector){
-    const wasEv=S.ev;S.sector=sec;envGo(skyOf(sec));const sb=Math.max(4,12-2*sec);S.time=Math.min(TCAP,S.time+sb);S.score+=Math.round(2000*sec*fx)+(wasEv?1000*sec:0);fwQueue=5;S.xpB+=60;cAdd('sector',sec+1,true);
+    const wasEv=S.ev;S.sector=sec;envGo(skyOf(sec));const sb=Math.max(4,12-2*sec);S.time=Math.min(TCAP,S.time+sb);S.score+=Math.round(2000*sec*fx)+(wasEv?1000*sec:0);fwQueue=5;
     S.ev=null;S.evNext=nextEvent();
     tone(523,.2,.3,'triangle');tone(659,.2,.3,'triangle',0,.15);tone(784,.5,.3,'triangle',0,.3);
     if(sec>PROG.sector&&sec<ENVS.length){PROG.sector=sec;saveProg();}
@@ -2269,15 +2209,15 @@ function passGate(grade){
 function sayRush(){S.rushSay=false;if(!S.ev||S.mode==='over')return;banner(EVENTS[S.ev].n,EVENTS[S.ev].d);siren();tone(220,.6,.2,'sawtooth',440,.7);}
 function goldHit(){
   moment('gold',S.ft,70,'Gold ring','the risky line pays off');
-  goldR.visible=false;ringBurst(goldR,GC);S.golds++;cAdd('gold',1);S.xpB+=15;
-  const p=Math.round(1500*S.mult*fxNow()*(1+.5*lv('golden')));S.score+=p;S.time=Math.min(TCAP,S.time+3);S.fever=Math.min(1,S.fever+.25*feverK());bump();
-  pop('Gold ring +'+fmt(p)+' · +3 s','gold big');buzz([20,30,20]);tone(784,.2,.25,'triangle');tone(1175,.3,.25,'triangle',0,.08);tone(1568,.4,.2,'triangle',0,.16);
+  goldR.visible=false;ringBurst(goldR,GC);S.golds++;
+  const p=Math.round(1500*S.mult*fxNow()*(1+.5*lv('golden')));const sec=S.lv?4+2*lv('golden'):3;S.score+=p;S.time=Math.min(TCAP,S.time+sec);S.fever=Math.min(1,S.fever+.25*feverK());bump();
+  pop('Gold ring '+(S.lv?'':'+'+fmt(p)+' ')+'· +'+sec+' s','gold big');buzz([20,30,20]);tone(784,.2,.25,'triangle');tone(1175,.3,.25,'triangle',0,.08);tone(1568,.4,.2,'triangle',0,.16);
   rollCache(0,.35);
 }
 
 /* ---------- upgrade draft: after the fourth gate of a run, then between sectors ---------- */
 function draftChoices(){
-  const rk=rankOf(META.xp+runXP()),pool=Object.keys(PERKS).filter(id=>(S.daily||PERKS[id].r<=rk)&&lv(id)<3),out=[];
+  const pool=Object.keys(PERKS).filter(id=>lv(id)<3),out=[];
   while(out.length<3&&pool.length){
     const w=pool.map(id=>S.daily?1:(META.seen.includes(id)?1:1.7)*(lv(id)?1.25:1));let r=RNG.perk()*w.reduce((a,b)=>a+b,0),i=0;
     for(;i<pool.length-1;i++){r-=w[i];if(r<=0)break;}
@@ -2332,16 +2272,20 @@ function openDraft(){dbgTag('upgrade screen');
   if(S.paused||S.mode!=='fly'){passGate.t=later(.4,openDraft);return;}   // paused, or a crash right behind the gate: the upgrade waits
   const ch=draftChoices();if(!ch.length){if(S.rushSay)sayRush();return;}
   S.draft=true;stickEnd();touchBoost=touchBrake=false;bb.classList.remove('held');kb.classList.remove('held');
-  const early=S.pick==='early',by=S.p2?' by '+Math.max(.1,Math.abs(S.p2.by)).toFixed(1)+' s':'';
-  $('dSub').textContent=early?(S.p2&&S.p2.over?(S.p2.won?'You beat Pilot 2'+by:S.p2.by>0?'Pilot 2 won'+by:'Pilot 2 was first'):'Four gates down'):'Sector '+S.sector+' cleared · +'+Math.max(4,12-2*S.sector)+' s';
-  storyDraft(early);
+  const early=S.pick==='early';
+  $('dSub').textContent=early?'4 gates done':S.gates+' gates done · +'+Math.max(4,12-2*S.sector)+' s';
+  $('dRadio').hidden=true;
+  $('dNote').textContent=early?(S.ev?'Next: '+EVENTS[S.ev].n+'. '+EVENTS[S.ev].d+' ':'')+'You keep it until this run ends. The next one comes after gate 8.'
+    :'Now it gets faster: '+skyOf(S.sector).name+'. You keep the upgrade until this run ends.';
+  dealCards(ch);
+}
+/* the pieces of glass themselves; txt: what each upgrade does, if not the words in PERKS */
+function dealCards(ch,txt){
   const box=$('cards');box.textContent='';box.style.setProperty('--n',ch.length);
   ch.forEach((id,i)=>{const d=PERKS[id],l=lv(id)+1,b=document.createElement('button');b.type='button';b.className='card s'+i;b.dataset.id=id;
-    b.innerHTML='<span class="gl">'+glassArt(id,i)+'<i></i></span><span class="tx"><b></b><span class="ds"></span><span class="lvl">'+(META.seen.includes(id)?'':'<em>New</em>')+'Level '+l+' of 3</span></span><span class="ck" aria-hidden="true">'+(i+1)+'</span>';
-    b.querySelector('b').textContent=d.n;b.querySelector('.ds').textContent=d.d(l);
+    b.innerHTML='<span class="gl">'+glassArt(id,i)+'<i></i></span><span class="tx"><b></b><span class="ds"></span><span class="lvl">'+(l>1||META.seen.includes(id)?'':'<em>New</em>')+'Power '+l+' of 3</span></span><span class="ck" aria-hidden="true">'+(i+1)+'</span>';
+    b.querySelector('b').textContent=d.n;b.querySelector('.ds').textContent=txt?txt[id](l):d.d(l);
     b.style.setProperty('--d',i*.08+'s');b.addEventListener('click',()=>pickPerk(id));box.appendChild(b);});
-  $('dNote').textContent=early?(S.ev?'Next: '+EVENTS[S.ev].n+'. '+EVENTS[S.ev].d+' ':'')+'Upgrades last for the rest of this run; the next one comes when you clear the sector.'
-    :'Next: sector '+(S.sector+1)+', '+skyOf(S.sector).name+'. A rush event starts after its fourth gate. Upgrades last for the rest of this run.';
   const dr=$('draft');dr.hidden=false;dr.classList.remove('ready');clearTimeout(openDraft.t);openDraft.t=setTimeout(()=>dr.classList.add('ready'),550);
   $('pauseBtn').hidden=true;tone(392,.3,.14,'triangle');tone(523,.4,.14,'triangle',0,.12);
 }
@@ -2349,7 +2293,8 @@ function pickPerk(id){
   const dr=$('draft');if(!S.draft||!dr.classList.contains('ready'))return;
   const gone=$('cards').querySelector('[data-id='+id+']');if(gone)shatter(gone);
   P[id]=lv(id)+1;if(!META.seen.includes(id)){META.seen.push(id);store('cog-meta',META);}
-  S.draft=false;dr.hidden=true;$('pauseBtn').hidden=false;S.slowT=1;S.inv=Math.max(S.inv,.3);
+  S.draft=false;dr.hidden=true;if(lvPick){lvPicked(id);return;}
+  $('pauseBtn').hidden=false;S.slowT=1;S.inv=Math.max(S.inv,.3);
   if(S.rushSay)later(.9,sayRush);   // the upgrade's name first, then the rush
   if(S.story&&(S.p2||S.story.r.air)){RADIO.busy=1.3;say('up');}
   pop(PERKS[id].n+(P[id]>1?' '+ROMAN[P[id]]:''),'ring big');tone(660,.15,.22,'triangle');tone(990,.3,.22,'triangle',0,.1);buzz(20);
@@ -2357,34 +2302,11 @@ function pickPerk(id){
 
 /* ---------- end of a run: the debrief ---------- */
 function countUp(el,to,d){const t0=performance.now();const f=()=>{const u=Math.min(1,(performance.now()-t0)/(d*1000)),e=1-Math.pow(1-u,3);el.textContent=fmt(to*e);if(u<1)requestAnimationFrame(f);};f();}
-function renderRank(xp){
-  const n=rankOf(xp),a=rankXP(n),b=rankXP(n+1);
-  $('rName').textContent='Rank '+n+' · '+rankName(n);$('rXP').textContent=fmt(xp-a)+' / '+fmt(b-a)+' XP';
-  $('rBar').style.transform='scaleX('+Math.max(0,Math.min(1,(xp-a)/(b-a))).toFixed(3)+')';
-  const u=unlocksAt(n+1);$('rNext').textContent='Rank '+(n+1)+' unlocks '+(u.length?u.join(', '):'a new title')+'. '+fmt(Math.ceil(b-xp))+' XP to go.';
-  return n;
-}
-function animateRank(x0,x1){
-  const t0=performance.now(),D=1700;let n0=rankOf(x0);const box=$('rankBox');
-  const step=()=>{const u=Math.min(1,(performance.now()-t0)/D),e=1-Math.pow(1-u,3),n=renderRank(x0+(x1-x0)*e);
-    if(n>n0){n0=n;box.classList.remove('up');void box.offsetWidth;box.classList.add('up');fanfare();}
-    if(u<1&&S.mode==='over')requestAnimationFrame(step);else renderRank(x1);};
-  setTimeout(step,500);
-}
-function renderDaily(){
-  dailyRoll();const ul=$('cList');ul.textContent='';
-  DAILY.c.forEach(c=>{const d=CPOOL[c.id],li=document.createElement('li');li.className=c.done?'done':'';
-    li.innerHTML='<i></i><span></span><b></b>';li.children[1].textContent=d.t(c.goal);
-    li.children[2].textContent=c.done?'+'+CXP+' XP':c.id==='fly'?(Math.floor(c.prog*10)/10)+'/'+c.goal+' min':fmt(Math.floor(c.prog))+'/'+fmt(c.goal);
-    ul.appendChild(li);});
-  const live=DAILY.lastDone===dayKey()||DAILY.lastDone===yesterday();
-  $('streak').textContent=live&&DAILY.streak>0?DAILY.streak+(DAILY.streak===1?' day':' days')+' in a row':'';
-}
 function renderHangar(){
-  const rk=rankOf(META.xp);
+  const rk=Math.max(rankOf(META.xp),1+Math.floor(LV.n/5));
   const mk=(box,defs,cur,set,sw)=>{box.textContent='';
     for(const id in defs){const d=defs[id],open=d.story?STORY.done>0:d.r<=rk,b=document.createElement('button');b.type='button';b.className='swb';b.disabled=!open;b.setAttribute('aria-pressed',id===cur?'true':'false');
-      const i=document.createElement('i'),s=document.createElement('span');i.style.background=sw(d);s.textContent=open?d.n:d.story?'Finish the story':'Rank '+d.r;b.title=d.n;b.appendChild(i);b.appendChild(s);
+      const i=document.createElement('i'),s=document.createElement('span');i.style.background=sw(d);s.textContent=open?d.n:d.story?'Finish the story':'Level '+(d.r-1)*5;b.title=d.n;b.appendChild(i);b.appendChild(s);
       b.addEventListener('click',()=>{set(id);store('cog-meta',META);renderHangar();});box.appendChild(b);}};
   const rgb=c=>'rgb('+(c[0]*255|0)+','+(c[1]*255|0)+','+(c[2]*255|0)+')';
   mk($('paints'),PAINTS,META.paint,id=>{META.paint=id;applyPaint();},d=>'#'+d.c.toString(16).padStart(6,'0'));
@@ -2403,14 +2325,14 @@ function dailySeed(n){let h=Math.imul(n,0x9E3779B1)>>>0;h^=h>>>15;h=Math.imul(h,
 const DR=load('cog-dr',{day:0,started:false,done:false,res:null,streak:0,last:0});
 const GSYM=['✕','○','●','◆'],SHARE_URL='https://canyonofglass.com/';
 function dailyGrid(g){const rows=[];for(let i=0;i<g.length;i+=GPS)rows.push(g.slice(i,i+GPS).map(x=>GSYM[x]).join(''));return rows.join('\n');}
-function dailyText(){const r=DR.res;return 'Canyon of Glass · Daily #'+DR.day+'\n'+fmt(r.score)+' · sector '+(r.sector+1)+' · '+r.gates+' gates, '+r.perf+' perfect\n'+dailyGrid(r.grid)+'\n'+SHARE_URL+'?ref=daily'+(NET.group?'&join='+NET.group:'');}
+function dailyText(){const r=DR.res;return 'Canyon of Glass · Daily #'+DR.day+'\n'+fmt(r.score)+' · '+r.gates+' gates, '+r.perf+' perfect\n'+dailyGrid(r.grid)+'\n'+SHARE_URL+'?ref=daily'+(NET.group?'&join='+NET.group:'');}
 function untilMidnight(){const n=new Date(),m=new Date(n.getFullYear(),n.getMonth(),n.getDate()+1),t=m-n,h=Math.floor(t/36e5),mi=Math.floor(t%36e5/6e4);return (h?h+' h ':'')+mi+' min';}
 function renderDR(){
   const n=dailyNum(),today=DR.day===n,done=today&&DR.done&&DR.res,cut=today&&DR.started&&!DR.done;
   const live=DR.streak>0&&(DR.last===n||DR.last===n-1);
   $('drName').textContent='Daily Run #'+n;
   $('drMeta').textContent=(live?DR.streak+(DR.streak===1?' day':' days')+' in a row · ':'')+'new route in '+untilMidnight();
-  $('drText').textContent=done?'Official: '+fmt(DR.res.score)+' · sector '+(DR.res.sector+1)+' · '+DR.res.gates+' gates, '+DR.res.perf+' perfect'
+  $('drText').textContent=done?'Official: '+fmt(DR.res.score)+' · '+DR.res.gates+' gates, '+DR.res.perf+' perfect'
     :cut?'Your attempt today ended early. Practise the route, or come back tomorrow.':'Same route for everyone today. Only your first attempt counts.';
   $('drGrid').hidden=!done;$('drGrid').textContent=done?dailyGrid(DR.res.grid):'';
   $('drFly').textContent=today&&DR.started?'Practise':'Fly the daily';$('drFly').className=today&&DR.started?'ghost':'';
@@ -2501,7 +2423,7 @@ function renderFriends(){
   const {rows,members}=FR.board,flown=new Set(rows.map(r=>r.player));
   if(rows.length){const ol=el('ol','fr-list');
     rows.forEach((r,i)=>{const me=r.player===NET.uid,li=el('li',me?'me':'');li.appendChild(el('span','n',String(i+1)));
-      li.appendChild(el('span','who',r.nick+(me?' (you)':'')+' · sector '+(r.sector+1)));li.appendChild(el('b','sc',fmt(r.score)));
+      li.appendChild(el('span','who',r.nick+(me?' (you)':'')+' · '+r.gates+' gates'));li.appendChild(el('b','sc',fmt(r.score)));
       if(me)li.appendChild(el('span'));else{const b=el('button',null,'Race');b.type='button';b.setAttribute('aria-label','Race '+r.nick+'’s ghost');b.addEventListener('click',()=>raceFriend(r));li.appendChild(b);}
       ol.appendChild(li);});frBody.appendChild(ol);}
   else note('Nobody in the league has flown today’s route yet.');
@@ -2654,6 +2576,7 @@ function clipStop(){
   if(CLIP.mr&&CLIP.mr.state==='recording'){try{CLIP.mr.requestData();}catch(e){}CLIP.mr.stop();}else clipUI(CLIP_TYPE?'norec':'nosupport');
   envGo(CLIP.prevEnv||ENVS[0],true);ringM[0].visible=false;plane.visible=false;trailsOff();S.mode='over';
 }
+function dayKey(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function clipName(){const d=new Date();return 'canyon-of-glass-'+dayKey(d)+'.'+(CLIP.blob&&/mp4/.test(CLIP.blob.type)?'mp4':'webm');}
 function clipFile(){return new File([CLIP.blob],clipName(),{type:CLIP.blob.type});}
 function clipUI(state){
@@ -2748,7 +2671,7 @@ function renderStat(){
 $('statYes').addEventListener('click',()=>setConsent('yes'));
 $('statNo').addEventListener('click',()=>setConsent('no'));
 $('statToggle').addEventListener('click',()=>setConsent(STAT.consent==='yes'?'no':'yes'));
-function runMode(){return S.free?'free':S.introFly?'intro':S.rival?'race':S.daily?(S.dailyOfficial?'daily':'practice'):'normal';}
+function runMode(){return S.lv?'level':S.free?'free':S.introFly?'intro':S.rival?'race':S.daily?(S.dailyOfficial?'daily':'practice'):'normal';}
 /* where a session ends: the screen or the run the player was in when they left */
 let leftAt=0;
 function leaveEvent(){if(performance.now()-leftAt<5000)return;leftAt=performance.now();
@@ -2764,40 +2687,36 @@ window.addEventListener('appinstalled',()=>{$('installBtn').hidden=true;track('i
 function initNet(){
   track('visit',{first:FIRST_VISIT,installed:matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches,touch:COARSE,lang:(navigator.language||'').slice(0,2),w:innerWidth,h:innerHeight});
   const jc=QS.get('join');
-  if(jc&&/^[a-z0-9]{8}$/.test(jc)){if(NET.groups.includes(jc))NET.group=jc;else NET.join=jc;store('cog-net',NET);
+  if(jc&&/^[a-z0-9]{8}$/.test(jc)){if(NET.groups.includes(jc))NET.group=jc;else NET.join=jc;store('cog-net',NET);if(!home.hidden)panel('daily');
     try{history.replaceState(null,'',location.pathname+(QS.has('debug')?'?debug':''));}catch(e){}}
   renderFriends();
   if(NET.nick)(async()=>{try{if(NET.join)await joinGroup(NET.join);await flushPending();}catch(e){FR.err=netMsg(e);}refreshFriends(true);})();
 }
 
 $('drFly').addEventListener('click',()=>begin({daily:dailyNum()}));
-function renderMenu(){renderStat();renderStory('');renderRank(META.xp);renderDaily();renderHangar();buildLevels();renderGo();renderDR();refreshFriends();}
-function renderGo(){
-  document.documentElement.classList.toggle('returning',META.runs>0);
-  const done=DAILY.c.filter(c=>c.done).length;
-  $('goInfo').textContent=done+' of '+DAILY.c.length+' contracts done today';
-}
+function renderMenu(){renderStat();renderStory();renderHangar();renderDR();refreshFriends();}
 /* everything that belongs to a flight leaves the screen */
 function leaveAir(){
   S.draft=false;S.ot=0;plane.visible=false;clearLeg();trailsOff();
   REELQ.length=0;REEL.on=false;reelEl.hidden=true;$('draft').hidden=true;$('rw').hidden=true;$('banner').style.opacity=0;unlater(passGate.t);
-  radioOff();hud.hidden=true;marker.hidden=true;bb.hidden=true;kb.hidden=true;mapEl.hidden=true;$('pauseBtn').hidden=true;$('levelBtn').hidden=true;stickEnd();S.paused=false;$('paused').hidden=true;
+  radioOff();coachClear();hud.hidden=true;marker.hidden=true;bb.hidden=true;kb.hidden=true;mapEl.hidden=true;$('pauseBtn').hidden=true;$('levelBtn').hidden=true;stickEnd();S.paused=false;$('paused').hidden=true;
   vig.style.opacity=0;tint.style.opacity=0;otEl.style.opacity=0;document.body.classList.remove('focus','fever');sMat.opacity=RAIN*.3;
 }
 function endRun(kick){
   if(S.mode==='over'||S.mode==='intro')return;
+  if(S.lv){lvEnd(false,kick);return;}
   S.mode='over';leaveAir();
   const sc=Math.round(S.score),prevBest=PROG.best,nb=sc>prevBest&&sc>0;
   if(nb)PROG.best=sc;PROG.sector=Math.max(PROG.sector,Math.min(ENVS.length-1,S.sector));PROG.gates=Math.max(PROG.gates,S.gates);saveProg();
-  cAdd('score',sc,true);cAdd('sector',S.sector+1,true);
+ 
   if(S.daily&&S.dailyOfficial){DR.done=true;DR.res={score:sc,sector:S.sector,gates:S.gates,perf:S.perf,grid:S.grades.slice()};
     if(DR.last!==S.daily){DR.streak=DR.last===S.daily-1?DR.streak+1:1;DR.last=S.daily;}store('cog-dr',DR);
     const raw=recEncode();NET.pending={day:S.daily,score:sc,sector:S.sector,gates:S.gates,perf:S.perf,grid:S.grades.join(''),ghost:''};store('cog-net',NET);
     packGhost(raw).then(gh=>{if(NET.pending&&NET.pending.day===DR.day){NET.pending.ghost=gh;store('cog-net',NET);}return flushPending();})
       .then(()=>refreshFriends(true)).catch(e=>{FR.err=netMsg(e);renderFriends();});}
   track('run_end',{mode:runMode(),score:sc,sector:S.sector,gates:S.gates,perf:S.perf,crashes:S.crashes,secs:Math.round(S.flown),reason:kick||'Out of time'});
-  const gain=runXP(),xp0=META.xp;META.xp+=gain;META.runs++;store('cog-meta',META);store('cog-daily',DAILY);
-  $('welcome').hidden=true;$('dbf').hidden=false;$('dKick').textContent=(S.daily?'Daily Run #'+S.daily+(S.dailyOfficial?'':' practice')+' \u00b7 ':'')+(kick||'Out of time');
+  META.runs++;store('cog-meta',META);
+  $('pnT').hidden=true;intro.dataset.view='daily';$('dbf').hidden=false;$('dKick').textContent=(S.daily?'Daily Run #'+S.daily+(S.dailyOfficial?'':' practice')+' \u00b7 ':'')+(kick||'Out of time');
   countUp($('dScore'),sc,1.2);
   $('dBest').textContent=nb?(prevBest>0?'New personal best, '+fmt(sc-prevBest)+' over the old one':'Your first score on the board'):'Best '+fmt(prevBest)+'. '+fmt(prevBest-sc)+' more would have beaten it.';
   if(S.daily)$('dBest').textContent=S.dailyOfficial?'Your official score for today. Share it from the Daily Run box.':'Practice run. Your official score today: '+(DR.res?fmt(DR.res.score):'none')+'.';
@@ -2805,19 +2724,260 @@ function endRun(kick){
   if(S.rival){const d=sc-S.rival.score,n=S.rival.nick;$('dBest').textContent=(d>0?'You beat '+n+' by '+fmt(d):d<0?n+' wins by '+fmt(-d):'A dead heat with '+n)+(S.dailyOfficial?'. Your official score is saved.':'. Practice run.');}
   $('dBest').className='best'+(nb||S.dailyOfficial||(S.rival&&sc>S.rival.score)?' nb':'');
   const mins=Math.floor(S.flown/60),secs=Math.floor(S.flown%60);
-  const st=[['Reached','Sector '+(S.sector+1)+' · '+skyOf(S.sector).name],['Gates',(S.gates-S.startSector*GPS)+', '+S.perf+' perfect'],['Best perfect streak','×'+S.maxStreak],
+  const st=[['Gates',S.gates+', '+S.perf+' perfect'],['Best perfect streak','×'+S.maxStreak],
     ['Close shaves',S.shaves+(S.razors?', '+S.razors+' razor':'')],['Loot',S.caches+(S.caches===1?' cache, ':' caches, ')+S.golds+(S.golds===1?' gold ring':' gold rings')],['Top multiplier','×'+S.maxMult],['Flight time',mins+':'+String(secs).padStart(2,'0')]];
   if(S.bestRazor<99)st.push(['Best moment','Razor shave at '+S.bestRazor.toFixed(1)+' m, '+Math.round(S.bestRazorV*3.6)+' km/h']);
   {const q=S.stunts,n=q.b+q.g+q.s;if(n)st.push(['Stunts',[[q.b,'bridge'],[q.g,'gap'],[q.s,'skim']].filter(e=>e[0]).map(e=>e[0]+' '+e[1]+(e[0]===1?'':'s')).join(', ')]);}
   if(S.duelW)st.push(['Pacer','Beaten '+S.duelW+(S.duelW===1?' time':' times')]);
   const build=Object.keys(P).map(id=>PERKS[id].n+(P[id]>1?' '+ROMAN[P[id]]:'')).join(', ');if(build)st.push(['Build',build]);
   const ul=$('dStats');ul.textContent='';st.forEach(([k,v])=>{const li=document.createElement('li'),a=document.createElement('span'),b=document.createElement('b');a.textContent=k;b.textContent=v;li.appendChild(a);li.appendChild(b);ul.appendChild(li);});
-  $('rGain').textContent='+'+fmt(gain)+' XP';renderRank(xp0);animateRank(xp0,META.xp);
-  renderDaily();renderHangar();renderDR();
-  $('start').textContent=storyEnd()?'Race again':'Fly again';renderGo();tone(440,.5,.25,'triangle',110);
-  $('iKeys').hidden=true;S.startSector=Math.min(S.startSector,PROG.sector);buildLevels();intro.hidden=false;S.overAt=performance.now();
+  renderHangar();renderDR();S.story=null;tone(440,.5,.25,'triangle',110);
+  home.hidden=true;intro.hidden=false;S.overAt=performance.now();
   try{intro.querySelector('.box').scrollTop=0;}catch(_){}
 }
+
+/* ---------- levels: the game ----------
+   Fly through all the gates of a level before the time runs out, then the next one starts. A missed gate turns time back, so
+   every gate has to be flown. The route of a level never changes: a second try is the same flight. All good flying pays in
+   seconds. A new level brings an upgrade, and you keep it. What you have reached stays in the browser.
+   g: gates. k: the time, in units of the whole way at normal speed. v: normal speed in m/s. y: lowest and highest gate.
+   far: longest way between two gates, in blocks. ev: something from EVENTS on every street. heli: helicopters on every
+   street. race: against Pilot 2, no clock (its way of racing, from RACES). what: the one line that says what to do.
+   before, after: a scene. off, crash, up, end: what the radio says at take-off, after a crash, with the upgrade and after
+   the level; won and lost take the place of end after a race. who: the voice, Ines if there is none. */
+const LEVELS=[
+ {g:8,k:1.75,v:112,y:[95,150],far:5,before:'open',what:'Fly through 8 gates before the time runs out.',
+  off:['Good morning. I’m Ines, the voice on your radio.'],crash:'You hit a building and you’re fine? You’re tougher than you look.',
+  up:'Halden, the robot’s maker, sent you an upgrade. Nobody ever sends me one.',end:'Not bad. The other five pilots watched you: Marco, Jun, Ada, Leo and Rosa.'},
+ {g:8,k:1.6,v:113,y:[85,190],far:6,what:'8 gates, with more corners.',
+  off:['Rosa says: brake before the corner, not in it. She has flown here for thirty years.'],crash:'Everybody hits that one. Not everybody flies on.',
+  up:'Another one from Halden. They like you.',end:'Marco made a bet that you’d stop after two. He owes me a coffee.'},
+ {g:9,k:1.5,v:114,y:[62,180],far:6,what:'9 gates, lower between the towers.',
+  off:['See the red signs? Halden builds robots that fly. One of them is called Pilot 2.'],crash:'No scratch at all? Let me see your hands one day.',
+  up:'Halden wrote: “For Pilot 1.” That’s you, I think.',end:'Jun asked where you learned to fly. I said I’d ask you.'},
+ {g:9,k:1.45,v:115,y:[62,175],far:7,ev:'gold',what:'Gold rings: each one gives you 4 seconds.',
+  off:['Gold rings today. The city pays extra for a good show.'],crash:'The ring is not worth the wall. Or maybe it is.',
+  up:'What do you do with all these upgrades? Where do they even go?',end:'People stand on their roofs now when you fly.'},
+ {g:10,k:1.35,v:116,y:[45,165],far:7,heli:1,what:'10 gates. Mind the helicopters.',
+  off:['Helicopters today. They film you for Halden.'],crash:'They filmed that too. Sorry.',
+  up:'Halden filmed every turn you made. Every single one.',end:'There will be a race. You against their robot.'},
+ {g:10,k:1.4,v:117,y:[34,120],far:7,ev:'low',what:'Every gate is down in the street.',
+  off:['Stay low today. Ada calls it reading the street names.'],crash:'That was a bus stop. Nobody was in it.',
+  up:'Ada wants to know if you ever get tired.',end:'Leo says nobody should fly that low. Then he said: again, please.'},
+ {g:10,k:1.35,v:118,y:[45,170],far:7,ev:'over',what:'Your jet is much faster today.',
+  off:['Halden made your engine faster. Did they ask you first?'],crash:'At that speed? And you’re still talking to me? Well, listening.',
+  up:'You never answer me, do you know that? It’s fine. Most pilots talk too much.',end:'Every seat for the race is sold. The robot doesn’t know that. I hope.'},
+ {g:11,k:1.35,v:119,y:[40,165],far:8,ev:'rotor',what:'11 gates in streets full of helicopters.',
+  off:['All of them came to see you. Fly around them, please.'],crash:'The helicopter is fine as well. Everybody is fine.',
+  up:'Rosa sent you a note: “Show them what a robot can’t do.”',end:'Two more days. Rosa can’t sleep. How about you?'},
+ {g:12,k:1.25,v:120,y:[34,150],far:8,heli:2,what:'12 gates. The last flight before the race.',
+  off:['Last flight before the race. Take every short cut you know.'],crash:'Save some of that for tomorrow.',
+  up:'Good luck gift from Halden. For both of you, they said.',end:'Sleep well tonight. The robot doesn’t have to.'},
+ {g:10,v:120,y:[50,170],far:7,race:1,after:'s10',what:'Race Pilot 2. The first one through the last gate wins.',
+  off:['That’s Pilot 2 ahead. Same jet as yours, but nobody inside.'],crash:'Get up, get up! It doesn’t wait!',
+  up:'Halden wants a copy of your flight. I think you scared them.',end:'You won! It flies well, but it never takes a risk.',lost:'It won that one. But it never takes a risk, and you do.'}];
+const LVMAX=50;   // how many there will be
+const LV=load('cog-level',{n:0,p:{},t:0,pend:0,seen:[]});   // n: levels done, p: upgrades, t: tries at the next one, pend: an upgrade still to choose, seen: scenes
+LV.n=Math.max(0,Math.min(LEVELS.length,LV.n|0));if(!Array.isArray(LV.seen))LV.seen=[];if(!LV.p||typeof LV.p!=='object')LV.p={};
+const lvSave=()=>store('cog-level',LV),lvSeed=n=>0x5EED0000+n*7919,lvT=t=>t<10?Math.max(0,t).toFixed(1):Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+/* every try at the same level gives five seconds more, up to thirty */
+const lvBonus=n=>n===LV.n+1?5*Math.min(6,LV.t|0):0;
+function lvRoute(){
+  const L=S.lv;let p=S.last,len=0;S.nodes=[];
+  for(let i=0;i<L.g+2;i++){const q=!i&&S.lvN===1?{k:START.k,l:START.l-5,y:105,xFirst:false,ax:1,sg:-1}:genNode(p,i);S.nodes.push(q);if(i<L.g)len+=legLen(legPts(p,q));p=q;}
+  S.len=len;S.time=L.race?1e3:Math.round(len/(L.v*(L.ev==='over'?1.3:1))*L.k/5)*5+lvBonus(S.lvN);
+}
+/* in flight: the level, a mark for every gate and the time */
+const lvEl=$('lvBar'),lvG=$('lvG'),lvTm=$('lvT');
+function lvBar(){
+  const L=S.lv;document.body.classList.toggle('lvl',!!L);lvEl.hidden=!L;lvEl.classList.toggle('race',!!(L&&L.race));S.lost=false;if(!L)return;
+  $('lvName').textContent='Level '+S.lvN;lvG.innerHTML='<i></i>'.repeat(L.g);lvTm.textContent='';lvMarks();lvHud();
+}
+function lvMarks(){[...lvG.children].forEach((e,i)=>{e.className=i<S.gates?'d':i===S.gates?'n':'';});}
+function lvHud(){
+  let s,c='';
+  if(S.p2){const m=Math.round(Math.abs(S.p2.gap)/10)*10,a=S.p2.gap<0;s=!m?'Side by side':m+' m '+(a?'ahead':'behind');c=m?a?'good':'low':'';if(S.p2.over||S.lost)s=S.won?'You won':'Pilot 2 won';}
+  else{s=lvT(S.time);if(S.time<10)c='low';}
+  if(lvTm.textContent!==s)lvTm.textContent=s;if(lvTm.className!==c)lvTm.className=c;
+}
+function lvTick(dt){
+  if(S.won||S.lost||S.introFly||S.p2)return;
+  S.time-=dt;
+  if(S.time<25)coach('clock','Short of time? Dead centre of a gate, walls close by and gold rings give you seconds.');
+  if(S.time<8){const b=Math.ceil(S.time);if(b<S.beep&&b>0)tone(880,.09,.2,'square');S.beep=b;}else S.beep=99;
+  if(S.time>0)return;
+  S.time=0;tone(200,.8,.3,'sawtooth',60);buzz([60,40,60]);
+  /* out of time right before the last gate: the engine is out, and one glide is left */
+  if(S.gates===S.lv.g-1){S.ot=5;otBeat=0;banner('Engine out','Reach the last gate!');}else lvOver(false,'Time’s up');
+}
+function lvGate(grade){
+  if(S.won||S.lost)return;
+  const L=S.lv,G=ringM[0],R=S.p2;
+  if(grade===0){lvMiss();return;}
+  introEnd();ringBurst(G,grade===3?0xffffff:(S.ev==='gold'?GC:RC));
+  let tb=(grade===3?1:0)+lv('chrono'),duel='';
+  if(S.duel&&!S.duel.done){tb+=2;duel='Faster than the ghost';}
+  S.ot=0;S.grades.push(grade);S.last=course.shift();S.gates++;S.lastGateFT=S.ft;course.push(nextNode(null,S.gates+1));
+  if(!R)S.time+=tb;S.boost=Math.min(1,S.boost+.3);S.focus=Math.min(1,S.focus+.15);S.fever=Math.min(1,S.fever+.1*feverK());
+  if(grade===3){S.perf++;S.streak++;S.maxStreak=Math.max(S.maxStreak,S.streak);S.punch=1;
+    const f=keyRoot()*2*Math.pow(2,MOTIF[S.motif%MOTIF.length]/12);S.motif++;tone(f,.55,.22,'triangle');tone(f*2,.4,.07,'sine',0,.02);buzz([12,30,12]);}
+  else{S.streak=0;S.motif=0;const f=440*Math.pow(1.0595,S.gates);tone(f,.18,.3,'triangle');tone(f*1.5,.35,.3,'triangle',0,.09);buzz(22);}
+  lvMarks();
+  const left=L.g-S.gates;
+  pop((grade===3?'Perfect':left===1?'One gate left':left?left+' gates left':'')+(tb&&!R?' · +'+tb+' s':''),grade===3?'ring big':'ring');if(duel)pop(duel,'gold');
+  if(!left){if(R){R.over=true;R.won=!R.first;}lvOver(!R||R.won,'Pilot 2 wins');return;}
+  layoutLeg();
+}
+/* a missed gate: time turns back and you fly at it again */
+function lvMiss(){
+  if(S.ot>0){S.ot=0;lvOver(false,'Time’s up');return;}
+  S.crashFT=S.ft;S.streak=0;S.motif=0;tone(180,.35,.25,'sawtooth',90);buzz([30,30,30]);pop('Missed the gate','shave');startRewind(3);
+}
+/* decided: the flight goes on for a moment, then comes the next screen */
+function lvOver(won,why){
+  if(!S.lv||S.won||S.lost)return;S[won?'won':'lost']=true;S.slowT=1;
+  for(const m of [...ringM,ghost,beam,beamX,perfRing,goldR,chev])m.visible=false;chev.userData.on=false;marker.hidden=true;coachClear();
+  if(won){fwQueue=9;S.boost=1;fanfare();fanfare(.45);buzz([30,30,60]);banner('Level '+S.lvN+' done',S.p2?'You beat Pilot 2':lvT(S.time)+' left');}
+  else{banner(why,'');tone(440,.5,.25,'triangle',110);}
+  const n=S.runId,go=()=>{if(S.runId!==n||!S.lv)return;if(S.paused)later(.3,go);else lvEnd(won,why);};later(won?2.6:1.8,go);
+}
+function lvEnd(won,why){
+  if(!S.lv||S.mode==='over')return;
+  const n=S.lvN,neu=won&&n>LV.n,quit=why==='Run ended';
+  track('run_end',{mode:'level',score:0,sector:n-1,gates:S.gates,perf:S.perf,crashes:S.crashes,secs:Math.round(S.flown),reason:won?'Level done':quit?'Run ended':'Out of time'});
+  META.runs++;store('cog-meta',META);
+  if(neu){LV.n=n;LV.t=0;LV.pend=1;}else if(!won&&!quit&&n===LV.n+1)LV.t=(LV.t|0)+1;
+  lvSave();
+  const d={n,won,why,gates:S.gates},go=()=>{
+    const L=S.lv||LEVELS[n-1];leaveAir();S.lv=null;S.story=null;lvBar();S.mode='over';S.overAt=performance.now();
+    const home=()=>homeShow(quit?'start':won?'won':'lost',d);
+    if(won&&L.after&&!LV.seen.includes(L.after))sceneStart(L.after,home);else home();};
+  if(!neu||!lvDraft(n,go))go();
+}
+/* the upgrade after a level: what each one does here, where only time counts */
+const LVP={
+ magnet:l=>'Sparks, gold rings and cubes fly to you from '+(14+14*l)+' m away.',
+ wide:l=>'All gates catch you '+(20*l)+'% wider.',
+ razor:l=>'Flying close to a wall gives you '+(50*l)+'% more time.',
+ burner:l=>'Boost lasts '+(35*l)+'% longer and comes back '+(50*l)+'% faster.',
+ fever:l=>'Sparks give you top speed '+(40*l)+'% sooner, and it lasts '+(4*l)+' s longer.',
+ reflex:PERKS.reflex.d,
+ second:l=>'A crash costs '+(4-l)+' s instead of 4, and turns time back further.',
+ golden:l=>'More gold rings, and each one gives you '+(4+2*l)+' s.',
+ lucky:l=>'More purple cubes, with better things in them.',
+ chrono:l=>'Every gate gives you '+l+' s.',
+ slip:l=>'Along a wall you win up to '+(.4*l).toFixed(1)+' s every second.'};
+let lvPick=null;
+function lvDraft(n,then){
+  const pool=Object.keys(LVP).filter(id=>PERKS[id].r<=n&&lv(id)<3),ch=[];
+  while(ch.length<3&&pool.length){const w=pool.map(id=>META.seen.includes(id)?1:1.7);let r=Math.random()*w.reduce((a,b)=>a+b,0),i=0;for(;i<pool.length-1;i++){r-=w[i];if(r<=0)break;}ch.push(pool.splice(i,1)[0]);}
+  if(!ch.length){LV.pend=0;lvSave();return false;}
+  lvPick=then;S.draft=true;stickEnd();touchBoost=touchBrake=false;bb.classList.remove('held');kb.classList.remove('held');$('banner').style.opacity=0;
+  $('dSub').textContent='Level '+n+' done';if(RADIO.cur)RADIO.cur=null;radioEl.style.opacity=0;
+  const L=LEVELS[n-1],e=$('dRadio');e.hidden=!STORY.on||!L.up;if(L.up){saysWho(e,L.who||'Ines');e.lastElementChild.textContent=L.up;}
+  $('dNote').textContent='You keep it for all the levels to come.';dealCards(ch,LVP);return true;
+}
+function lvPicked(id){const f=lvPick;lvPick=null;LV.p=Object.assign({},P);LV.pend=0;lvSave();tone(660,.15,.22,'triangle');tone(990,.3,.22,'triangle',0,.1);buzz(20);f();}
+
+/* ---------- the first screen, and the one between two flights ---------- */
+const home=$('home'),HM={n:1};
+function homeShow(kind,d){
+  d=d||{};const next=Math.min(LEVELS.length,LV.n+1),all=LV.n>=LEVELS.length;
+  HM.n=kind==='lost'?d.n:next;S.mode=kind==='start'?'intro':'over';
+  const L=LEVELS[HM.n-1],g=Math.floor(((kind==='lost'||kind==='won'?d.n:next)-1)/10),done=kind==='won'?LEVELS[d.n-1]:null;
+  envGo(ENVS[Math.floor((HM.n-1)/10)],true);
+  $('hmT').innerHTML=kind==='won'?'Level '+d.n+' <br>done':kind==='lost'?'':'Canyon <br>of Glass';if(kind==='lost')$('hmT').textContent=d.why||'Time’s up';
+  const box=$('hmL');box.textContent='';
+  for(let i=g*10+1;i<=g*10+10;i++){const b=document.createElement('button'),open=i<=Math.min(LEVELS.length,LV.n+1);b.type='button';b.textContent=i;b.disabled=!open;b.className=i<=LV.n?'d':i===LV.n+1?'n':'';
+    b.setAttribute('aria-label','Level '+i+(i<=LV.n?', done':open?'':', not open yet'));if(open)b.addEventListener('click',()=>homeGo(i));box.appendChild(b);}
+  let who='',t='';
+  if(kind==='won'){t=done.end&&STORY.on?done.end:'';who=done.who||'Ines';}
+  else if(kind==='lost'){t=done?'':LEVELS[d.n-1].race?(STORY.on?LEVELS[d.n-1].lost:''):'You passed '+d.gates+' of '+LEVELS[d.n-1].g+' gates.'+(lvBonus(d.n)?' You get '+lvBonus(d.n)+' seconds more now.':'');if(LEVELS[d.n-1].race&&t)who=LEVELS[d.n-1].who||'Ines';}
+  else t=all?'':L.what;
+  $('hmP').textContent=who?who+': “'+t+'”':t;$('hmP').hidden=!t;
+  const inv=NET.join&&!NET.nick;
+  $('hmNote').hidden=!inv&&(!all||kind==='lost');$('hmNote').textContent=inv?'A friend invited you. Open Daily Run to join.':'You finished all the levels of this version. Level '+(LEVELS.length+1)+' is on its way.';
+  $('start').textContent=kind==='lost'?'Try level '+d.n+' again':all?'Play level '+next+' again':kind==='won'?(L.race?'Next: beat Pilot 2':'Next: level '+next):'Play level '+next;
+  intro.hidden=true;home.hidden=false;renderStat();
+}
+function homeGo(n){
+  if(!['intro','over'].includes(S.mode)||S.draft||performance.now()-S.overAt<500)return;
+  n=n||HM.n;const L=LEVELS[n-1];
+  if(LV.pend){P=Object.assign({},LV.p);if(lvDraft(LV.n,()=>{S.mode='intro';S.overAt=0;homeGo(n);}))return;}
+  if(L.before&&!LV.seen.includes(L.before)){ready();sceneStart(L.before,()=>startRun({level:n,intro:n===1}));}
+  else begin({level:n});
+}
+/* the two panels behind the small buttons: the Daily Run, and everything else */
+function panel(v){intro.dataset.view=v;home.hidden=true;$('dbf').hidden=true;$('pnT').hidden=false;$('pnT').textContent=v==='daily'?'Daily Run':'More';renderDR();refreshFriends();renderHangar();renderStory();intro.hidden=false;try{intro.querySelector('.box').scrollTop=0;}catch(_){}}
+$('start').addEventListener('click',()=>homeGo());
+$('hmDaily').addEventListener('click',()=>panel('daily'));
+$('hmMore').addEventListener('click',()=>panel('more'));
+$('backBtn').addEventListener('click',()=>homeShow('start'));
+
+/* ---------- scenes: a short film between two groups of levels, played by the game itself ----------
+   at: [seconds, what happens]. cam: where everything is at that moment. cuts: [seconds, how long the picture is dark around it]. */
+const SC={on:null,id:'',t:0,i:0,then:null,pow:1},capEl=$('cap'),BOTS=[];
+/* robots in formation, all the same jet as Pilot 2 */
+function bots(n){
+  while(BOTS.length<n){const g=pilot2.clone();g.children.filter(c=>c.renderOrder===7).forEach(c=>g.remove(c));scene.add(g);BOTS.push(g);}
+  BOTS.forEach((g,i)=>{g.visible=i<n;});}
+function botsAt(x,y,z,h,gap,fire){
+  const fx=-Math.sin(h),fz=-Math.cos(h);
+  BOTS.forEach((g,i)=>{const r=(i+1)>>1,q=(i%2?1:-1)*r*gap,b=r*gap*.75;g.position.set(x-fz*q-fx*b,y-r*1.2,z+fx*q-fz*b);g.rotation.set(0,h,0,'YXZ');g.getObjectByName('burn').scale.set(1,1,fire||1.6);});}
+function cap(t){capEl.textContent=t;capEl.style.opacity=t?1:0;}
+function jetAt(x,y,z,p,h,r,fire){plane.position.set(x,y,z);plane.rotation.set(p,h,-r,'YXZ');pos.copy(plane.position);S.heading=h;fwd.set(0,0,-1).applyQuaternion(plane.quaternion);burn.visible=fire>0;burn.scale.set(.9,.9,Math.max(.01,fire));}
+function bigSign(on,n){eTowers.visible=eBoards[0].visible=on;if(on){eBoards[0].scale.set(2.75,2.75,1);eBoards[0].position.set(-1278,172,-886);if(n!==undefined)eCount(n);}}
+const DEEP=Object.assign({},ENVS[2],{sunCol:[.035,.045,.07],amb:[.010,.013,.022],hor:[.052,.026,.024],mid:[.010,.010,.018],zen:[.002,.003,.008],lamp:.55,stars:.35,cloud:.42,discI:0,fogK:.00026,hemi:.12,sunLI:.3});
+const SCENES={
+ /* before the first level: the night belongs to the robots, and then a light goes on */
+ open:{len:19.6,cuts:[[0,1.6],[5.2,.4],[10,.4],[15.4,.5]],
+  start(){envGo(DEEP,true);setSigns(1);bots(7);plane.visible=false;SC.pow=1;},
+  at:[[.2,()=>pad([55,82.4,110],16,.05)],[1.2,()=>cap('People once flew over this city.')],[4.9,()=>cap('')],
+   [5.6,()=>{burst(900,120,3.2,.5);tone(70,3,.25,'sawtooth',46);}],[6,()=>cap('Now robots do.')],[9.7,()=>cap('')],
+   [10,()=>{bots(0);bigSign(true,31);SC.pow=.75;}],[11,()=>{eCount(24);SC.pow=.6;}],[11.7,()=>{eCount(17);SC.pow=.45;}],[12.3,()=>{eCount(11);SC.pow=.3;}],[12.9,()=>{eCount(5);SC.pow=.14;}],
+   [13.2,()=>cap('Five people still fly.')],[15.2,()=>cap('')],
+   [15.4,()=>{bigSign(false);envGo(LOOKS.hope,true);plane.visible=true;SC.pow=.5;}],[15.9,()=>cap('And you.')],
+   [16.4,()=>{tone(60,2.6,.35,'sawtooth',190);burst(500,1600,2.4,.4);pad([110,138.6,164.8,220],4,.05);SC.pow=1;envGo(ENVS[0]);}],[18.6,()=>cap('')]],
+  cam(t,dt){
+   const c=camera.position,L=look;
+   if(t<5.2){c.set(-200,330-14*t,1500-34*t);L.set(-230,170,-700);camera.fov=fovFor(56);}
+   else if(t<10){const u=t-5.2;botsAt(-200,252-2*u,170+178*u,Math.PI,21,1.4);c.set(-206,232,880+6*u);L.set(-200,246+3*u*u*.4,-300);camera.fov=fovFor(46+4*u);}
+   else if(t<15.4){const u=t-10;c.set(-1660+20*u,150+3*u,-905);L.set(-1278,172,-886);camera.fov=fovFor(44-1.6*u);}
+   else{const u=t-15.4,f=eS(1,2.2,u),d=eS(3,4.2,u),p=-.42*d;jetAt(-200,362-3*d,452-50*u,p,0,0,f*2.4);if(dt)envStep(dt*2.4);
+    const k=eS(0,3.6,u),side=26*(1-k),back=30;c.set(plane.position.x+side,plane.position.y+3+6*k-Math.sin(p)*back*k,plane.position.z+back*(.45+.55*k));L.set(plane.position.x,plane.position.y+2+Math.sin(p)*26*k,plane.position.z-26*k);camera.fov=fovFor(58+8*k);}}},
+ /* after level 10: a party at sunset, and the price of it */
+ s10:{len:18.4,cuts:[[0,1],[6.2,.4],[12.2,.4],[18.4,1]],
+  start(){envGo(DUSK,true);setSigns(1);bots(0);plane.visible=true;SC.pow=1;eCount(5);},
+  at:[[.2,()=>{pad([110,138.6,164.8,220],7,.045);crowd(true);fwQueue=18;}],[1,()=>cap('The whole city saw you win.')],[5.9,()=>cap('')],
+   [6.2,()=>{crowd(false);fwQueue=0;plane.visible=false;envGo(AFTER,true);bigSign(true,5);pad([55,58.3,82.4],12,.05);}],
+   [7.4,()=>endSay('Ines','Marco and Jun lost their jobs tonight.',4.4)],[8.2,()=>{eCount(4);SC.pow=.6;}],[9.4,()=>{eCount(3);SC.pow=.3;}],
+   [12.2,()=>{RADIO.cur=null;radioEl.style.opacity=0;bigSign(false);bots(7);SC.pow=.8;}],[12.5,()=>{burst(900,120,3.4,.5);tone(70,3,.25,'sawtooth',46);}],[13.2,()=>cap('Robots fly their routes now.')],[17.4,()=>cap('')]],
+  cam(t){
+   const c=camera.position,L=look;
+   if(t<6.2){jetAt(-200,250+4*t,900-70*t,.03,0,.12*Math.sin(t*.8),1.5);c.set(plane.position.x+20-3*t,plane.position.y+5,plane.position.z+30-1.5*t);L.set(plane.position.x-6,plane.position.y+7,plane.position.z-60);camera.fov=fovFor(60);}
+   else if(t<12.2){const u=t-6.2;c.set(-1640-10*u,140+3*u,-925+3*u);L.set(-1278,170,-886);camera.fov=fovFor(40+1.2*u);}
+   else{const u=t-12.2;botsAt(-200,246+3*u,1010-175*u,0,20,2.8);c.set(-190+4*u,228+2*u,900-128*u);L.set(-200,250+3*u,300-175*u);camera.fov=fovFor(64-2*u);}}}};
+const DUSK=Object.assign({},ENVS[1],{sunCol:[1.25,.62,.36],amb:[.05,.05,.08],hor:[.62,.27,.14],mid:[.15,.10,.17],zen:[.018,.026,.075],night:.85,lamp:1,stars:.35,discI:6,hemi:.4,sunLI:.9,shadowK:.4}),
+ AFTER=Object.assign({},ENVS[2],{sunCol:[.12,.12,.16],amb:[.030,.032,.046],hor:[.13,.085,.085],mid:[.040,.038,.058],zen:[.010,.012,.024],lamp:.7,stars:.25,discI:0,hemi:.2,sunLI:.4});
+function sceneStart(id,then){
+  const C=SCENES[id];SC.on=C;SC.id=id;SC.t=SC.i=0;SC.then=then;leaveAir();S.lv=null;lvBar();S.mode='scene';intro.hidden=home.hidden=true;$('pops').textContent='';coachClear();radioOff();
+  document.body.classList.add('end');eBlack.style.opacity=1;eSkip.hidden=false;cap('');C.start();bMat.uniforms.power.value=SC.pow;
+}
+function sceneFrame(raw){
+  const C=SC.on,dt=Math.min(.25,raw/1000),t=SC.t+=dt;
+  while(SC.i<C.at.length&&C.at[SC.i][0]<=t)C.at[SC.i++][1]();
+  C.cam(t,dt);camera.up.set(0,1,0);camera.lookAt(look);camera.updateProjectionMatrix();
+  const pw=bMat.uniforms.power;pw.value+=(SC.pow-pw.value)*Math.min(1,dt*9);
+  let b=0;for(const [c,w] of C.cuts)b=Math.max(b,1-Math.max(0,Math.abs(t-c)-.06)/w);eBlack.style.opacity=b.toFixed(3);
+  if(t>=C.len)sceneStop();
+}
+function sceneStop(){
+  if(S.mode!=='scene')return;const f=SC.then;
+  padStop();crowd(false);cap('');bots(0);bigSign(false);bMat.uniforms.power.value=1;fwQueue=0;fLife.fill(0);radioEl.style.opacity=0;RADIO.cur=null;plane.visible=false;eSkip.hidden=true;document.body.classList.remove('end');eBlack.style.opacity=0;
+  if(!LV.seen.includes(SC.id)){LV.seen.push(SC.id);lvSave();}
+  SC.on=null;S.mode='intro';if(TILT.on)TILT.needCal=true;f();
+}
+window.addEventListener('keydown',e=>{if(S.mode==='scene'&&(e.code==='Escape'||e.code==='Enter'||e.code==='Space')&&SC.t>.6){e.preventDefault();sceneStop();}});
 
 /* ---------- loop ---------- */
 const reduce=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2883,7 +3043,7 @@ function frame(now){
   if(!frozen){S.reflexT=Math.max(0,S.reflexT-rdt);S.razorT=Math.max(0,S.razorT-rdt);S.slowT=Math.max(0,S.slowT-rdt/1.4);S.punch*=Math.exp(-rdt*5);}
   envStep(rdt);
   let close=0,boosting=false,trailAmt=0;
-  if(S.p2&&!frozen&&S.mode!=='end')p2Frame(rdt,dt);
+  if(S.p2&&!frozen&&S.mode!=='end'&&S.mode!=='scene')p2Frame(rdt,dt);
   if(S.mode==='replay'){
     clipFrame(rdt);
   }else if(S.mode==='intro'||S.mode==='over'){
@@ -2892,12 +3052,14 @@ function frame(now){
     {const f0=fovFor(62);if(Math.abs(camera.fov-f0)>.01){camera.fov=f0;camera.updateProjectionMatrix();}}
   }else if(S.mode==='end'){
     endFrame(rdt);
+  }else if(S.mode==='scene'){
+    sceneFrame(raw);
   }else if(S.mode==='rewind'){
     rewindFrame(rdt);trailAmt=.25;
   }else if(flying&&frozen){
     /* hold the frame */
   }else if(flying){
-    S.flown+=dt;S.ft+=dt;cAdd('fly',dt/60);if(!S.introFly&&!S.free)coachCheck();
+    S.flown+=dt;S.ft+=dt;if(!S.introFly&&!S.free)coachCheck();
     S.inv=Math.max(0,S.inv-dt);plane.visible=!(FILM&&FILM.hide)&&(S.inv<=1||!!FILM||Math.floor(GT*12)%2===0);/* blinks while protected; never in a film, which is protected throughout */S.bMag=Math.max(0,S.bMag-dt);S.bX2=Math.max(0,S.bX2-dt);
     let ix=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+stick.x;
     // stick-style pitch: S / down arrow / drag down pulls the nose up
@@ -2972,6 +3134,7 @@ function frame(now){
     S.hAcc+=dt;if(S.hAcc>=1/15){S.hAcc=0;H.push({t:S.ft,x:pos.x,y:pos.y,z:pos.z,h:S.heading,p:S.pitch,r:S.roll,v:S.speed});if(H.length>160)H.shift();}
     const bs=boosting?1.3:.8;burn.visible=S.ot<=0;burn.scale.set(bs,bs,boosting?3.5+Math.random()*1.5:1);
     const near=nearDist(),fx=fxNow();S.lastNear=near;
+    if(S.won)S.inv=.9;
     if(near<4.3&&S.inv<=0){stuntReset();crash();}
     else{
       if(S.rules>=2&&!S.introFly&&!(FILM&&FILM.reel))stuntFrame(dt,near);
@@ -2987,10 +3150,10 @@ function frame(now){
         if(near<6&&!S.razorFired){S.razorFired=true;S.razorT=.45;S.punch=Math.max(S.punch,.8);buzz(25);tone(95,.45,.25,'sine',45);}}
       else if(S.armed&&near>armR+11){S.armed=false;const m=S.minNear,tier=m<6?2:m<9?1:0;
         const pts=Math.round((300-m*15)*S.mult*fx*[1,1.6,2.6][tier]*(1+.6*lv('razor'))*(S.ev==='rotor'&&S.armHeli?2:1)/10)*10;
-        S.score+=pts;S.focus=Math.min(1,S.focus+.3);S.fever=Math.min(1,S.fever+.15*feverK());bump();S.shaves++;cAdd('shave',1);missionAdd('shave',1);
+        S.score+=pts;S.focus=Math.min(1,S.focus+.3);S.fever=Math.min(1,S.fever+.15*feverK());bump();S.shaves++;missionAdd('shave',1);
         moment(['close','tight','razor'][tier],S.minT||S.ft,[20,45+S.speed*.1,100+(6-m)*25+S.speed*.2][tier],['Close shave','Tight shave','Razor shave'][tier],m.toFixed(1)+' m from the glass \u00b7 '+Math.round(S.speed*3.6)+' km/h');
-        if(tier===2){S.razors++;cAdd('razor',1);S.xpB+=8;if(m<S.bestRazor){S.bestRazor=m;S.bestRazorV=S.speed;}}
-        buzz(tier?20:10);pop(['Close shave','Tight shave','Razor '+m.toFixed(1)+' m'][tier]+' +'+fmt(pts),tier===2?'shave big':'shave');tone(180+tier*60,.25,.3,'sawtooth',520+tier*200);
+        if(tier===2){S.razors++;if(m<S.bestRazor){S.bestRazor=m;S.bestRazorV=S.speed;}}
+        buzz(tier?20:10);const sec=S.lv?[.5,1,2][tier]*(1+.5*lv('razor')):0;S.time+=sec;pop(['Close shave','Tight shave','Razor '+m.toFixed(1)+' m'][tier]+(sec?' · +'+sec+' s':' +'+fmt(pts)),tier===2?'shave big':'shave');tone(180+tier*60,.25,.3,'sawtooth',520+tier*200);
         S.minNear=99;S.razorFired=false;}
       S.combo-=dt/8*(1-close*.8)/(1+.35*lv('keeper'));if(S.combo<=0){S.combo=0;S.mult=1;}
       /* sparks, pulled in by a magnet if you have one */
@@ -3003,7 +3166,7 @@ function frame(now){
       if(got){S.chain+=got;S.chainT=2.6;S.maxChain=Math.max(S.maxChain,S.chain);
         S.score+=got*40*S.mult*fx;S.fever=Math.min(1,S.fever+got*.028*feverK());S.combo=Math.min(1,S.combo+.12);S.time=Math.min(TCAP,S.time+got*.06);
         tone(523*Math.pow(2,NOTE[Math.min(12,Math.floor(S.chain/3))]/12),.12,.16,'triangle');missionAdd('chain',S.chain,true);
-        if(S.chain%10===0){bump();pop('Chain '+S.chain,'ring');}}
+        if(S.chain%10===0){bump();if(!S.lv)pop('Chain '+S.chain,'ring');}}
       if(S.chainT>0){S.chainT-=dt;if(S.chainT<=0){S.chain=0;missionAdd('chain',0,true);}}
       /* orbs */
       for(const o of orbs){if(!o.visible)continue;o.rotation.y+=dt*2;const d=o.position.distanceTo(pos);
@@ -3021,7 +3184,7 @@ function frame(now){
       if(!S.feverOn){S.fever=Math.max(0,S.fever-dt*.018);if(S.fever>=1)feverStart();}
       else{S.feverT-=dt;S.fever=Math.max(0,S.feverT/S.feverDur);if(S.feverT<=0){S.feverOn=false;S.fever=0;}}
       /* missions */
-      if(!S.mission&&!S.free){S.missionWait-=dt;if(S.missionWait<=0)newMission();}
+      if(!S.mission&&!S.free&&!S.lv){S.missionWait-=dt;if(S.missionWait<=0)newMission();}
       /* the pacer */
       if(S.duel){const D=S.duel;
         if(!D.done){D.s+=D.v*dt;if(D.s>=routeLen){D.done=true;D.doneT=S.ft;pacer.visible=false;}
@@ -3049,6 +3212,7 @@ function frame(now){
       if(S.mode==='fly'&&!S.draft){
         if(S.ot>0){S.ot-=dt;otBeat-=rdt;if(otBeat<=0){otBeat=.72;tone(58,.16,.5,'sine',40);tone(52,.16,.4,'sine',36,.2);buzz(20);}
           if(S.ot<=0){S.ot=0;endRun('Out of time');}}
+        else if(S.lv)lvTick(dt);
         else if(!S.introFly&&!S.free){S.time-=dt*(S.ev==='crunch'?1.6:1)*(1+.11*S.sector)*(1-.15*(S.rk||0));
           if(S.time<8){const b=Math.ceil(S.time);if(b<S.beep&&b>0)tone(880,.09,.2,'square');S.beep=b;}else S.beep=99;
           /* out of time is not quite the end: the engine dies and you get one glide to reach the gate */
@@ -3066,8 +3230,9 @@ function frame(now){
       const fx=fxNow(),mm=S.mult*fx;
       gSpd.textContent=Math.round(S.speed*3.6);gAlt.textContent=Math.round(pos.y);
       gMult.textContent='×'+(Number.isInteger(mm)?mm:mm.toFixed(1));gScore.textContent=fmt(S.score);gTime.textContent=S.time.toFixed(1);
-      if(S.free){const n=S.stunts.b+S.stunts.g+S.stunts.s,w=n===1?'stunt':'stunts';gRings.textContent=n;gLvl.textContent=w;gGate.textContent=COARSE?' · '+n+' '+w:'';}
-      else{gRings.textContent=S.gates;gGate.textContent=lastRace()?' · gate '+Math.min(5,S.gates-S.g0+1)+'/5':' · gate '+(S.gates%GPS+1)+'/'+GPS;gLvl.textContent=(COARSE?'gates · S':'gates · sector ')+(S.sector+1);}
+      if(S.lv)lvHud();
+      else if(S.free){const n=S.stunts.b+S.stunts.g+S.stunts.s,w=n===1?'stunt':'stunts';gRings.textContent=n;gLvl.textContent=w;gGate.textContent=COARSE?' · '+n+' '+w:'';}
+      else{gRings.textContent=S.gates;gGate.textContent=' · '+S.gates+(S.gates===1?' gate':' gates');gLvl.textContent=S.gates===1?'gate':'gates';}
       bBoost.style.transform='scaleX('+S.boost.toFixed(3)+')';bBoost.style.opacity=S.lock?.35:1;
       bFocus.style.transform='scaleX('+S.focus.toFixed(3)+')';bFocus.style.opacity=S.focusLock?.35:1;
       bFever.style.transform='scaleX('+S.fever.toFixed(3)+')';
@@ -3077,16 +3242,14 @@ function frame(now){
       clock.classList.toggle('low',S.time<8);document.body.classList.toggle('fever',S.feverOn);
       let c=S.daily?'<span class="chip">Daily #'+S.daily+(S.dailyOfficial||FILM?'':' practice')+'</span>':'';
       if(S.rival)c+='<span class="chip ev">vs '+esc(S.rival.nick)+'</span>';
-      if(S.p2&&!S.p2.over){const m=Math.round(Math.abs(S.p2.gap)/10)*10;c+='<span class="chip p2">Pilot 2 · '+(S.p2.first?'through first':!m?'beside you':m+' m '+(S.p2.gap>=0?'ahead':'behind'))+'</span>';}
-      if(S.ev){const left=GPS-S.gates%GPS;c+='<span class="chip ev">'+EVENTS[S.ev].n+' · '+left+(left===1?' gate':' gates')+'</span>';}
+      if(S.p2&&!S.p2.over&&!S.lv){const m=Math.round(Math.abs(S.p2.gap)/10)*10;c+='<span class="chip p2">Pilot 2 · '+(S.p2.first?'through first':!m?'beside you':m+' m '+(S.p2.gap>=0?'ahead':'behind'))+'</span>';}
+      if(S.ev&&!S.lv){const left=GPS-S.gates%GPS;c+='<span class="chip ev">'+EVENTS[S.ev].n+' · '+left+(left===1?' gate':' gates')+'</span>';}
       if(S.ot>0)c+='<span class="chip warn">Last gasp '+S.ot.toFixed(1)+' s</span>';
       if(S.shield)c+='<span class="chip sh">Shield</span>';
       if(S.bMag>0)c+='<span class="chip">Magnet '+Math.ceil(S.bMag)+' s</span>';
       if(S.bX2>0)c+='<span class="chip">Score ×2 '+Math.ceil(S.bX2)+' s</span>';
       if(S.streak>1)c+='<span class="chip pf">Perfect ×'+S.streak+'</span>';
       if(c!==chipStr){chipStr=c;chipsEl.innerHTML=c;}
-      /* rank up in the middle of a run: new upgrades can turn up in the very next draft */
-      if((hudTick&15)===1&&!S.free&&!lastRace()){const rk=rankOf(META.xp+runXP());if(rk>S.rankShown){S.rankShown=rk;const u=unlocksAt(rk);banner('Rank up · '+rankName(rk),u.length?'Unlocked: '+u.join(', '):'');fwQueue+=3;fanfare();buzz([30,30,60]);}}
       if((hudTick&7)===1)drawMap();
     }
     if(!S.free){   // the way to the gate
@@ -3116,7 +3279,7 @@ function frame(now){
     U.flash.value=Math.max(0,(flashT<.08?1:flashT<.14?.25:flashT<.22?.8:Math.max(0,.8-(flashT-.22)*2.2)));
     bolt.visible=boltLife>0&&(flashT<.08||flashT>.14);}
   explFrame(rdt);fwFrame(rdt);musicFrame();reelFrame(rdt);coachFrame(rdt);radioFrame(rdt);ringFxFrame(rdt);
-  if(p1On&&S.mode!=='end'){pilot1.visible=S.mode!=='replay';p1Head.rotation.y+=(Math.max(-1.1,Math.min(1.1,-S.roll*1.1))-p1Head.rotation.y)*Math.min(1,rdt*5);}
+  if(p1On&&S.mode!=='end'&&S.mode!=='scene'){pilot1.visible=S.mode!=='replay';p1Head.rotation.y+=(Math.max(-1.1,Math.min(1.1,-S.roll*1.1))-p1Head.rotation.y)*Math.min(1,rdt*5);}
   if(plane.visible&&(S.mode==='fly'||S.mode==='rewind'))trailFrame(frozen?0:dt,trailAmt,T);
   const vt=S.mode==='fly'?(boosting?.85:close*.55):0;vigNow+=(vt-vigNow)*(1-Math.exp(-rdt*6));vig.style.opacity=vigNow.toFixed(3);
   tint.style.opacity=S.mode==='fly'?(1-ts).toFixed(3):'0';document.body.classList.toggle('focus',S.mode==='fly'&&(FILM&&FILM.reel?FILM.slow<1:(focusing||S.reflexT>0||S.razorT>0)));
@@ -3132,14 +3295,13 @@ function frame(now){
   if(CLIP.on)clipDraw();
   if(DBG)dbgFrame(now,raw);
 }
-mirrorInit();envGo(ENVS[0],true);applyPaint();renderMenu();
-if(!FILM_Q&&storySky()!==ENVS[0])envGo(storySky(),true);   // the menu waits under the sky of the next story run
+mirrorInit();envGo(ENVS[0],true);applyPaint();renderMenu();homeShow('start');
 /* compile every shader before the first frame (behind the loading screen): an effect seen for the first time,
    like an explosion or fireworks, would otherwise stall the frame while its shader compiles */
 {const hid=[];scene.traverse(o=>{if(!o.visible){hid.push(o);o.visible=true;}});try{renderer.compile(scene,camera);}catch(e){}hid.forEach(o=>{o.visible=false;});}
 /* a first visit skips the menu and opens on the dive. The first touch or key turns the sound on, since browsers wait for a gesture. */
 if(document.documentElement.classList.contains('first')&&!QS.has('menu')){
-  startRun({intro:true});
+  sceneStart('open',()=>startRun({level:1,intro:true}));
   if(window.parent!==window)window.focus();   // inside a portal's page the flight starts without a click, so take the keyboard now
   const wake=()=>{window.removeEventListener('pointerdown',wake,true);window.removeEventListener('keydown',wake,true);
     initAudio();if(A.ctx&&A.ctx.state==='suspended')A.ctx.resume();if(COARSE)goFull();};
@@ -3748,6 +3910,6 @@ function dbgFrame(now,raw){
 }
 
 requestAnimationFrame(frame);
-window.__game={TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
-  META,DAILY,get P(){return P;},setP:o=>{P=o;},openDraft,pickPerk,passGate,rollCache,crash,endRun,H,REELQ,goldR,caches,layoutLeg,rankOf,gN,boxDist,helis,RNG,seedRun,course:()=>course,rec:{REC,encode:recEncode,decode:recDecode},CLIP,clipStart,bestMoment,STAT,track};
+window.__game={GD,REEL,keys,TILT,onOri,stick,pause,resume,S,pos,startRun,grid,PROG,ENVS,U,ring0:()=>ringM[0].position,route:()=>route,boxCount:()=>count,
+  META,LV,LEVELS,homeShow,sceneStart,sceneStop,lvEnd,get P(){return P;},setP:o=>{P=o;},openDraft,pickPerk,passGate,rollCache,crash,endRun,H,REELQ,goldR,caches,layoutLeg,rankOf,gN,boxDist,helis,RNG,seedRun,course:()=>course,rec:{REC,encode:recEncode,decode:recDecode},CLIP,clipStart,bestMoment,STAT,track};
 })();

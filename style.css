@@ -50,9 +50,6 @@ canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block}
 @media (max-width:560px){#intro dl{grid-template-columns:auto 1fr}}
 #intro dt{color:var(--ring)}
 #intro dd{margin:0;color:var(--dim)}
-#start{pointer-events:auto;font:700 22px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--night);background:var(--ink);border:0;padding:12px 28px;cursor:pointer}
-#start:hover{background:var(--ring)}
-#start:focus-visible,#boost:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
 #err{position:fixed;inset:auto 16px 16px;font:400 13px var(--data);color:var(--ember)}
 .bar{height:6px;background:var(--line);margin:8px 0 6px;width:104px}
 .bar i{display:block;height:100%;width:100%;background:var(--ember);transform-origin:left}
@@ -79,15 +76,6 @@ body.focus #lbT,body.focus #lbB,body.end #lbT,body.end #lbB{transform:none}
 .pop.stunt{color:#ff8fc7}
 @keyframes rise{from{opacity:0;transform:translateY(14px) scale(.9)}15%{opacity:1}to{opacity:0;transform:translateY(-44px)}}
 @media (prefers-reduced-motion:reduce){.pop{animation:fadeout 1.1s linear forwards}@keyframes fadeout{from{opacity:1}to{opacity:0}}}
-.lv:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
-.levels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 18px}
-@media (max-width:520px){.levels{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.lv{pointer-events:auto;text-align:left;font-family:var(--display);color:var(--ink);background:var(--panel);border:1px solid var(--line);padding:8px 10px 9px;cursor:pointer;min-width:0}
-.lv small{display:block;font:400 11px/1.3 var(--data);color:var(--dim);letter-spacing:.04em}
-.lv b{display:block;font:700 15px/1.2 var(--display);letter-spacing:.01em;text-transform:uppercase;overflow-wrap:anywhere}
-.lv[aria-pressed="true"]{border-color:var(--ring);box-shadow:inset 0 -3px 0 var(--ring)}
-.lv:disabled{cursor:not-allowed;opacity:.45}
-.lv:not(:disabled):hover{border-color:var(--ink)}
 .bar.fever i{background:var(--gold)}
 #fev{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 140px 30px rgba(255,190,70,.55);transition:opacity .3s}
 body.fever #fev{opacity:1}
@@ -103,8 +91,6 @@ body.fever .gauge.mult b{color:var(--gold)}
 @media (max-width:640px){#map{width:124px;height:124px}.hint{justify-self:end;max-width:calc(100% - 140px);font-size:13px}}
 @media (min-width:641px){.hint{max-width:calc(100% - 400px)}}
 @media (max-width:640px), (pointer:coarse) and (max-height:500px){.hud{gap:6px}.cluster{gap:5px}.gauge{padding:4px 7px 5px;min-width:0}.gauge b{font-size:15px}.gauge span{font-size:10px;letter-spacing:.1em}.bar{width:72px;margin:4px 0 4px}.gauge.mult .bar{width:44px}.mission{padding:4px 7px 3px}.mission b{font-size:12px}.mission span{font-size:10px}}
-.levels{grid-template-columns:repeat(5,minmax(0,1fr))}
-@media (max-width:620px){.levels{grid-template-columns:repeat(2,minmax(0,1fr))}}
 body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #stick{--sr:140px;position:fixed;left:0;top:0;width:var(--sr);height:var(--sr);margin:calc(var(--sr) / -2) 0 0 calc(var(--sr) / -2);border-radius:50%;border:2px solid rgba(244,239,228,.38);background:rgba(11,14,23,.22);pointer-events:none;opacity:0;transition:opacity .15s}
 #stick.on{opacity:1}
@@ -115,7 +101,7 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #boost.held{background:rgba(255,122,69,.5)}
 #brakeBtn{position:fixed;display:none;width:66px;height:66px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:700 13px var(--display);letter-spacing:.12em;padding:0;touch-action:none;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #brakeBtn.held{background:rgba(244,239,228,.42);color:var(--night)}
-#brakeBtn:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
+#boost:focus-visible,#brakeBtn:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
 #paused{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(11,14,23,.6);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);
   padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));text-align:center}
 #paused b{font:700 clamp(40px,9vw,64px)/1 var(--display);letter-spacing:.04em;text-transform:uppercase}
@@ -148,11 +134,7 @@ body{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   #intro .box{padding:12px 16px 14px}
   #intro h1{font-size:30px;margin-bottom:6px}
   #intro p{font-size:12px;margin-bottom:8px}
-  .levels{gap:6px;margin-bottom:10px}
-  .lv{padding:5px 8px 6px}
-  .lv small:last-child{display:none}
   .opts{margin-bottom:10px}
-  #start{font-size:19px;padding:10px 24px}
 }
 @media (pointer:coarse) and (orientation:portrait){
   #map{left:max(16px, env(safe-area-inset-left, 0px));transform:none;right:auto;top:auto;bottom:calc(206px + env(safe-area-inset-bottom,0px))}
@@ -243,73 +225,37 @@ body:has(>#draft:not([hidden])) :is(#hud,#map,#coach,#marker,#boost,#brakeBtn,#l
 .stats li{display:flex;justify-content:space-between;gap:10px;font:400 12px/1.4 var(--data);border-bottom:1px solid var(--line);padding:3px 0;min-width:0}
 .stats li span{color:var(--dim);flex:none}
 .stats li b{font-weight:500;text-align:right;min-width:0;overflow-wrap:anywhere}
-.rank{margin:0 0 14px}
-.rank .rk{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.rank .rk b{font:700 20px/1.1 var(--display);text-transform:uppercase;letter-spacing:.04em;display:inline-block}
-.rank .rk em{font:700 15px var(--display);letter-spacing:.06em;color:var(--ring);font-style:normal}
-.rank .rk span{font:500 12px var(--data);color:var(--dim);margin-left:auto}
-.xbar{height:8px;background:var(--line);margin:6px 0 5px;overflow:hidden}
-.xbar i{display:block;height:100%;background:linear-gradient(90deg,var(--ring),#b9fff0);transform-origin:left;transform:scaleX(0)}
-.rank small{display:block;font:400 12px/1.45 var(--data);color:var(--dim)}
-.rank.up .rk b{animation:rkup .9s ease-out}
-@keyframes rkup{0%{color:var(--gold);transform:scale(1.12)}100%{color:inherit;transform:none}}
-.daily{margin:0 0 14px;border:1px solid var(--line);padding:8px 10px 6px}
-.daily .dt{display:flex;justify-content:space-between;gap:10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
-.daily .dt span:last-child{color:var(--dim);letter-spacing:.04em;text-transform:none;font:500 12px var(--data)}
-.daily ul{list-style:none;margin:6px 0 0;padding:0}
-.daily li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;align-items:center;gap:8px;font:400 12px/1.5 var(--data);color:var(--ink);padding:2px 0}
-.daily li i{width:10px;height:10px;border:1px solid var(--dim)}
-.daily li.done i{background:var(--ring);border-color:var(--ring)}
-.daily li.done span{color:var(--dim);text-decoration:line-through}
-.daily li b{font-weight:500;color:var(--dim)}
-#hangar{margin:0 0 14px}
-#hangar summary{cursor:pointer;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);padding:4px 0;pointer-events:auto}
-#hangar[open] summary{margin-bottom:10px}
-#hangar .olbl{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 6px}
-#hangar .levels{margin-bottom:12px}
 .sw{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
 .swb{pointer-events:auto;display:flex;align-items:center;gap:7px;font:700 13px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);background:var(--panel);border:1px solid var(--line);padding:5px 9px 5px 6px;cursor:pointer}
 .swb i{width:22px;height:14px;border:1px solid rgba(255,255,255,.25)}
 .swb[aria-pressed="true"]{border-color:var(--ring);box-shadow:inset 0 -2px 0 var(--ring)}
 .swb:disabled{opacity:.45;cursor:not-allowed}
-.swb:focus-visible,#hangar summary:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.swb:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 #intro .box{padding-bottom:0;display:flex;flex-direction:column}
 /* debrief order: score, then the rank bar filling up, then the details */
 #dbf{display:contents}
-#dbf .kick,#welcome{order:1}#dbf .big{order:2}#dbf .best{order:3}#rankBox{order:4}#dbf .stats{order:5}.daily{order:6}#hangar{order:7}#opts,#helpBox{order:8}#ctrl{order:9}.go{order:10}
+#pnT,#dbf .kick{order:1}#dbf .big{order:2}#dbf .best{order:3}#drBox{order:4}#dbf .stats{order:5}#opts,#helpBox{order:6}#sound{order:7}#hangar{order:8}#ctrl{order:9}.go{order:10}
 @media (pointer:coarse) and (orientation:portrait){#reel{top:27%}}
 .go{position:sticky;bottom:0;margin:4px -22px 0;padding:12px 22px 16px;background:rgba(11,14,23,.96);border-top:1px solid var(--line);display:flex;align-items:center;gap:12px}
-@media (pointer:coarse) and (max-height:500px){.go{margin:4px -16px 0;padding:8px 16px 10px}.rank{margin-bottom:10px}.daily{margin-bottom:10px}#dbf .big{font-size:40px;margin:2px 0 4px}#dbf .best{margin-bottom:8px}.stats li{font-size:11px;padding:2px 0}#reel b{font-size:18px}#reel{min-width:150px;padding:4px 12px 6px}}
+@media (pointer:coarse) and (max-height:500px){.go{margin:4px -16px 0;padding:8px 16px 10px}#dbf .big{font-size:40px;margin:2px 0 4px}#dbf .best{margin-bottom:8px}.stats li{font-size:11px;padding:2px 0}#reel b{font-size:18px}#reel{min-width:150px;padding:4px 12px 6px}}
 /* debug overlay (?debug) */
 #dbg{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:30;max-width:92vw;padding:6px 8px;background:rgba(0,0,0,.66);color:#b9fff0;pointer-events:none;border:1px solid rgba(95,255,215,.35)}
 #dbg pre{margin:0;font:400 10px/1.4 var(--data);white-space:pre-wrap}
 #dbg button{pointer-events:auto;margin-top:5px;font:700 12px var(--display);letter-spacing:.1em;text-transform:uppercase;color:#0b0e17;background:#b9fff0;border:0;padding:4px 10px;cursor:pointer}
 /* first visit: the menu never shows; a title holds the screen while the city loads */
-.first #intro{display:none}
+.first :is(#home,#intro){display:none}
 .first body::before{content:'Canyon of Glass';position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:700 clamp(32px,8vw,64px)/1 var(--display);letter-spacing:.02em;text-transform:uppercase;color:var(--ink);background:var(--night);z-index:50}
 /* coaching tips: one at a time, each shown once ever */
 #coach{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);width:max-content;max-width:min(72vw,480px);text-align:center;font:700 16px/1.3 var(--display);letter-spacing:.04em;color:var(--ink);background:rgba(11,14,23,.78);border:1px solid rgba(95,255,215,.45);padding:8px 14px;pointer-events:none;opacity:0;transition:opacity .35s;z-index:3;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 @media (pointer:coarse) and (orientation:portrait){#coach{top:24%}}
 @media (pointer:coarse) and (max-height:500px){#coach{font-size:14px;padding:6px 12px;top:calc(62px + env(safe-area-inset-top,0px))}}
-/* returning players: one big Fly button, streak and contracts beside it */
-.returning #iText{display:none}
-.returning #iTitle{font-size:clamp(28px,5vw,40px);margin-bottom:12px}
-.returning #start{font-size:26px;padding:14px 44px}
-#goInfo{font:500 12px/1.4 var(--data);color:var(--dim)}
-#goInfo b{color:var(--gold);font-weight:500}
-#ctrl{margin:0 0 14px}
-#ctrl summary{cursor:pointer;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);padding:4px 0;pointer-events:auto}
-#ctrl[open] summary{margin-bottom:10px}
-#ctrl summary:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
-@media (pointer:coarse){#ctrl{display:none}}
-#start{white-space:nowrap}
-#goInfo{flex:1;min-width:0}
+@media (pointer:coarse){#ctrl{display:none!important}}
 /* free flight: a quiet second button, and a HUD without clock, gates or mission */
 #freeBtn{pointer-events:auto;white-space:nowrap;font:700 16px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--ink);background:transparent;border:1px solid var(--line);padding:12px 16px;cursor:pointer}
 #freeBtn:hover{border-color:var(--ring);color:var(--ring)}
 #freeBtn:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
 body.free #clock,body.free #mission{display:none}
-@media (max-width:480px){.returning #start{font-size:22px;padding:12px 26px}#goInfo{display:none}.go{flex-wrap:wrap}}
+@media (max-width:480px){.go{flex-wrap:wrap}}
 /* phones: no live blur behind the flight HUD (the 3D view under it changes every frame, so the blur is redrawn every frame); slightly darker panels instead */
 @media (pointer:coarse){
   :root{--panel:rgba(11,14,23,.74)}
@@ -327,12 +273,6 @@ body.free #clock,body.free #mission{display:none}
 #dRadio{max-width:min(92vw,520px)}
 .chip.p2{color:#ff8a7a;border-color:rgba(255,90,70,.6)}
 .story{order:3;margin:0 0 14px;border:1px solid rgba(255,179,71,.5);background:rgba(255,179,71,.05);padding:7px 10px;display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px}
-#stName{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#ffb347}
-.story button{pointer-events:auto;font:700 12px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--ink);background:transparent;border:1px solid var(--line);padding:4px 10px;cursor:pointer}
-.story button[aria-pressed="false"]{color:var(--dim)}
-.story button:focus-visible{outline:2px solid #ffb347;outline-offset:2px}
-#intro .story .says{flex:1 1 100%;margin:0 0 2px;max-width:none;font:700 17px/1.3 var(--display);color:var(--ink);background:rgba(0,0,0,.3)}
-#intro #stNext{flex:1;margin:0;max-width:none;font:400 12px/1.5 var(--data);color:var(--ink)}
 /* the pilot number of a player who finished the story */
 #intro .pilot{display:block;padding:9px 10px 10px}
 #intro .pilot[hidden]{display:none}
@@ -347,7 +287,7 @@ body.free #clock,body.free #mission{display:none}
 .pilot .row button{font-size:14px;padding:9px 14px}
 .pilot .row button.yes{background:#ffb347;border-color:#ffb347;color:var(--night)}
 .pilot button:disabled{opacity:.5;cursor:default}
-@media (max-width:640px){#radio{max-width:calc(100vw - 32px)}#stName{flex:1}#intro #stNext{order:1;flex:1 1 100%}#stLine{order:2}}
+@media (max-width:640px){#radio{max-width:calc(100vw - 32px)}}
 @media (pointer:coarse){#radio{bottom:calc(14px + env(safe-area-inset-bottom,0px));font-size:15px;max-width:min(52vw,400px)}}
 @media (pointer:coarse) and (orientation:portrait){#radio{top:27%;bottom:auto;max-width:calc(100vw - 48px)}}
 /* in the ending the words stand in the lower black bar */
@@ -493,3 +433,71 @@ body.end #radio{top:auto;bottom:calc(2.5vh + env(safe-area-inset-bottom,0px));ma
   html:not(.film) .cluster.right .gauge span{letter-spacing:0}
   html:not(.film) .hint{top:36%;bottom:auto}
 }
+
+/* ---------- levels ---------- */
+/* the first screen, and the one between two flights: a title, the ten levels, one line and one big button */
+#home{--hot:#ff8c3a;position:fixed;inset:0;display:flex;align-items:center;overflow-y:auto;touch-action:pan-y;
+  padding:calc(20px + env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(clamp(20px,6vw,84px),env(safe-area-inset-left,0px));
+  background:linear-gradient(90deg,rgba(7,10,18,.86) 0,rgba(7,10,18,.62) 45%,rgba(7,10,18,.08) 82%)}
+#home .hm{width:min(100%,680px);margin-block:auto}
+#home h1{font:700 clamp(52px,min(9.4vw,17vh),108px)/.92 var(--display);letter-spacing:.01em;text-transform:uppercase;margin:0 0 clamp(14px,3vh,26px)}
+.lvs{display:grid;grid-template-columns:repeat(10,minmax(0,52px));gap:8px;margin:0 0 clamp(14px,3vh,26px)}
+.lvs button{aspect-ratio:1;min-width:0;padding:0;border:0;font:700 clamp(18px,2.4vw,26px)/1 var(--display);color:rgba(244,239,228,.5);background:rgba(255,255,255,.13);cursor:pointer}
+.lvs button.d{background:var(--ring);color:var(--night)}
+.lvs button.n{background:rgba(7,10,18,.5);color:#fff;box-shadow:inset 0 0 0 4px var(--hot)}
+.lvs button:disabled{cursor:default}
+#home p{font:500 clamp(16px,2vw,21px)/1.4 var(--data);color:var(--ink);margin:0 0 clamp(16px,3.4vh,30px);max-width:34em;text-wrap:balance}
+#hmNote{color:var(--ring)!important}
+#home .hm>.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+#start{font:700 clamp(28px,4.4vw,44px)/1 var(--display);letter-spacing:.02em;text-transform:uppercase;white-space:nowrap;color:var(--night);background:var(--hot);border:0;padding:.5em .85em .52em;cursor:pointer}
+#start:hover{background:#ffb06f}
+#home .sm{font:700 clamp(17px,2vw,21px)/1 var(--display);letter-spacing:.05em;text-transform:uppercase;color:var(--ink);background:rgba(7,10,18,.35);border:2px solid rgba(244,239,228,.4);padding:.75em 1em;cursor:pointer}
+#home .sm:hover{border-color:var(--ink)}
+#home button:focus-visible,.go button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#home .consent{margin:clamp(18px,4vh,34px) 0 0;max-width:560px}
+#home .consent p{font:400 13px/1.45 var(--data);margin:0 0 8px;text-wrap:wrap}
+@media (max-width:640px) and (orientation:portrait){
+  #home{align-items:flex-end;background:linear-gradient(0deg,rgba(7,10,18,.92) 0,rgba(7,10,18,.7) 55%,rgba(7,10,18,.12) 92%)}
+  #home .hm{margin-block:auto 0}
+  .lvs{grid-template-columns:repeat(5,minmax(0,60px))}
+  #start{flex:1 1 100%}#home .sm{flex:1}}
+@media (max-height:460px){#home h1{font-size:clamp(34px,12vh,52px)}#home h1 br{display:none}#home p{font-size:15px;margin-bottom:12px}.lvs{grid-template-columns:repeat(10,minmax(0,40px));gap:6px;margin-bottom:12px}#start{font-size:28px}#home .consent{margin-top:12px}}
+/* the panels behind the small buttons */
+#intro h2{font:700 34px/1 var(--display);letter-spacing:.02em;text-transform:uppercase;margin:0 0 14px}
+#intro section{margin:0 0 14px}
+#intro .olbl{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 6px}
+#intro .swb{padding:7px 11px}
+#intro[data-view=daily] :is(#opts,#helpBox,#sound,#plBox,#hangar,#ctrl,#freeBtn,#installBtn),#intro[data-view=more] :is(#dbf,#drBox){display:none!important}
+#backBtn{font:700 20px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--night);background:var(--ink);border:0;padding:11px 24px;cursor:pointer}
+/* in flight: the level, a mark for each gate and the time, in one bar at the top. Points and missions belong to the Daily Run */
+.lvbar{position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top,0px));transform:translateX(-50%);display:flex;align-items:center;gap:18px;background:rgba(11,14,23,.72);padding:9px 20px 10px}
+.lvbar b{font:700 30px/1 var(--display);text-transform:uppercase;white-space:nowrap}
+.lvbar .g{display:flex;gap:5px}
+.lvbar .g i{width:22px;height:13px;transform:skewX(-18deg);background:rgba(255,255,255,.22)}
+.lvbar .g i.d{background:var(--ring)}
+.lvbar .g i.n{background:none;box-shadow:inset 0 0 0 2px #fff}
+.lvbar em{min-width:3.3ch;text-align:right;font:500 30px/1 var(--data);font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--gold)}
+.lvbar em.low{color:#ff6a50}.lvbar em.good{color:var(--ring)}
+.lvl .cluster.right>:not(.chips){display:none!important}
+.lvl .chips{margin-top:0}
+@media (max-width:1100px){.lvbar{gap:12px;padding:7px 14px 8px}.lvbar b,.lvbar em{font-size:24px}.lvbar .g i{width:15px;height:11px}.lvbar .g{gap:4px}}
+/* scenes */
+#cap{position:fixed;left:0;right:0;bottom:calc(9vh + 5vh);z-index:3;padding:0 20px;text-align:center;font:700 clamp(28px,4.6vw,58px)/1.05 var(--display);letter-spacing:.01em;color:#fff;text-shadow:0 2px 22px rgba(0,0,0,.85);pointer-events:none;opacity:0;transition:opacity .45s;text-wrap:balance}
+body.end #radio{bottom:calc(9vh + 5vh);font-size:clamp(17px,2vw,24px);max-width:min(80vw,640px)}
+/* in a race the bar says how far away Pilot 2 is, which takes more room than a clock */
+.lvbar.race em{font-size:22px;min-width:12ch}.lvbar.race .g i{width:17px}
+@media (max-width:1100px){.lvbar.race em{font-size:17px}.lvbar.race .g i{width:10px}}
+/* phones: the bar has the top row in portrait and the middle in landscape; the pause button leaves it free */
+@media (pointer:coarse) and (orientation:portrait){
+  html:not(.film) .lvl .lvbar{left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));top:calc(10px + env(safe-area-inset-top,0px));transform:none;justify-content:space-between;gap:10px}
+  html:not(.film) .lvl .lvbar .g{flex:1;max-width:210px}html:not(.film) .lvl .lvbar .g i{flex:1;width:auto}
+  html:not(.film) .lvl .hud{padding-top:calc(62px + env(safe-area-inset-top,0px))}
+  html:not(.film) .lvl #map{top:calc(112px + env(safe-area-inset-top,0px))}
+  html:not(.film) .lvl :is(#pauseBtn,#levelBtn){left:auto;right:max(12px,env(safe-area-inset-right,0px));top:calc(62px + env(safe-area-inset-top,0px))}
+  html:not(.film) .lvl #levelBtn{right:calc(max(12px,env(safe-area-inset-right,0px)) + 52px)}
+  html:not(.film) .lvl #coach{top:35%}}
+@media (pointer:coarse) and (orientation:landscape){
+  html:not(.film) .lvl #pauseBtn{left:auto;right:max(16px,env(safe-area-inset-right,0px))}
+  html:not(.film) .lvl #levelBtn{left:auto;right:calc(max(16px,env(safe-area-inset-right,0px)) + 52px)}
+  html:not(.film) .lvl .chips{margin-top:52px}
+  html:not(.film) .lvl .hint{bottom:calc(72px + env(safe-area-inset-bottom,0px))}}
