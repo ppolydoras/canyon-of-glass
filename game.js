@@ -3104,8 +3104,11 @@ function homeShow(kind,d){
   $('start').textContent=kind==='lost'?'Try level '+d.n+' again':all?'Play level '+next+' again':FRESH&&!LV.n?'Play':kind==='won'?(L.race?'Next: beat Pilot 2':'Next: level '+next):'Play level '+next;
   intro.hidden=true;home.hidden=false;renderStat();
 }
+/* ?scene=s10 in the address: the first press of the button shows that scene, to look at it again */
+let SHOW=QS.get('scene');
 function homeGo(n){
   if(!['intro','over'].includes(S.mode)||S.draft||performance.now()-S.overAt<500)return;
+  if(SCENES[SHOW]){const id=SHOW;SHOW='';ready();return sceneStart(id,()=>homeShow('start'));}
   n=n||HM.n;const L=LEVELS[n-1];
   if(LV.pend){P=Object.assign({},LV.p);if(lvDraft(LV.n,()=>{S.mode='intro';S.overAt=0;homeGo(n);}))return;}
   if(L.before&&!LV.seen.includes(L.before)){ready();sceneStart(L.before,()=>startRun({level:n,intro:n===1}));}
