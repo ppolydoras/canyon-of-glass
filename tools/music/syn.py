@@ -73,6 +73,21 @@ def pluck(q,sec,bright=2600,tau=.09,det=7):
 def bass(q,sec,bright=900,tau=.12,drive=2.2):
     n=int(sec*SR); f=hz(q); x=saw(f,n,-6)+saw(f,n,6); x=sweep(x,bright,130,tau)+np.sin(2*np.pi*f*np.arange(n)/SR)*.9
     return np.tanh(x*drive*.6)*env(n,.003,.3,.65,.03)*.5
+def moving(x,fc,res=.35):   # a low-pass whose corner follows fc: neighbouring fixed filters, blended
+    fs=np.geomspace(110,9000,13); p=np.interp(np.log(np.clip(fc,111,8900)),np.log(fs),np.arange(13)); o=np.zeros(len(x))
+    for i,f in enumerate(fs):
+        w=np.clip(1-np.abs(p-i),0,1)
+        if w.max()>0: o+=(lp(x,f,3)+bp(x,f*.8,min(f*1.2,20000),1)*res)*w
+    return o
+def cs(q,sec,peak=2600,a=.4,d=1.8,r=1.6,to=None,tau=.8,vib=9):   # synthesizer brass, both hands: every note opens its filter and closes it again; to: it slides there
+    qs=q if isinstance(q,(list,tuple)) else [q]; n=int((sec+r)*SR); t=np.arange(n)/SR; o=np.zeros((n,2)); L=sec+r
+    f=peak*np.where(t<a,(t/a)**1.4,.34+.66*np.exp(-(t-a)/d)); f=140+f*np.exp(-np.clip(t-sec,0,None)/(r*.35)); e=np.minimum(1,t/min(a,.12))*np.exp(-np.clip(t-sec,0,None)/(r*.33))*np.clip((L-t)/.05,0,1)
+    for x in qs:
+        c=-35*np.exp(-t/.05)+vib*np.sin(2*np.pi*5.1*t+rng.random()*6)*np.clip((t-.5)/1.2,0,1); k=0 if to is None else (m(to)-m(x if not isinstance(q,(list,tuple)) else qs[0]))*(1-np.exp(-np.clip(t-.25,0,None)/tau)); h=hz(x)*2**((c/100+k)/12)
+        for s,dt in((0,-7),(1,7)): o[:,s]+=saw(h,n,dt)+.55*saw(h,n,dt*-1.7)+.35*np.sign(np.sin(2*np.pi*np.cumsum(h*2**(dt*.4/1200))/SR))
+    return np.stack([moving(o[:,0],f),moving(o[:,1],f)],1)*e[:,None]/len(qs)**.6
+def bell(q,sec=4):   # glass: two sine waves that bend each other
+    n=int(sec*SR); t=np.arange(n)/SR; f=hz(q); return (np.sin(2*np.pi*f*t+2.6*np.exp(-t/.35)*np.sin(2*np.pi*f*3.53*t))+.35*np.sin(2*np.pi*f*2.76*t)*np.exp(-t/.5))*np.exp(-t/1.2)*np.minimum(1,t/.004)
 def kick(v=1):
     n=int(.42*SR); t=np.arange(n)/SR; f=47+150*np.exp(-t/.028); x=np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-t/.15)
     x+=hp(rng.normal(size=n),1500)*np.exp(-t/.004)*.25; return np.tanh(x*1.9)*v

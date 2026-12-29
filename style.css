@@ -488,9 +488,15 @@ body.end #radio{top:auto;bottom:calc(2.5vh + env(safe-area-inset-bottom,0px));ma
 #cap.low{align-items:flex-end;padding-bottom:calc(9vh + 4vh)}#cap.low p{font-size:clamp(28px,5vw,72px)}
 #cap.on p{animation:tell 5s cubic-bezier(.2,.7,.3,1) both}
 #cap.title p{font-size:clamp(64px,15vw,250px);line-height:.86;letter-spacing:.03em}#cap.title.on p{animation:name 6s cubic-bezier(.12,.7,.2,1) both}
+body.wide .lbox{background:#000}
+/* the opening: words as small as in an old film, and the name on black, in letters that slowly move apart */
+#cap.sub{align-items:flex-end;padding-bottom:calc(var(--bar,9vh) + 2.6vh)}#cap.sub p{font:500 clamp(20px,2.5vw,34px)/1.25 var(--display);letter-spacing:.05em;text-transform:none;text-shadow:0 0 10px #000,0 1px 4px #000}#cap.sub.on p{animation:none}
+#cap.main p{font:500 clamp(25px,5.4vw,86px)/1.3 var(--display);letter-spacing:.42em;margin-right:-.42em;text-shadow:none}#cap.main.on p{animation:apart 5s linear both}
+@keyframes apart{from{letter-spacing:.34em;opacity:0;filter:blur(6px)}22%{opacity:1;filter:none}to{letter-spacing:.46em}}
+@media (orientation:landscape){body.wide{--bar:max(9vh,calc(50vh - 20.92vw))}body.wide .lbox{height:var(--bar)}body.wide #eSkip{top:calc(var(--bar) + 12px)}}
 @keyframes name{from{transform:scale(1.22);letter-spacing:.22em;opacity:0}18%{opacity:1}to{transform:none;letter-spacing:.03em}}
 @keyframes tell{from{transform:scale(1.09);letter-spacing:.09em}to{transform:none;letter-spacing:.02em}}
-@media (prefers-reduced-motion:reduce){#cap.on p,#cap.title.on p{animation:none}}
+@media (prefers-reduced-motion:reduce){#cap.on p,#cap.title.on p,#cap.main.on p{animation:none}}
 body.end #radio{bottom:calc(9vh + 5vh);font-size:clamp(17px,2vw,24px);max-width:min(80vw,640px)}
 /* the job of the level, below the gates: what to do, how far you are */
 .lvbar{flex-wrap:wrap;row-gap:7px;justify-content:space-between}
