@@ -1676,9 +1676,11 @@ function setSound(k,v){SND[k]=v;store('cog-sound',SND);A.muted=SND.mute;if(A.mas
 function renderSound(){
   const m=$('sndMute'),u=$('sndMusic'),p=$('pSnd');m.textContent=SND.mute?'Sound off':'Sound on';m.setAttribute('aria-pressed',SND.mute?'false':'true');u.textContent=SND.music?'Music on':'Music off';u.setAttribute('aria-pressed',SND.music?'true':'false');p.textContent=SND.mute?'Sound off':'Sound on';
 }
+/* on a new player's first visit the music of the opening scene comes before all the others */
+const songsIn=()=>LV.seen.includes('open')||LV.n?Promise.resolve():musicFetch('open');
 /* the first touch, click or key anywhere turns the sound on, since browsers wait for one */
 const WAKES=['pointerup','touchend','click','keydown'];
-function wake(){if(FILM)return;initAudio();if(A.ctx&&A.ctx.state==='suspended'&&!document.hidden)A.ctx.resume();if(A.ctx){if(!LV.seen.includes('open'))musicReady('open');musicReady('far');musicReady(songFirst(LV.n+1));musicReady('win');}if(A.ctx&&A.ctx.state==='running')WAKES.forEach(e=>window.removeEventListener(e,wake,true));}
+function wake(){if(FILM)return;initAudio();if(A.ctx&&A.ctx.state==='suspended'&&!document.hidden)A.ctx.resume();if(A.ctx){if(!LV.seen.includes('open')&&!LV.n)musicReady('open');songsIn().then(()=>{musicReady('far');musicReady(songFirst(LV.n+1));musicReady('win');});}if(A.ctx&&A.ctx.state==='running')WAKES.forEach(e=>window.removeEventListener(e,wake,true));}
 WAKES.forEach(e=>window.addEventListener(e,wake,true));
 document.addEventListener('visibilitychange',()=>{if(A.ctx&&!FILM)document.hidden?A.ctx.suspend():A.ctx.resume();});
 /* the voices: one file for every line, made by tools/voice/voice.py and named after its words */
@@ -5570,7 +5572,7 @@ mirrorInit();envGo(ENVS[0],true);applyPaint();renderMenu();homeShow('start');
 if(window.parent!==window)window.focus();   // inside a portal's page the keyboard should work without a click
 document.documentElement.classList.remove('first');
 initNet();
-if(!QS.has('film'))later(.8,()=>{if(!LV.seen.includes('open')&&!LV.n)musicFetch('open');musicFetch('far').then(()=>musicFetch(songFirst(LV.n+1))).then(()=>Promise.all(['win',...AIRS[songSet(LV.n+1)]].map(musicFetch)));});
+if(!QS.has('film'))later(.8,()=>{songsIn().then(()=>musicFetch('far')).then(()=>musicFetch(songFirst(LV.n+1))).then(()=>Promise.all(['win',...AIRS[songSet(LV.n+1)]].map(musicFetch)));});
 /* ---------- film mode (?film): the content factory flies today's Daily Run on autopilot and films it ----------
    The factory steps time one video frame at a time, so the clip is smooth however slowly the machine renders.
    Three formats take turns by day: the route (today's Daily Run: a chase camera, a head-on shot through each gate, a
