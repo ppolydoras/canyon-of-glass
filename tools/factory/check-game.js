@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Opens the game the way a player does and checks that it starts: everybody gets the first screen and presses
-// Play; for a first-time visitor (nothing saved) the opening scene comes next, and after it level 1; each on a computer and on a phone screen.
+// Play; then comes the scene of the player's ten levels (skipped here), and after it the level; each on a computer and on a phone screen.
 // It fails on any script error, any missing file of the game, a flight that does not move, or a visit that is not counted.
 //
 // usage: node tools/factory/check-game.js [--root folder] [--out out-check] [--wait 60] [--three path/to/three.min.js]
@@ -65,7 +65,7 @@ async function visit(browser, base, who, screen) {
     await step('the first screen did not appear', shown('home'));
     await step('the Play button did not work', page.click('#start', { timeout: WAIT }));
     // the scene plays in real time, so a slow machine skips it like a player can
-    if (who === 'first') await step('the opening scene did not start or could not be skipped', page.click('#eSkip', { timeout: WAIT }));
+    await step('the scene did not start or could not be skipped', page.click('#eSkip', { timeout: WAIT }));
     await step(who === 'first' ? 'level 1 did not start' : 'the flight did not start', shown('hud'));
     // flying: the readings keep changing
     await step('the plane did not move', page.evaluate((ms) => new Promise((ok, no) => {

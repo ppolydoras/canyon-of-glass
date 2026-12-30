@@ -1676,11 +1676,11 @@ function setSound(k,v){SND[k]=v;store('cog-sound',SND);A.muted=SND.mute;if(A.mas
 function renderSound(){
   const m=$('sndMute'),u=$('sndMusic'),p=$('pSnd');m.textContent=SND.mute?'Sound off':'Sound on';m.setAttribute('aria-pressed',SND.mute?'false':'true');u.textContent=SND.music?'Music on':'Music off';u.setAttribute('aria-pressed',SND.music?'true':'false');p.textContent=SND.mute?'Sound off':'Sound on';
 }
-/* on a new player's first visit the music of the opening scene comes before all the others */
-const songsIn=()=>LV.seen.includes('open')||LV.n?Promise.resolve():musicFetch('open');
+/* every visit begins with the scene of the player's ten levels: its music comes before all the others */
+const songsIn=()=>musicFetch(SCENES[sceneOf(LV.n+1)].music);
 /* the first touch, click or key anywhere turns the sound on, since browsers wait for one */
 const WAKES=['pointerup','touchend','click','keydown'];
-function wake(){if(FILM)return;initAudio();if(A.ctx&&A.ctx.state==='suspended'&&!document.hidden)A.ctx.resume();if(A.ctx){if(!LV.seen.includes('open')&&!LV.n)musicReady('open');songsIn().then(()=>{musicReady('far');musicReady(songFirst(LV.n+1));musicReady('win');});}if(A.ctx&&A.ctx.state==='running')WAKES.forEach(e=>window.removeEventListener(e,wake,true));}
+function wake(){if(FILM)return;initAudio();if(A.ctx&&A.ctx.state==='suspended'&&!document.hidden)A.ctx.resume();if(A.ctx){songsIn().then(()=>{musicReady('far');musicReady(songFirst(LV.n+1));musicReady('win');});}if(A.ctx&&A.ctx.state==='running')WAKES.forEach(e=>window.removeEventListener(e,wake,true));}
 WAKES.forEach(e=>window.addEventListener(e,wake,true));
 document.addEventListener('visibilitychange',()=>{if(A.ctx&&!FILM)document.hidden?A.ctx.suspend():A.ctx.resume();});
 /* the voices: one file for every line, made by tools/voice/voice.py and named after its words */
@@ -3245,7 +3245,7 @@ function endRun(kick){
    the level; won and lost take the place of end after a race. who: the voice, Ines if there is none. */
 /* <spoken> every line that is spoken in the game is between these marks: tools/voice makes one sound file for each */
 const LEVELS=[
- {g:8,k:1.15,v:114,y:[95,150],far:5,before:'open',job:[['perfect',3]],what:'Fly through 8 gates before the time runs out.',
+ {g:8,k:1.15,v:114,y:[95,150],far:5,job:[['perfect',3]],what:'Fly through 8 gates before the time runs out.',
   off:['Good morning. I’m Ines, the voice on your radio.','See the ring of light? That’s a gate. Eight of those, and we both go home happy.','And your job today: hit the middle, three times. The city pays for style.'],
   talk:['You’re doing fine. Most people scream on the first day.','Right through the middle wins you a second. It’s the only free thing in this city.'],
   crash:'You hit a building and you’re fine? You’re tougher than you look.',
@@ -3851,12 +3851,14 @@ function homeShow(kind,d){
 }
 /* ?scene=s10 in the address: the first press of the button shows that scene, to look at it again */
 let SHOW=QS.get('scene');
+/* the first level of every visit starts with the scene of its ten levels: the opening, or the one after the last race */
+const sceneOf=n=>n<=10?'open':'s'+Math.floor((Math.min(n,LEVELS.length)-1)/10)*10;
 function homeGo(n){
   if(!['intro','over'].includes(S.mode)||S.draft||performance.now()-S.overAt<500)return;
   if(SCENES[SHOW]){const id=SHOW;SHOW='';ready();return sceneStart(id,()=>homeShow('start'));}
-  n=n||HM.n;const L=LEVELS[n-1];
+  n=n||HM.n;
   if(LV.pend){P=Object.assign({},LV.p);if(lvDraft(LV.n,()=>{S.mode='intro';S.overAt=0;homeGo(n);}))return;}
-  if(L.before&&!LV.seen.includes(L.before)){ready();sceneStart(L.before,()=>startRun({level:n,intro:n===1}));}
+  if(!SC.shown){ready();sceneStart(sceneOf(n),()=>startRun({level:n,intro:n===1&&!LV.n}));}
   else begin({level:n});
 }
 /* the two panels behind the small buttons: the Daily Run, and everything else */
@@ -5219,7 +5221,7 @@ const SCENES={
     else{const v=t-110.6,a=eS(120.0,125.6,t),b=eS(129.6,138.4,t);c.set(X-3.30+.42*a-3.0*b,Y+.985+.03*a+.30*b,-2.38-.26*a+1.0*b);L.set(X+.02-.05*a,Y+(tall?.86:.885)-.005*a+.10*b,-4.19-.02*a);camera.fov=fovFor((tall?20.5:24.5)-.10*v-(tall?1.5:3.6)*a*(1-b));POST.bok=.010*(1-.6*b);}
     POST.rp.set(X-6.4,Y+9.1,-14.7);POST.rk=.10*m;}}}};
 function sceneStart(id,then){
-  const C=SCENES[id];C.at.sort((a,b)=>a[0]-b[0]);SC.on=C;SC.id=id;SC.t=SC.i=0;SC.run=(SC.run|0)+1;SC.then=then;leaveAir();S.lv=null;lvBar();S.mode='scene';intro.hidden=home.hidden=true;$('pops').textContent='';coachClear();radioOff();
+  const C=SCENES[id];C.at.sort((a,b)=>a[0]-b[0]);SC.on=C;SC.id=id;SC.t=SC.i=0;SC.run=(SC.run|0)+1;SC.shown=true;SC.then=then;leaveAir();S.lv=null;lvBar();S.mode='scene';intro.hidden=home.hidden=true;$('pops').textContent='';coachClear();radioOff();
   document.body.classList.add('end');document.body.classList.toggle('wide',!!C.film);POST.on=!!C.film;POST.hold=0;POST.amt=1;eBlack.style.opacity=1;eSkip.hidden=false;cap('');filmReset();if(p1On){pilot1Show(false);p1On=true;}C.start();bMat.uniforms.power.value=SC.pow;
 }
 function sceneFrame(raw){
