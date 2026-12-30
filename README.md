@@ -1,33 +1,33 @@
 # Canyon of Glass
 
-A flying game in the browser: one endless run through a procedurally built city of skyscrapers, chasing gates through changing light and weather.
+A flying game in the browser: 50 levels in a city of skyscrapers built by code, with a story, races against a robot pilot and a new route every day.
 
 Play it at https://canyonofglass.com/
 
-## How a run works
+## How the game works
 
-- **Gates.** Thread them to buy time. Dead centre is a *Perfect*, and every Perfect in a row plays the next note of a melody. Each sector of 8 gates starts above the roofs and dives deeper into the canyons, then climbs back out.
-- **Rush events.** Every sector peaks in one: Golden Rush, Overdrive, Rotor Alley, Low Pass, Cache Storm, Pacer Duel (race a ghost of yourself) or Chrono Crunch.
-- **Loot caches and gold rings.** Grab them and a reel rolls a reward: Common, Rare, Epic or Legendary.
-- **Upgrades.** After your fourth gate, then after every sector, you pick 1 of 3 (Magnet, Razor Edge, Golden Eye, Second Chance and more). They last for the run.
-- **Crashes rewind time**, at the cost of a few seconds. Run out of clock and you get a 5-second **last gasp**: make the next gate and you are back in.
-- **Stunts** pay points and a call-out: *Under the bridge* (below one of the 92 skybridges, pink on the map; closer to the deck pays more), *Through the gap* (between walls at most 36 m apart; narrow and long pays more) and *Street skim*, *River skim* or *Park skim* (below 15 m, or 18 m on a phone, for more than a second). They never add seconds. The best one can be the run's replay clip.
-- **The story**, told over the radio, on the city's signs and in races against Pilot 2, a robot. Every finished normal run moves it on by one step; all five chapters are in the game, each under its own sky, and the last one ends with a scene that plays by itself. A switch in the menu turns the radio off, and then the story waits. The lines are in `CHAPTERS` in `game.js`, and how Pilot 2 races is in `RACES`. The Daily Run, races with friends and free flight have no story.
-- **Free flight:** the button beside Fly. The whole city with no clock and no gates, for practice and for looking around. A crash only rewinds, the sky changes every two minutes, and the edge of the city turns you round. It ends from the pause screen and counts for no record, rank, contract or streak.
-- **Daily Run:** one route a day, the same for everyone, changing at your own midnight. Your first attempt is the official one; share it as a grid of gates (◆ Perfect, ● gate, ○ clipped, ✕ missed). From Daily Run #28 (1 January 2027) the first three gates are straight ahead and the first upgrade comes after the fourth gate, as in a normal run, and stunts count; earlier days keep the rules they were flown with.
+- **Levels.** Pass through all the gates before the time runs out and do the job of the level; then the next level opens. If you lose, you fly the same level again, with a few seconds more after each try. The levels are in `LEVELS` in `game.js`: gates, time, jobs, dangers and radio lines.
+- **Five skies**, ten levels each: morning, golden hour, night, storm and first light. Each sky brings its own dangers and jobs: helicopters and gold rings; robots on patrol and gates that move and close; searchlights, red fences and a city without power; wind, lightning, fog and falling robots; rings of smoke, birds, walls with a gap, mirrors and a flight in formation.
+- **Races.** Every tenth level is a race against Pilot 2, a robot. How it races is in `RACES`.
+- **Upgrades.** After each level you pick 1 of 3 and keep it for all the levels to come; each one has three powers.
+- **The middle of a gate** is a *Perfect* and wins a second. So do brave things: flying under a bridge or between two towers.
+- **Crashes rewind time**, at the cost of a few seconds.
+- **The story** is told over the radio, on the city's signs and in six film scenes: one before level 1 and one after every tenth level. They are in `SCENES`, and `?scene=open` shows one of them (`open`, `s10`, `s20`, `s30`, `s40`, `s50`). A switch turns the radio off.
+- **Music** follows the flight: each level climbs through four steps towards its last gate, and each sky has its own set. Races have their own music.
+- **Free flight:** under *More*. The whole city with no clock and no gates, for practice and for looking around. A crash only rewinds, the sky changes every two minutes, and the edge of the city turns you round.
+- **Daily Run:** one route a day, the same for everyone, changing at your own midnight. It is one endless run for points: every Perfect in a row plays the next note of a melody, close shaves and stunts pay, an upgrade comes after the fourth gate and then after every eight gates, and each group of eight ends in a rush event. Your first attempt is the official one; share it as a grid of gates (◆ Perfect, ● gate, ○ clipped, ✕ missed). From Daily Run #28 (1 January 2027) the first three gates are straight ahead, and stunts count; earlier days keep the rules they were flown with. The levels never change its routes.
 - **Friend leagues:** pick a nickname, start a league and send the invite link. You see each other's Daily Run scores and can race a friend's recorded ghost on the same route. No accounts: each device signs in anonymously to the game's Supabase database (setup in `supabase/schema.sql`).
-- **Replay clips:** the end screen replays your run's best moment (a razor shave, a Perfect streak, a clutch save) in slow motion and records it as a video you can share or save.
-- **Between runs:** XP and ranks unlock new upgrades, paints and wingtip trails. Three daily contracts keep a streak going.
+- **Replay clips:** after a Daily Run, the end screen replays your best moment in slow motion and records it as a video you can share or save.
 
 ## Controls
 
 **Keyboard:** S / ↓ pull up · W / ↑ push down · A D / ← → bank · Shift afterburner · Space airbrake (tighter turns) · F focus (slow time) · 1 2 3 pick an upgrade · H flight help on or off · P pause · M mute · I swap pitch direction
 
-**Flight help** levels the plane, brakes in hard turns and steers you away from walls. Phones always have it, and it never steers against a clear tilt or drag. On a keyboard it is off until you turn it on with H or the switch on the start screen, and it never steers against a key you are holding.
+**Flight help** levels the plane, brakes in hard turns and steers you away from walls. Phones always have it, and it never steers against a clear tilt or drag. On a keyboard it is off until you turn it on with H or the switch under *More*, and it never steers against a key you are holding.
 
 **Finding the way:** the marker slides along the street ahead of you and settles on the gate. Its label says which way the next corner turns and how far it is, and yellow arrows hang at the corner.
 
-**Phone:** drag anywhere to steer. Let go and the plane levels out and lines up with the street. A hard turn brakes by itself, and a guardian slows time before a crash and steers you away from walls and helicopters, unless you clearly steer the other way. BOOST and BRAKE sit under the left thumb. Choose "Tilt phone" on the start screen to steer by tilting; on iPhone, Safari asks for motion access when you tap Fly.
+**Phone:** drag anywhere to steer. Let go and the plane levels out and lines up with the street. A hard turn brakes by itself, and a guardian slows time before a crash and steers you away from walls and helicopters, unless you clearly steer the other way. BOOST and BRAKE sit under the left thumb. Choose "Tilt phone" under *More* to steer by tilting; on iPhone, Safari asks for motion access.
 
 ## Files
 
@@ -48,14 +48,14 @@ Play it at https://canyonofglass.com/
 - `supabase/schema.sql`: the database for leagues, ghosts and statistics. Run it in the Supabase SQL Editor; running it again is safe.
 - `supabase/pilots.sql`: the database for pilot numbers (see below). Run it after `schema.sql`; running it again keeps every number and name.
 
-Progress is saved in the browser's local storage. A first visit opens straight into a dive; open the game in a private window to see it again.
+Progress is saved in the browser's local storage (`cog-level`). Open the game in a private window to see it as a new player does.
 
 ## Testing switches
 
 Add these to the address, for example `index.html?debug`:
 
 - `?debug`: an overlay with frame rate, slowest frames, load time, render size and graphics chip, plus a Copy report button.
-- `?menu`: skip the opening dive and show the menu.
+- `?scene=NAME`: show one film scene, for example `?scene=s10`.
 - `?fps=N`: frame-rate cap. Touch screens default to 60; `?fps=0` removes the cap.
 - `?ref=NAME`: tags where a visitor came from (for example `?ref=reddit`), shown on the stats page. The game's own share links tag themselves (`daily`, `invite`, `clip`), and the installed app opens with `?ref=app`.
 
@@ -126,7 +126,7 @@ The page for players is [privacy.html](https://canyonofglass.com/privacy.html); 
 
 The game collects two kinds of anonymous play statistics. Both stop if the player says no, and a browser's Global Privacy Control counts as a no.
 
-- **Daily totals, from every player who has not said no.** Counters only, added up per day: visits (by channel tag, phone or computer), runs started (by kind), runs finished (by length band and the sector reached), shares, installs, and where sessions ended. They carry no ID of any kind, nothing is stored on the device for them, and no visit is ever stored as a row of its own: each one only adds 1 to a total for the day.
+- **Daily totals, from every player who has not said no.** Counters only, added up per day: visits (by channel tag, phone or computer), runs started (by kind), runs finished (by length band and the level reached), shares, installs, and where sessions ended. They carry no ID of any kind, nothing is stored on the device for them, and no visit is ever stored as a row of its own: each one only adds 1 to a total for the day.
 - **Detailed statistics, only after a yes.** A random id for the device (not the sign-in id), a session id, the channel tag, and events such as runs started and finished, shares, installs and where a session ended. This is what shows how many players come back. The device id is created only when the player says yes, and deleted when they turn statistics off.
 
 No names, no locations, no ads, no tracking across sites. Before an answer, nothing about statistics is kept on the device except the answer itself and how many times the question was shown. The question appears at the top of the menu on up to three visits; after that it stays in the hangar, where players can switch statistics on or off at any time. The stats page and the weekly report show totals only.

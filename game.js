@@ -3136,8 +3136,8 @@ function tallyOf(kind,d){
   if(kind==='visit')it.mode=COARSE?'phone':'computer';
   else if(kind==='run_start')it.mode=d.mode;
   else if(kind==='leave'){it.mode=d.mode;if(!['end screen','replay','menu'].includes(d.mode))it.bucket=gb;}
-  else if(kind==='run_end'){it.mode=d.mode;it.bucket=band(d.secs||0);const sec=(d.sector||0)+1;TQ.push({kind:'run_sector',ref:REF,mode:d.mode,bucket:sec>=10?'10+':String(sec)});
-    TQ.push({kind:'run_gates',ref:REF,mode:(META.runs===0?'first':'later')+' '+(d.reason==='Run ended'?'quit':'time'),bucket:gb});}
+  else if(kind==='run_end'){it.mode=d.mode;it.bucket=band(d.secs||0);const sec=(d.sector||0)+1;TQ.push({kind:'run_sector',ref:REF,mode:d.mode,bucket:d.mode==='level'?'l'+sec:sec>=10?'10+':String(sec)});   // l12: level 12
+    TQ.push({kind:'run_gates',ref:REF,mode:(META.runs===0?'first':'later')+' '+(d.reason==='Run ended'?'quit':d.reason==='Level done'?'won':'time'),bucket:gb});}
   else if(kind==='share')it.mode=d.what;
   else if(kind!=='install')return;
   TQ.push(it);clearTimeout(tqT);tqT=setTimeout(flushTally,3000);

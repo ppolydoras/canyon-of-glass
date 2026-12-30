@@ -1,7 +1,7 @@
 {
   "name": "Canyon of Glass",
   "short_name": "Canyon",
-  "description": "Fly a jet through a city of glass. A new route every day; race your friends.",
+  "description": "Fly a jet through a city of glass: 50 levels, races against a robot pilot, and a new route every day.",
   "start_url": "./?ref=app",
   "scope": "./",
   "display": "fullscreen",
