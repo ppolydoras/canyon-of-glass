@@ -15,7 +15,7 @@ from kokoro_onnx import Kokoro
 from kokoro_onnx.tokenizer import Tokenizer
 VOICE = {'Ines': ('af_heart', 'en-us', 1.0), 'Rosa': ('bf_isabella', 'en-gb', .95), 'Ines 2': ('af_heart', 'en-us', .92), 'Story': ('bm_george', 'en-gb', .84), 'Halden': ('af_sarah', 'en-us', .84),
          'Marco': ('am_michael', 'en-us', 1.04), 'Jun': ('am_puck', 'en-us', .94), 'Ada': ('bf_emma', 'en-gb', 1.0), 'Leo': ('am_fenrir', 'en-us', 1.06)}
-SHOUT = {'ahead', 'behind', 'clock', 'last'}   # said faster
+SHOUT, SLOW = {'ahead', 'behind', 'clock', 'last'}, {'film'}   # said faster; said slowly, sentence by sentence
 rng = np.random.default_rng(5)
 def f(x, sr, kind, hz, o=2): return sosfilt(butter(o, hz, kind, fs=sr, output='sos'), x)
 def trim(x, sr):
@@ -46,9 +46,9 @@ def main():
         if not k: k = Kokoro(M + 'kokoro-v1.0.onnx', M + 'voices-v1.0.bin'); tok = Tokenizer()
         v, lang, sp = VOICE[l['who']]; x, at = np.zeros(0), []
         # the storyteller takes his time: a silence after every sentence, and a longer one where the text has dots
-        for q in re.findall(r'[^.!?…]+[.!?…]*', l['text']) if l['who'] in ('Story', 'Halden') else [l['text']]:
+        for q in re.findall(r'[^.!?…]+[.!?…]*', l['text']) if l['who'] in ('Story', 'Halden') or l['kind'] in SLOW else [l['text']]:
             ph = tok.phonemize(words(q.strip()), lang).replace('hˈældən', 'hˈɔːldən')
-            y, sr = k.create(ph, voice=v, speed=sp * (1.12 if l['kind'] in SHOUT else 1), lang=lang, is_phonemes=True); at.append(round(len(x) / sr * (1.091 if l['who'] == 'Story' else 1), 2)); x = np.concatenate([x, trim(np.asarray(y, float), sr), np.zeros(int((1.0 if '…' in q else .5) * sr) if l['who'] in ('Story', 'Halden') else 0)])
+            y, sr = k.create(ph, voice=v, speed=sp * (1.12 if l['kind'] in SHOUT else .9 if l['kind'] in SLOW else 1), lang=lang, is_phonemes=True); at.append(round(len(x) / sr * (1.091 if l['who'] == 'Story' else 1), 2)); x = np.concatenate([x, trim(np.asarray(y, float), sr), np.zeros(int((1.0 if '…' in q else .5) * sr) if l['who'] in ('Story', 'Halden') else int(.7 * sr) if l['kind'] in SLOW else 0)])
         y = level(hall(x, sr) if l['who'] == 'Story' else street(x, sr) if l['who'] == 'Halden' else radio(robot(x, sr) if l['who'] == 'Ines 2' else x, sr), .2)
         w = tempfile.mktemp('.wav'); wavfile.write(w, sr, (y * 32767).astype(np.int16)); subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', w, '-map_metadata', '-1', '-ac', '1', '-b:a', '64k' if l['who'] in ('Story', 'Halden') else '40k', p], check=True); os.remove(w)
         print(l['key'], l['who'], l['kind'], round(len(y) / sr, 2), l['text'], at if len(at) > 1 else '', flush=True)

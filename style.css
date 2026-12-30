@@ -441,6 +441,10 @@ body.end #radio{top:auto;bottom:calc(2.5vh + env(safe-area-inset-bottom,0px));ma
   background:linear-gradient(90deg,rgba(7,10,18,.86) 0,rgba(7,10,18,.62) 45%,rgba(7,10,18,.08) 82%)}
 #home .hm{width:min(100%,680px);margin-block:auto}
 #home h1{font:700 clamp(52px,min(9.4vw,17vh),108px)/.92 var(--display);letter-spacing:.01em;text-transform:uppercase;margin:0 0 clamp(14px,3vh,26px)}
+.pg{display:flex;align-items:center;gap:4px;margin:0 0 6px -14px;font:700 clamp(16px,2vw,20px)/1 var(--display);color:rgba(244,239,228,.75)}
+.pg[hidden]{display:none}
+.pg button{width:44px;height:44px;padding:0 0 4px;border:0;background:none;font:700 34px/1 var(--display);color:var(--ring);cursor:pointer}
+.pg button:disabled{opacity:.25;cursor:default}
 .lvs{display:grid;grid-template-columns:repeat(10,minmax(0,52px));gap:8px;margin:0 0 clamp(14px,3vh,26px)}
 .lvs button{aspect-ratio:1;min-width:0;padding:0;border:0;font:700 clamp(18px,2.4vw,26px)/1 var(--display);color:rgba(244,239,228,.5);background:rgba(255,255,255,.13);cursor:pointer}
 .lvs button.d{background:var(--ring);color:var(--night)}
